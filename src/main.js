@@ -1,18 +1,25 @@
-// Ground-scape step 1: look test. Physical light (lux / candela), dark adaptation, fog by
-// meteorological visibility, PC walker. See BRIEF.md 2b for the numbers.
+// Ground-scape: look test + VR. Physical light (lux / candela), dark adaptation, fog by
+// meteorological visibility, PC walker and WebXR (Quest) player. See BRIEF.md 2b for the numbers.
 import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
-import { buildWorld, heightAt, setSnapRes, SIZE } from './world.js';
+import { LOOK } from './look.js';
+import { buildWorld, heightAt, setSnapRes, psx, SIZE } from './world.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
-renderer.toneMapping = THREE.NoToneMapping;  // exposure + tone map happen in post.js
+renderer.toneMapping = THREE.NoToneMapping;               // exposure + tone map happen in look.js
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // look.js writes final display values
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFramebufferScaleFactor(.75);              // fewer, bigger pixels in the headset (and Quest headroom)
 document.body.prepend(renderer.domElement);
 const post = makePost(renderer);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, 16 / 9, .05, 260);
-scene.add(camera);
+const rig = new THREE.Group();   // player's feet; in VR the headset moves the camera inside it
+rig.add(camera); scene.add(rig);
 
 // --- night sky: overcast half moon. Moon 0.08 lux (Kyba 2017: full moon 0.05-0.3), plus sky glow.
 const MOON_LUX = .08;
@@ -23,17 +30,21 @@ scene.add(new THREE.HemisphereLight(0x8890b0, 0x202018, .025));
 const VIS = 140;
 const FOG_RAD = new THREE.Color(0x9aa0c8).multiplyScalar(MOON_LUX * .19);
 scene.fog = new THREE.FogExp2(FOG_RAD, Math.sqrt(3) / VIS);  // three's FogExp2 uses exp(-(d*den)^2)
-scene.background = FOG_RAD.clone();
+renderer.setClearColor(FOG_RAD);
+// sky dome through the same look shader (a plain clear colour would skip the palette in VR)
+const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 16, 8), psx(new THREE.MeshBasicMaterial({ color: FOG_RAD, side: THREE.BackSide })));
+sky.frustumCulled = false; scene.add(sky);
 
-// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot, 20 deg beam, attached to the camera.
+// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot. On PC it is held low right of the eye;
+// in VR it is in the right hand.
 const LIGHT_CD = 3000;
 const flash = new THREE.SpotLight(0xfff2dc, LIGHT_CD, 0, THREE.MathUtils.degToRad(24), .95, 2);
-flash.position.set(.18, -.22, 0); flash.target.position.set(.1, -.15, -6);
-camera.add(flash, flash.target);
-// fog backscatter: a faint additive cone along the beam (thicker fog = brighter haze near the lens)
+const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.target.position.set(0, 0, -6);
 const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -6, 0); coneG.rotateX(-Math.PI / 2);
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-cone.position.set(.18, -.22, 0); camera.add(cone);
+lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
+function lampOnHead() { camera.add(lamp); lamp.position.set(.18, -.22, 0); lamp.rotation.set(.02, -.02, 0); }
+lampOnHead();
 
 const { colliders, solids, ground, updateLod } = buildWorld(scene);
 let lodT = 0;
@@ -63,13 +74,28 @@ function wallSlide(x, z, dx, dz, feet, near) {  // two horizontal rays (knee, ch
   }
   return [dx, dz];
 }
+function collide(nx, nz) {
+  for (const c of colliders) {
+    const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + BODY_R;
+    if (d < m && d > 1e-4) { nx = c.x + dx / d * m; nz = c.z + dz / d * m; }
+  }
+  const L = SIZE / 2 - 3; return [THREE.MathUtils.clamp(nx, -L, L), THREE.MathUtils.clamp(nz, -L, L)];
+}
+// one move of the body: walls, trees, then floor / stairs / falling
+function moveBody(dx, dz, dt) {
+  const near = nearSolids(P.x, P.z);
+  const [mx, mz] = wallSlide(P.x, P.z, dx, dz, P.y, near);
+  [P.x, P.z] = collide(P.x + mx, P.z + mz);
+  const fl = floorAt(P.x, P.z, P.y, near);
+  if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) P.vy = 0; }
+}
 
 // --- player (real speeds: walk 1.4 m/s, jog 3.5, crouch 0.8; eye 1.68 m, crouched 1.05 m)
 const P = { x: 0, z: 0, y: heightAt(0, 0), vy: 0, yaw: 0, pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
 const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'KeyF') { P.flash = !P.flash; adapt.flashT = 0; }
+  if (e.code === 'KeyF') toggleFlash();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -77,42 +103,93 @@ addEventListener('mousemove', e => {
   if (document.pointerLockElement !== renderer.domElement) return;
   P.yaw -= e.movementX * .0022; P.pitch = THREE.MathUtils.clamp(P.pitch - e.movementY * .0022, -1.45, 1.45);
 });
-document.getElementById('play').onclick = () => { document.getElementById('start').style.display = 'none'; renderer.domElement.requestPointerLock(); };
-renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
+function toggleFlash() { P.flash = !P.flash; adapt.flashT = 0; }
+const start = document.getElementById('start');
+document.getElementById('play').onclick = () => { start.style.display = 'none'; renderer.domElement.requestPointerLock(); };
+renderer.domElement.addEventListener('click', () => { if (!renderer.xr.isPresenting) renderer.domElement.requestPointerLock(); });
 
-function collide(nx, nz) {
-  const R = .3;
-  for (const c of colliders) {
-    if (c.box) { // rotated rectangle
-      const ca = Math.cos(-c.box.a), sa = Math.sin(-c.box.a), dx = nx - c.x, dz = nz - c.z;
-      const lx = dx * ca - dz * sa, lz = dx * sa + dz * ca, hx = c.box.w / 2 + R, hz = c.box.d / 2 + R;
-      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
-        const px = hx - Math.abs(lx), pz = hz - Math.abs(lz);
-        const ox = px < pz ? Math.sign(lx) * px : 0, oz = px < pz ? 0 : Math.sign(lz) * pz;
-        nx += ox * Math.cos(c.box.a) + oz * Math.sin(c.box.a); nz += -ox * Math.sin(c.box.a) + oz * Math.cos(c.box.a);
-      }
-      continue;
+// --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
+const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false };
+const vrBtn = VRButton.createButton(renderer);
+vrBtn.style.position = 'static'; vrBtn.style.marginTop = '4px'; start.appendChild(vrBtn);
+const turnBtn = document.createElement('button');
+const turnLbl = () => { turnBtn.textContent = `VR TURNING: ${VR.turn === 'snap' ? 'SNAP 30°' : 'SMOOTH'}`; };
+turnBtn.onclick = () => { VR.turn = VR.turn === 'snap' ? 'smooth' : 'snap'; localStorage.setItem('gs.turn', VR.turn); turnLbl(); };
+turnLbl(); start.appendChild(turnBtn);
+const hands = [0, 1].map(i => { const g = renderer.xr.getControllerGrip(i); rig.add(g); return g; });
+const handOf = { left: null, right: null };
+const handMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
+const torchMat = psx(new THREE.MeshLambertMaterial({ color: 0x1c1c1e }));
+hands.forEach((g, i) => {
+  g.addEventListener('connected', e => {
+    handOf[e.data.handedness] = { grip: g, src: e.data };
+    g.clear();
+    const glove = new THREE.Mesh(new THREE.BoxGeometry(.085, .045, .11), handMat); glove.position.set(0, -.01, .03); g.add(glove);
+    if (e.data.handedness === 'right') {   // flashlight body in the right hand, beam along the aim
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(.017, .02, .16, 10), torchMat); body.rotation.x = Math.PI / 2; body.position.set(0, .01, -.05); g.add(body);
+      if (renderer.xr.isPresenting) { g.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
     }
-    const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + R;
-    if (d < m && d > 1e-4) { nx = c.x + dx / d * m; nz = c.z + dz / d * m; }
+  });
+  g.addEventListener('disconnected', e => { if (handOf[e.data.handedness]?.grip === g) handOf[e.data.handedness] = null; });
+});
+renderer.xr.addEventListener('sessionstart', () => {
+  start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false;
+  const r = handOf.right; if (r) { r.grip.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
+  rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
+});
+renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; lampOnHead(); rig.rotation.set(0, 0, 0); });
+const _hw = new THREE.Vector3(), _hp = new THREE.Vector3(), _q = new THREE.Quaternion();
+const btnPrev = { right: [], left: [] };
+function pressed(hand, i) { const gp = handOf[hand]?.src.gamepad, b = !!gp?.buttons[i]?.pressed, was = btnPrev[hand][i]; btnPrev[hand][i] = b; return b && !was; }
+function xrUpdate(dt) {
+  const L = handOf.left?.src.gamepad, R = handOf.right?.src.gamepad;
+  const lx = L?.axes[2] || 0, ly = L?.axes[3] || 0, rx = R?.axes[2] || 0;
+  // 1) real head movement: the body follows the head, walls and trees stop it (rig pushed back)
+  camera.getWorldPosition(_hw);
+  moveBody(_hw.x - P.x, _hw.z - P.z, dt);
+  // 2) stick locomotion relative to where the head looks
+  if (pressed('left', 3)) VR.run = !VR.run;   // left stick click: jog
+  const mag = Math.hypot(lx, ly);
+  if (mag > .15) {
+    camera.getWorldDirection(_hp); _hp.y = 0; _hp.normalize();
+    const spd = (VR.run ? 3.5 : 1.4) * Math.min(1, mag);
+    const fx = _hp.x, fz = _hp.z, sx = -fz, sz = fx;   // forward and right
+    moveBody((fx * -ly + sx * lx) / mag * spd * dt, (fz * -ly + sz * lx) / mag * spd * dt, dt);
+  } else { VR.run = false; moveBody(0, 0, dt); }
+  // 3) turning about the head
+  let turn = 0;
+  if (VR.turn === 'snap') { if (Math.abs(rx) > .7 && VR.snapArmed) { turn = -Math.sign(rx) * Math.PI / 6; VR.snapArmed = false; } if (Math.abs(rx) < .3) VR.snapArmed = true; }
+  else if (Math.abs(rx) > .15) turn = -rx * 2.2 * dt;
+  if (turn) {
+    camera.getWorldPosition(_hw);
+    rig.position.sub(_hw).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).add(_hw); rig.rotation.y += turn;
   }
-  const L = SIZE / 2 - 3; return [THREE.MathUtils.clamp(nx, -L, L), THREE.MathUtils.clamp(nz, -L, L)];
+  // 4) feet on the floor, head where it is
+  camera.getWorldPosition(_hw);
+  rig.position.x += P.x - _hw.x; rig.position.z += P.z - _hw.z; rig.position.y = P.y;
+  P.yaw = rig.rotation.y;
+  // 5) buttons: right trigger or A = flashlight
+  if (pressed('right', 0) || pressed('right', 4)) toggleFlash();
+  // comfort vignette while the stick moves you or turns you smoothly
+  const target = mag > .15 || (VR.turn === 'smooth' && Math.abs(rx) > .15) ? 1 : 0;
+  VR.vig += (target - VR.vig) * Math.min(1, dt * 6); LOOK.uVig.value = VR.vig * .8;
+  const vp = renderer.xr.getCamera().cameras[0]?.viewport; if (vp) LOOK.uFB.value.set(vp.z * 2, vp.w);
 }
 
-// --- dark adaptation (BRIEF 2b, time-compressed): beam on = eyes light-adapted to the beam;
+// --- dark adaptation (BRIEF 2b, time-compressed): beam on = eyes light-adapted to what it lands on;
 // beam off = quick partial recovery (~6 s) then slow rod adaptation (~90 s) to full night sensitivity.
 const EXP_BEAM = 9, EXP_DARK0 = 28, EXP_DARK = 75;
 const adapt = { exp: EXP_BEAM, flashT: 0 };
-// What the beam lands on sets how bright the eye sees it: illuminance E = cd / d^2, luminance E*rho/pi.
-const _fw = new THREE.Vector3(), _hits = [];
+// illuminance on the hit E = cd / d^2, its luminance E*rho/pi sets how bright the eye sees the beam
+const _fw = new THREE.Vector3(), _fo = new THREE.Vector3(), _hits = [];
 function beamDistance() {
-  camera.getWorldDirection(_fw); const o = camera.position; let d = 60;
-  ray.set(o, _fw); ray.far = d; _hits.length = 0;
+  flash.getWorldPosition(_fo); flash.target.getWorldPosition(_fw); _fw.sub(_fo).normalize();
+  let d = 60; ray.set(_fo, _fw); ray.far = d; _hits.length = 0;
   ray.intersectObjects(_near.length ? [ground, ..._near] : [ground], false, _hits);
   if (_hits.length) d = _hits[0].distance;
   const fl = Math.hypot(_fw.x, _fw.z) || 1, dx = _fw.x / fl, dz = _fw.z / fl;
   for (const c of colliders) {   // tree trunks and rocks as circles
-    if (c.box || !c.r) continue; const ox = c.x - o.x, oz = c.z - o.z, t = ox * dx + oz * dz;
+    if (!c.r) continue; const ox = c.x - _fo.x, oz = c.z - _fo.z, t = ox * dx + oz * dz;
     if (t < 0 || t / fl > d) continue; const px = ox - dx * t, pz = oz - dz * t;
     if (px * px + pz * pz < c.r * c.r) d = Math.min(d, Math.max(.3, (t - c.r) / fl));
   }
@@ -120,7 +197,7 @@ function beamDistance() {
 }
 function updateExposure(dt) {
   adapt.flashT += dt;
-  let target = EXP_BEAM;
+  let target;
   if (P.flash) { const d = beamDistance(), L = LIGHT_CD / (d * d) * .25 / Math.PI; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }
   else target = EXP_DARK0 * Math.min(1, adapt.flashT / 6) + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - 6) / 90) + EXP_BEAM * (1 - Math.min(1, adapt.flashT / 6));
   const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * 1.5); // light-adapting is fast
@@ -137,29 +214,30 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+function pcUpdate(dt) {
   const fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   const run = keys.ShiftLeft && !P.crouch && fw > 0;
   const spd = P.crouch ? .8 : run ? 3.5 : 1.4;
   const len = Math.hypot(fw, st) || 1, sx = Math.sin(P.yaw), cz = Math.cos(P.yaw);
-  const vx = (-sx * fw + cz * st) / len * spd, vz = (-cz * fw - sx * st) / len * spd;
-  const near = nearSolids(P.x, P.z);
-  const [mx, mz] = wallSlide(P.x, P.z, vx * dt, vz * dt, P.y, near);
-  [P.x, P.z] = collide(P.x + mx, P.z + mz);
-  const fl = floorAt(P.x, P.z, P.y, near);
-  if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) P.vy = 0; }
+  moveBody((-sx * fw + cz * st) / len * spd * dt, (-cz * fw - sx * st) / len * spd * dt, dt);
   const moving = fw || st; P.bob += moving ? dt * spd * 2.1 : 0;
   P.eye += ((P.crouch ? 1.05 : 1.68) - P.eye) * Math.min(1, dt * 8);
-  camera.position.set(P.x, P.y + P.eye + (moving ? Math.sin(P.bob * 2) * .025 : 0), P.z);
+  rig.position.set(P.x, P.y, P.z);
+  camera.position.set(0, P.eye + (moving ? Math.sin(P.bob * 2) * .025 : 0), 0);
   camera.rotation.set(P.pitch, P.yaw, moving ? Math.sin(P.bob) * .006 : 0, 'YXZ');
-  flash.intensity = P.flash ? LIGHT_CD : 0; cone.visible = P.flash;
-  updateExposure(dt);
-  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
-  post.render(scene, camera, adapt.exp);
-  fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-  hud.textContent = `${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-window.__gs = { P, adapt, camera, scene, colliders, solids, heightAt };
+
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const xr = renderer.xr.isPresenting;
+  if (xr) xrUpdate(dt); else pcUpdate(dt);
+  flash.intensity = P.flash ? LIGHT_CD : 0; cone.visible = P.flash && !xr;
+  updateExposure(dt);
+  LOOK.uExp.value = adapt.exp; LOOK.uFrame.value++;
+  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
+  if (xr) renderer.render(scene, camera); else post.render(scene, camera);
+  fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
+  if (!xr) hud.textContent = `${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
+}
+renderer.setAnimationLoop(frame);
+window.__gs = { P, adapt, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer };

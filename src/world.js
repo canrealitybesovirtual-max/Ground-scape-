@@ -2,6 +2,7 @@
 // (lux for the moon, candela for the flashlight); the look comes from post.js.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
 
 export const SIZE = 240;              // test patch, metres
 const HALF = SIZE / 2;
@@ -22,11 +23,14 @@ export function heightAt(x, z) { return (fbm(x * .012 + 7, z * .012 + 3) - .5) *
 // ---------- PSX vertex snap (screen-space grid, half the render lines) ----------
 const SNAP = { value: new THREE.Vector2(320, 180) };
 export function setSnapRes(w, h) { SNAP.value.set(w / 2, h / 2); }
+export { psx };
 function psx(mat) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uSnap = SNAP;
-    sh.vertexShader = 'uniform vec2 uSnap;\n' + sh.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n gl_Position.xy = floor(gl_Position.xy / gl_Position.w * uSnap + .5) / uSnap * gl_Position.w;');
+    sh.uniforms.uSnap = SNAP; Object.assign(sh.uniforms, LOOK);
+    sh.fragmentShader = LOOK_GLSL + '\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + LOOK_XR_TAIL);
+    // vertex snap on screen only: in a headset it would make the world jitter against the head
+    sh.vertexShader = 'uniform vec2 uSnap; uniform float uXR;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n if (uXR < .5) gl_Position.xy = floor(gl_Position.xy / gl_Position.w * uSnap + .5) / uSnap * gl_Position.w;');
   };
   mat.customProgramCacheKey = () => 'psx';
   return mat;
