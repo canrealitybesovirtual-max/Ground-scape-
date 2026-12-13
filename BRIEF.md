@@ -39,6 +39,82 @@ Ground-scape is a first-person extraction survival horror game for PC (mouse and
   7. frame mask
 - In VR, keep dither and palette but drop the frame and the vignette, and keep the dither pattern locked to world space or the eye so it does not swim.
 
+## 2b. Realism: researched numbers the game runs on
+The vibe (dither, palette, fog, PSX feel) is the look layer only. Underneath, every system follows real-world numbers. Sources: Kyba et al. 2017 (moonlight), the American Meteorological Society (dark adaptation), the Met Office and Royal Meteorological Society (fog), US Army/USMC observer tables (sight and sound at night), Seidensticker & McDougal / WDFW / Parks Canada (predator hunting), Karlsson et al. 2007 (wolf flight distance).
+
+**Light and eyes**
+- **Night light levels (lux):**
+  - full moon 0.05-0.3 (0.3 only at best)
+  - no moon, clear sky 0.01-0.03
+  - overcast night 0.001
+- Raids roll a sky: clear full moon (rare), half moon, overcast (common). Overcast plus fog makes the flashlight the only real light.
+- **Dark adaptation:**
+  - The cones adapt in about 3-4 min.
+  - The rods take over after about 7-10 min and are full after 20-30 min.
+  - Most recovery after a short glare is under 1 s.
+  - Game version, time-compressed: after the flashlight goes off, exposure rises over 6 s, then slowly up to a dark-adapted maximum over about 90 s.
+  - Looking into a bright light (a teammate's flashlight, a flare) resets it.
+  - Colour is lost at night (scotopic vision is grey), which justifies the near-monochrome palette.
+- **Flashlight:** real lumens and candela per model (a small 150 lm light vs a 1000 lm weapon light). Beam throw from candela (ANSI throw is where the beam falls to 0.25 lux). Batteries run down. Fog backscatters the beam (a short bright cone, a blinding white wall in thick fog).
+- **Being seen at night**, in the open (forest and fog cut it hard; computed per line of sight):
+  - flashlight up to 1.5-2 km
+  - lit match 1.5 km
+  - cigarette 500-800 m
+  - muzzle flash of small arms 1.5-2 km
+- **Fog** follows meteorological visibility: mist over 1 km, fog under 1 km, thick under 200 m, dense under 50 m. Raids use 80-300 m. Exponential extinction from the visibility (5 % contrast at the visibility distance).
+
+**Sound**
+Base audible ranges at night, open ground (forest and wind cut them; walls muffle):
+- footsteps of one person 40 m
+- speech 100-200 m
+- a few men talking 300 m
+- metal on metal 300 m
+- loading a weapon 500 m
+- axe or saw 500 m
+- screams 1.5 km
+- single rifle shot 2-3 km
+- automatic fire 3-4 km
+- Spatial HRTF, speed-of-sound delay for distant shots, low-pass with distance and through trees.
+- The creature and other players hear by the same table.
+
+**Body and gear**
+- **Weight:** carried kilograms slow you, drain stamina and make footsteps louder. Sprinting is short.
+- **Heart rate:** breathing gets loud after sprinting or fear and audible to the creature at short range.
+- **Wounds:** bleeding (light and heavy), fractures that slow you or make aim shaky, pain, all treated with real items (tourniquet, bandage, splint).
+- **Cold:** a night forest is cold. Standing still too long chills you, which shows as shaking aim.
+- **Guns:** real calibres, real magazine capacities, chamber plus magazine counts, malfunctions on dirty or cheap ammo. Ballistics with drop and time of flight. Suppressors cut the report but do not silence it (still about 130 dB for a pistol: heard about 100-200 m).
+
+**Setting (believable place)**
+- Boreal / taiga forest: Scots pine and Norway spruce dominate, birch on clearings and edges, ferns, moss, peat bog by the lake.
+- Abandoned late-Soviet logging settlement: a sawmill with log decks and a debarker, a gantry crane, a narrow-gauge logging railway, panel and brick buildings, a wooden village with cellars, a military post with concrete blocks.
+- Real scale for everything: doors 2 m, stair risers 18 cm, trees 20-30 m tall.
+
+## 4b. Creature behaviour, grounded in real predators
+Real large stalkers (tigers, cougars, wolves) use the behaviours below. The creature uses the same ones, exaggerated only in size.
+- **Travel:** covers huge ground at night (a tiger walks 16-32 km in a night): it crosses the whole 1 km map in minutes when roaming.
+- **Senses:**
+  - Smell carries downwind: the wind direction matters, and players upwind are scented from far.
+  - Hearing uses the sound table.
+  - Sight is good for movement, weak for still targets.
+- **Stalk:**
+  - Approaches from behind and keeps cover between it and the target.
+  - Freezes in cover for minutes, assessing, before committing.
+  - Never vocalises while stalking.
+  - Real predators may stalk for an hour; ours stalks a player for 2-8 minutes.
+- **Watch distance:** holds 40-120 m away (wolves keep about 100 m from people on average). It is shown as a silhouette, ears up, staring. Ears flat and body low means an attack is coming (the real warning signs).
+- **Target choice:** picks the most vulnerable player:
+  - isolated
+  - wounded or slow
+  - crouched or sitting while looting (most real attacks hit people who were crouched or sitting)
+  - not facing it
+- **Final rush:** only from within about 25 m and only if undetected or the target turns to flee. A rush that fails within 150-200 m is abandoned.
+- **Facing it changes things:**
+  - A player who faces it, stands tall and stays together with others makes it hesitate and pull back.
+  - Running from it triggers the chase.
+  - Loud, aggressive groups, fire and flares drive it off (it retreats about 1 km, then circles back later).
+- **After a kill:** drags the body into cover (it can be followed by the drag marks to recover the gear, at great risk). It is calmer for a while after feeding.
+- **Night rhythm:** most active in the first and last hours of the raid; it rests in the quarry lair in the middle hours.
+
 ## 3. Assets: most realistic GLBs, restyled
 - Search the asset tools first, in this order. Prefer the most realistic, scanned or PBR models:
   - 3D Valley / Poly Haven / ambientCG (CC0)
@@ -206,6 +282,6 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
 9. **Polish:** medical, more guns, more maps, weather variants.
 
 ## 9. Rules for every session
-- Realism first: real scale, real light falloff, real gun mechanics. The PSX dither look comes from the shader, never from crude geometry.
+- Realism first, from the researched numbers in 2b and 4b (light, sound, body, guns, predator behaviour); research any new system before building it. The PSX dither look comes from the shader, never from crude geometry.
 - Keep code logical and efficient: no per-frame allocations, no dead code.
 - Short reports to the owner. Ask only for in-game tests.
