@@ -38,8 +38,10 @@ const FOG_RAD = new THREE.Color(0x4a5064).multiplyScalar(MOON_LUX * .06);   // d
 scene.fog = new THREE.FogExp2(FOG_RAD, Math.sqrt(3) / VIS);  // three's FogExp2 uses exp(-(d*den)^2)
 renderer.setClearColor(FOG_RAD);
 // sky dome through the same look shader (a plain clear colour would skip the palette in VR)
-const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 16, 8), psx(new THREE.MeshBasicMaterial({ color: FOG_RAD, side: THREE.BackSide })));
-sky.frustumCulled = false; scene.add(sky);
+// It rides with the camera inside the far plane and draws first behind everything: a dome fixed at the
+// map centre was cut open by the far plane away from the centre (a black hole in the sky).
+const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 12), psx(new THREE.MeshBasicMaterial({ color: FOG_RAD, side: THREE.BackSide, depthWrite: false, depthTest: false })));
+sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 
 // --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot. On PC it is held low right of the eye;
 // in VR it is in the right hand.
@@ -334,6 +336,7 @@ function frame(now) {
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime());
+  camera.getWorldPosition(sky.position);
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
   mapTick();
   if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, VIS, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
