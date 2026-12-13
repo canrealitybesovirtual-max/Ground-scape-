@@ -257,7 +257,7 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
 - **Physics:** Rapier (character controller, ragdolls).
 - **Target:** 72-90 fps on Quest 3, 60+ fps on a mid laptop.
 - **Performance:**
-  - instanced trees and undergrowth with distance LODs
+  - every tree, sapling, fern, grass tuft, twig, log and rock is a BatchedMesh instance: one draw per material, per-instance view culling (per eye in VR), LOD by swapping the instance geometry
   - fog hides the far clip at about 120 m
   - chunked map streaming
   - shaders compiled before the raid starts

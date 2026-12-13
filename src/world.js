@@ -34,7 +34,9 @@ function psx(mat, sway = 0, flutter = 0) {
     let vs = 'uniform vec2 uSnap; uniform float uXR; uniform vec3 uWind; uniform float uTime;\n' + sh.vertexShader;
     if (sway) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
  {
-  #ifdef USE_INSTANCING
+  #if defined(USE_BATCHING)
+   mat3 R = mat3(batchingMatrix); vec2 wp = batchingMatrix[3].xz;
+  #elif defined(USE_INSTANCING)
    mat3 R = mat3(instanceMatrix); vec2 wp = instanceMatrix[3].xz;
   #else
    mat3 R = mat3(modelMatrix); vec2 wp = modelMatrix[3].xz;
@@ -300,60 +302,65 @@ export function buildWorld(scene) {
     colliders.push({ x, z, r: variants[key].h * .018 * s + .05 });
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
-  // trunks: one instanced set; crowns: detailed sprays within LOD_NEAR m, flat cards beyond (fog hides them)
-  const lods = [];
-  for (const key in variants) {
-    const list = placed[key]; if (!list.length) continue;
-    const mats4 = list.map(([x, y, z, s, a], i) => { q.setFromAxisAngle(yAx, a); return new THREE.Matrix4().compose(pv.set(x, y, z), q, sv.set(s, s * (.9 + (i % 5) * .05), s)); });
-    const trunks = new THREE.InstancedMesh(variants[key].trunk, mats.bark, list.length);
-    mats4.forEach((m, i) => trunks.setMatrixAt(i, m)); trunks.frustumCulled = false; scene.add(trunks);
-    const near = new THREE.InstancedMesh(variants[key].detail, mats.needles, list.length), far = new THREE.InstancedMesh(variants[key].crown, mats.needles, list.length);
-    near.frustumCulled = far.frustumCulled = false; scene.add(near, far);
-    lods.push({ list, mats4, near, far });
-  }
+  // Every tree, sapling, fern, grass tuft and twig is one instance of a BatchedMesh: one draw call per
+  // material (bark, needles, fern, grass, litter), and instances outside the view are skipped per frame.
+  const batch = (geos, mat, maxInst, sort = true) => {
+    let nv = 0, ni = 0; for (const g of geos) { nv += g.attributes.position.count; ni += g.index ? g.index.count : 0; }
+    const bm = new THREE.BatchedMesh(maxInst, nv, ni, mat); bm.sortObjects = sort;
+    const ids = geos.map(g => bm.addGeometry(g)); scene.add(bm); return { bm, ids };
+  };
+  const keys = Object.keys(variants).filter(k => placed[k].length), sap = crownDetailGeo('spruce', 2.2, 99);
+  const nTrees = keys.reduce((n, k) => n + placed[k].length, 0), N_SAP = 380;
+  const trunks = batch(keys.map(k => variants[k].trunk), mats.bark, nTrees);
+  // crowns: per variant a detailed (near) and a card (far) geometry; the LOD swaps the geometry id
+  const crowns = batch([...keys.flatMap(k => [variants[k].detail, variants[k].crown]), sap], mats.needles, nTrees + N_SAP);
+  const trees = [];   // { x, z, inst, near, far }
+  keys.forEach((key, ki) => placed[key].forEach(([x, y, z, s, a], i) => {
+    q.setFromAxisAngle(yAx, a); m4.compose(pv.set(x, y, z), q, sv.set(s, s * (.9 + (i % 5) * .05), s));
+    trunks.bm.setMatrixAt(trunks.bm.addInstance(trunks.ids[ki]), m4);
+    const inst = crowns.bm.addInstance(crowns.ids[ki * 2 + 1]); crowns.bm.setMatrixAt(inst, m4);
+    trees.push({ x, z, inst, near: crowns.ids[ki * 2], far: crowns.ids[ki * 2 + 1], cur: -1 });
+  }));
   const LOD_NEAR = 45;
   function updateLod(cx, cz) {
-    for (const L of lods) {
-      let n = 0, f = 0;
-      for (let i = 0; i < L.list.length; i++) {
-        const [x, , z] = L.list[i];
-        if ((x - cx) ** 2 + (z - cz) ** 2 < LOD_NEAR * LOD_NEAR) L.near.setMatrixAt(n++, L.mats4[i]); else L.far.setMatrixAt(f++, L.mats4[i]);
-      }
-      L.near.count = n; L.far.count = f; L.near.instanceMatrix.needsUpdate = L.far.instanceMatrix.needsUpdate = true;
+    for (const t of trees) {
+      const g = (t.x - cx) ** 2 + (t.z - cz) ** 2 < LOD_NEAR * LOD_NEAR ? t.near : t.far;
+      if (g !== t.cur) { crowns.bm.setGeometryIdAt(t.inst, g); t.cur = g; }
     }
   }
   updateLod(0, 0);
 
   // undergrowth: young spruce, fern / blueberry tufts, fallen logs, rocks
-  const sap = crownDetailGeo('spruce', 2.2, 99);
-  const scatter = (geo, mat, n, sMin, sMax) => {
-    const im = new THREE.InstancedMesh(geo, mat, n); let i = 0;
+  const scatter = (B, gid, n, sMin, sMax) => {
+    let i = 0;
     while (i < n) {
       const x = (rnd() - .5) * (SIZE - 6), z = (rnd() - .5) * (SIZE - 6); if (clear(x, z)) continue;
       const s = sMin + rnd() * (sMax - sMin); q.setFromAxisAngle(yAx, rnd() * 6.28);
-      m4.compose(pv.set(x, heightAt(x, z) - .05, z), q, sv.set(s, s, s)); im.setMatrixAt(i++, m4);
+      m4.compose(pv.set(x, heightAt(x, z) - .05, z), q, sv.set(s, s, s)); B.bm.setMatrixAt(B.bm.addInstance(gid), m4); i++;
     }
-    im.frustumCulled = false; scene.add(im);
   };
-  scatter(sap, mats.needles, 380, .4, 1.0);
-  scatter(fernGeo(5), mats.fern, 1600, .6, 1.2);
-  scatter(grassGeo(), mats.grass, 5000, .7, 1.4);
+  scatter(crowns, crowns.ids[crowns.ids.length - 1], N_SAP, .4, 1.0);
+  const ferns = batch([fernGeo(5)], mats.fern, 1600, false), grass = batch([grassGeo()], mats.grass, 5000, false);
+  scatter(ferns, ferns.ids[0], 1600, .6, 1.2);
+  scatter(grass, grass.ids[0], 5000, .7, 1.4);
   // forest-floor litter: fallen twigs and branches
   const twigG = new THREE.CylinderGeometry(.012, .02, 1, 4); twigG.rotateZ(Math.PI / 2);
-  const twigs = new THREE.InstancedMesh(twigG, mats.litter, 2500);
+  const twigs = batch([twigG], mats.litter, 2500, false), eu = new THREE.Euler();
   for (let i = 0; i < 2500; i++) {
     const x = (rnd() - .5) * (SIZE - 6), z = (rnd() - .5) * (SIZE - 6), l = .3 + rnd() * 1.5;
-    q.setFromEuler(new THREE.Euler((rnd() - .5) * .2, rnd() * 6.28, (rnd() - .5) * .2));
-    m4.compose(pv.set(x, heightAt(x, z) + .015, z), q, sv.set(l, 1 + l * .6, 1 + l * .6)); twigs.setMatrixAt(i, m4);
+    q.setFromEuler(eu.set((rnd() - .5) * .2, rnd() * 6.28, (rnd() - .5) * .2));
+    m4.compose(pv.set(x, heightAt(x, z) + .015, z), q, sv.set(l, 1 + l * .6, 1 + l * .6)); twigs.bm.setMatrixAt(twigs.bm.addInstance(twigs.ids[0]), m4);
   }
-  twigs.frustumCulled = false; scene.add(twigs);
   const logG = new THREE.CylinderGeometry(.22, .26, 7, 6); logG.rotateZ(Math.PI / 2);
   const rockG = new THREE.DodecahedronGeometry(1, 0);
+  const logs = batch([logG], mats.litter, 40, false), rocks = batch([rockG], mats.rock, 40, false), _e = new THREE.Euler();
   for (let i = 0; i < 40; i++) {
     const x = (rnd() - .5) * SIZE * .9, z = (rnd() - .5) * SIZE * .9; if (clear(x, z)) continue;
-    const log = new THREE.Mesh(logG, mats.litter); log.position.set(x, heightAt(x, z) + .15, z); log.rotation.y = rnd() * 6.28; log.rotation.z = (rnd() - .5) * .15; scene.add(log);
+    q.setFromEuler(_e.set(0, rnd() * 6.28, (rnd() - .5) * .15)); m4.compose(pv.set(x, heightAt(x, z) + .15, z), q, sv.set(1, 1, 1));
+    logs.bm.setMatrixAt(logs.bm.addInstance(logs.ids[0]), m4);
     const rx = x + (rnd() - .5) * 20, rz = z + (rnd() - .5) * 20, rs = .4 + rnd() * 1.4;
-    const rock = new THREE.Mesh(rockG, mats.rock); rock.position.set(rx, heightAt(rx, rz) + rs * .2, rz); rock.scale.set(rs * 1.3, rs * .7, rs); rock.rotation.y = rnd() * 6; scene.add(rock);
+    q.setFromEuler(_e.set(0, rnd() * 6, 0)); m4.compose(pv.set(rx, heightAt(rx, rz) + rs * .2, rz), q, sv.set(rs * 1.3, rs * .7, rs));
+    rocks.bm.setMatrixAt(rocks.bm.addInstance(rocks.ids[0]), m4);
     colliders.push({ x: rx, z: rz, r: rs * 1.1 });
   }
   return { colliders, solids, ground, updateLod };
