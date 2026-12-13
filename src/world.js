@@ -248,9 +248,9 @@ export function buildWorld(scene) {
   mats.ground = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground.jpg', SIZE / 3), color: 0x8a8a8a }));
   mats.bark = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/bark.jpg') }));
   const ndl = needleTex(false);
-  mats.needles = psx(new THREE.MeshLambertMaterial({ map: ndl, alphaTest: .42, side: THREE.DoubleSide }));
-  mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, side: THREE.DoubleSide }));
-  mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, side: THREE.DoubleSide }));
+  mats.needles = psx(new THREE.MeshLambertMaterial({ map: ndl, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }));
+  mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }));
+  mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }));
   mats.rock = psx(new THREE.MeshLambertMaterial({ color: 0x6d6c68, flatShading: true }));
 
   // ground

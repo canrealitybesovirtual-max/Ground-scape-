@@ -6,8 +6,8 @@ Use this prompt as the brief for every session on this game. The owner's referen
 Ground-scape is a first-person extraction survival horror game for PC (mouse and keyboard, gamepad) and VR (WebXR, Quest), with 1-4 player co-op multiplayer. It is always night: fog, moonlight and the beam of your own flashlight. You drop into a dead forest region with ruined buildings, loot what you can carry and reach an extraction point before the night ends. Everything you carry in is lost if you die (Escape from Tarkov rules). One huge, all-black animal-like creature roams the map and hunts players from a distance. You see it as a moving silhouette between the trees and hear it far away. It stalks, waits, and closes in when you are alone, loud or lit. Guns cannot kill it, only slow it down or drive it off.
 
 ## 2. Visual target (from the reference photo)
-- **Resolution:** low internal render, 540 lines by default (owner asked for smaller pixels; `?lines=360` is the original chunky look) (VR: per eye, about 0.35 of native), upscaled with nearest-neighbour. Rounded-corner screen frame on PC.
-- **Dither:** ordered Bayer 4x4 dithering over a 4-6 tone palette. This is the defining look: every gradient (fog, sky, shading) breaks into a visible halftone pattern.
+- **Resolution:** full window resolution by default with 4x MSAA (alpha-to-coverage on foliage); `?lines=540` or `?lines=360` give a softer, older look (VR: 0.75 framebuffer scale). Rounded-corner screen frame on PC.
+- **No dither pattern** (owner, Dec 13: does not like it). The look is a smooth colour grade onto the palette below, fine moving film grain, and a slight fisheye bend with a touch of colour fringe at the screen edges (PC only; never in VR).
 - **Palette:**
   - near-black navy `#0a0d18`
   - deep slate `#1f2433`
@@ -25,22 +25,22 @@ Ground-scape is a first-person extraction survival horror game for PC (mouse and
 - **Night only:**
   - Moon key light is cold and dim.
   - Thick distance fog takes everything to the fog colour by about 60-90 m.
-  - The flashlight is the main light: a hard cone with a dithered falloff.
-  - The sky is a flat, dithered, overcast moonlit gradient.
+  - The flashlight is the main light: a cone with a soft edge.
+  - The sky is a flat, overcast moonlit gradient.
 - **Scene content:** tall dark conifers, undergrowth, mud paths, distant ruined concrete buildings fading into fog, fallen logs, rusted vehicles, power lines.
 - **Viewmodel:** a detailed first-person gun and gloved hands, large in frame (pistol bottom centre as in the photo). Weapon sway, breathing and a reload with real mechanics (magazine out and in, slide).
-- **Post stack, in this order:**
-  1. low-res render
-  2. fog
-  3. Bayer dither + palette quantise
-  4. light grain (animated, very faint)
-  5. vignette
-  6. upscale
-  7. frame mask
-- In VR, keep dither and palette but drop the frame and the vignette, and keep the dither pattern locked to world space or the eye so it does not swim.
+- **Post stack, in this order** (src/look.js + src/post.js):
+  1. scene render at full resolution, 4x MSAA
+  2. fog (in the scene)
+  3. fisheye bend + slight colour fringe toward the edges
+  4. exposure (eye adaptation), ACES tone map
+  5. smooth grade onto the palette (red accent kept)
+  6. fine film grain, moving every frame, strongest in mid-tones
+  7. vignette, frame mask
+- In VR the same grade and grain run at the end of every material (no bend, no frame; comfort vignette only while moving).
 
 ## 2b. Realism: researched numbers the game runs on
-The vibe (dither, palette, fog, PSX feel) is the look layer only. Underneath, every system follows real-world numbers. Sources: Kyba et al. 2017 (moonlight), the American Meteorological Society (dark adaptation), the Met Office and Royal Meteorological Society (fog), US Army/USMC observer tables (sight and sound at night), Seidensticker & McDougal / WDFW / Parks Canada (predator hunting), Karlsson et al. 2007 (wolf flight distance).
+The vibe (palette grade, grain, lens, fog, PSX feel) is the look layer only. Underneath, every system follows real-world numbers. Sources: Kyba et al. 2017 (moonlight), the American Meteorological Society (dark adaptation), the Met Office and Royal Meteorological Society (fog), US Army/USMC observer tables (sight and sound at night), Seidensticker & McDougal / WDFW / Parks Canada (predator hunting), Karlsson et al. 2007 (wolf flight distance).
 
 **Light and eyes**
 - **Night light levels (lux):**
@@ -130,7 +130,7 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
   - Bake a darker, desaturated albedo.
   - Keep the normal map only on the viewmodel.
   - Meshopt-compress.
-  - The in-game shader does the rest (palette, dither, vertex snap), so source assets keep real proportions and real-world scale in metres.
+  - The in-game shader does the rest (palette grade, grain, vertex snap), so source assets keep real proportions and real-world scale in metres.
 - Every building is a found GLB (never hand-made boxes), restyled with tools/restyle_glb.mjs: doors and glass removed so it can be entered, walls and floors used for collision.
 - Show each new asset to the owner (render next to the reference) before it ships.
 
@@ -272,8 +272,8 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
   - gamepad support
 
 ## 8. Build order (smart order: the parts that are expensive to add later come first; each step ends with an in-game test by the owner)
-1. **Engine + look** (first pass built: index.html, src/; waiting for the owner's test): Three.js scene at real scale, low-res render, post stack (fog, Bayer dither, palette, grain, vignette, frame), night sky, moon, a 200 m forest test patch from realistic CC0 trees restyled, PC walker (WASD, mouse, sprint, crouch), flashlight with real lumens. Compare with the reference photo until it matches.
-2. **VR from day one** (built: WebXR rig, stick walk/jog, snap or smooth turn, room-scale walking stopped by walls, flashlight in the right hand, comfort vignette, look applied per material in the headset; waiting for a Quest test): the same scene in WebXR (Quest): head, hands, smooth and snap turn, comfort vignette, dither stable in the headset. Built now so nothing later assumes a mouse.
+1. **Engine + look** (first pass built: index.html, src/; waiting for the owner's test): Three.js scene at real scale, low-res render, post stack (fog, palette grade, film grain, fisheye edges, vignette, frame), night sky, moon, a 200 m forest test patch from realistic CC0 trees restyled, PC walker (WASD, mouse, sprint, crouch), flashlight with real lumens. Compare with the reference photo until it matches.
+2. **VR from day one** (built: WebXR rig, stick walk/jog, snap or smooth turn, room-scale walking stopped by walls, flashlight in the right hand, comfort vignette, look applied per material in the headset; waiting for a Quest test): the same scene in WebXR (Quest): head, hands, smooth and snap turn, comfort vignette, the look stable in the headset. Built now so nothing later assumes a mouse.
 3. **Netcode backbone** (built: src/net.js NET_PROTO 1, host code + join, version refusal, host clock with ping offset, 20 Hz poses relayed by the host, remote survivor bodies interpolated 100 ms behind with walk/run by speed, head look, VR hands, remote flashlights from a fixed light pool; `?broker=host:port` for a self-hosted relay; tested with two pages, waiting for a real two-device test): host-authoritative 2-4 player co-op (PeerJS), version check, player poses for PC and VR, interpolation. Everything after this is built networked from the start (retrofitting multiplayer is the costliest mistake).
 4. **Perception systems:** the light-exposure field (moon, flashlight, flares), the sound-propagation table (2b), wind and scent direction, dark adaptation. The creature and other players read these, so they come before the creature.
 5. **Map grey-box (Blackpine):** heightmap, roads, lake, power lines, POI footprints, spawns and extracts in grey. Walk-timed (8-12 min crossing).

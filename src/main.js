@@ -8,7 +8,7 @@ import { buildWorld, heightAt, setSnapRes, psx, SIZE } from './world.js';
 import { makeNet } from './net.js';
 import { makeAvatars } from './avatars.js';
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.NoToneMapping;               // exposure + tone map happen in look.js
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // look.js writes final display values
