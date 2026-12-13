@@ -1,0 +1,78 @@
+// Other players: the restyled CC0 survivor (rigged, idle / walk / run), played back 100 ms behind the
+// host clock and interpolated between pose packets. Their flashlights come from a fixed pool of spot
+// lights that is always in the scene (adding lights at run time would recompile every shader).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { psx } from './world.js';
+
+const DELAY = 100, MAXP = 4, LIGHT_CD = 3000, _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+export function makeAvatars(scene) {
+  const A = { list: new Map() };
+  let tpl = null;
+  new GLTFLoader().loadAsync('assets/models/survivor.glb').then(g => {
+    g.scene.traverse(o => { if (o.isMesh) o.material = psx(new THREE.MeshLambertMaterial({ map: o.material.map, color: o.material.color })); });
+    tpl = g;
+  });
+  const lights = [];
+  for (let i = 0; i < MAXP - 1; i++) {   // one per other player, intensity 0 when unused
+    const l = new THREE.SpotLight(0xfff2dc, 0, 0, THREE.MathUtils.degToRad(24), .95, 2);
+    scene.add(l, l.target); lights.push(l);
+  }
+  const glove = new THREE.BoxGeometry(.085, .045, .11), gloveM = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
+
+  function make(slot) {
+    const root = new THREE.Group(), a = { slot, root, buf: [], model: null, mixer: null, acts: null, head: null, headRest: null, light: lights.pop(), hands: [] };
+    for (let i = 0; i < 2; i++) { const h = new THREE.Mesh(glove, gloveM); h.visible = false; root.add(h); a.hands.push(h); }
+    scene.add(root); A.list.set(slot, a); return a;
+  }
+  function dress(a) {   // attach the model once it has loaded
+    if (a.model || !tpl) return;
+    a.model = SkeletonUtils.clone(tpl.scene); a.root.add(a.model);
+    a.model.traverse(o => { if (o.isMesh) o.frustumCulled = false; if (o.name === 'scout:head') { a.head = o; a.headRest = o.quaternion.clone(); } });
+    a.mixer = new THREE.AnimationMixer(a.model);
+    a.acts = Object.fromEntries(['idle', 'walk', 'run'].map(n => { const c = tpl.animations.find(x => x.name === n); const act = a.mixer.clipAction(c); act.play(); act.weight = n === 'idle' ? 1 : 0; return [n, act]; }));
+  }
+  A.pose = p => {
+    const slot = p[0]; if (slot < 0 || slot >= MAXP) return;
+    const a = A.list.get(slot) || make(slot);
+    if (a.buf.length && p[1] <= a.buf[a.buf.length - 1][1]) return;   // out of order
+    a.buf.push(p); if (a.buf.length > 30) a.buf.shift();
+  };
+  A.leave = slot => { const a = A.list.get(slot); if (!a) return; scene.remove(a.root); a.light.intensity = 0; lights.push(a.light); A.list.delete(slot); };
+
+  const q = new THREE.Quaternion(), v = new THREE.Vector3();
+  A.update = (dt, hostNow) => {
+    const t = hostNow - DELAY;
+    for (const a of A.list.values()) {
+      dress(a);
+      const b = a.buf; if (!b.length) continue;
+      let i = b.length - 1; while (i > 0 && b[i - 1][1] > t) i--;
+      const p1 = b[i], p0 = b[Math.max(0, i - 1)], k = p1[1] === p0[1] ? 1 : THREE.MathUtils.clamp((t - p0[1]) / (p1[1] - p0[1]), 0, 1);
+      const L = j => p0[j] + (p1[j] - p0[j]) * k;
+      let dy = p1[5] - p0[5]; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
+      const yaw = p0[5] + dy * k, pitch = L(6), eye = L(7), flags = p1[8], speed = L(9);
+      a.root.position.set(L(2), L(3), L(4)); a.root.rotation.y = yaw + Math.PI;   // model faces +z
+      // walk / run blend by real speed (walk clip ~1.4 m/s, run ~3.5 m/s)
+      if (a.mixer) {
+        const w = THREE.MathUtils.clamp(speed / 1.4, 0, 1), r = THREE.MathUtils.clamp((speed - 1.6) / 1.9, 0, 1);
+        a.acts.idle.weight = 1 - w; a.acts.walk.weight = w * (1 - r); a.acts.run.weight = w * r;
+        if (a.head) a.head.quaternion.copy(a.headRest);
+        a.mixer.update(dt);
+        if (a.head) a.head.rotateX(-pitch * .7);   // head looks up / down
+        a.model.scale.setScalar(THREE.MathUtils.clamp(eye / 1.62, .55, 1.15)); // crouch / height from head height
+      }
+      // VR hands (relative to the feet), else none drawn
+      const vr = flags & 1;
+      for (let h = 0; h < 2; h++) { a.hands[h].visible = !!vr && p1.length >= 16; if (a.hands[h].visible) a.hands[h].position.set(L(10 + h * 3), L(11 + h * 3), L(12 + h * 3)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y); }
+      // flashlight: from the right hand in VR, from the chest otherwise, along the look direction
+      a.light.intensity = flags & 2 ? LIGHT_CD : 0;
+      if (flags & 2) {
+        if (vr && a.hands[1].visible) a.hands[1].getWorldPosition(a.light.position); else a.light.position.set(L(2), L(3) + eye - .3, L(4));
+        q.setFromEuler(_eu.set(pitch, yaw, 0)); v.set(0, 0, -6).applyQuaternion(q);
+        a.light.target.position.copy(a.light.position).add(v);
+      }
+    }
+  };
+  return A;
+}

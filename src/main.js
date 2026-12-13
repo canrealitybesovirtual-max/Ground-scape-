@@ -5,6 +5,8 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
 import { buildWorld, heightAt, setSnapRes, psx, SIZE } from './world.js';
+import { makeNet } from './net.js';
+import { makeAvatars } from './avatars.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
@@ -47,6 +49,8 @@ function lampOnHead() { camera.add(lamp); lamp.position.set(.18, -.22, 0); lamp.
 lampOnHead();
 
 const { colliders, solids, ground, updateLod } = buildWorld(scene);
+const avatars = makeAvatars(scene);
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: avatars.leave });
 let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
@@ -105,7 +109,12 @@ addEventListener('mousemove', e => {
 });
 function toggleFlash() { P.flash = !P.flash; adapt.flashT = 0; }
 const start = document.getElementById('start');
-document.getElementById('play').onclick = () => { start.style.display = 'none'; renderer.domElement.requestPointerLock(); };
+const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
+const enter = () => { start.style.display = 'none'; renderer.domElement.requestPointerLock(); };
+document.getElementById('play').onclick = enter;
+document.getElementById('hostBtn').onclick = () => { net.host(); };
+document.getElementById('joinBtn').onclick = () => { if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
+{ const q = new URLSearchParams(location.search); if (q.has('host')) net.host(); if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
 renderer.domElement.addEventListener('click', () => { if (!renderer.xr.isPresenting) renderer.domElement.requestPointerLock(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
@@ -227,6 +236,18 @@ function pcUpdate(dt) {
   camera.rotation.set(P.pitch, P.yaw, moving ? Math.sin(P.bob) * .006 : 0, 'YXZ');
 }
 
+// own pose for the other players (device independent)
+const _cq = new THREE.Euler(0, 0, 0, 'YXZ'), _cw = new THREE.Vector3(), poseArr = new Array(14).fill(0);
+let lastPx = 0, lastPz = 0, speed = 0;
+function localPose(dt, xr) {
+  speed += (Math.hypot(P.x - lastPx, P.z - lastPz) / Math.max(dt, 1e-3) - speed) * Math.min(1, dt * 8); lastPx = P.x; lastPz = P.z;
+  camera.getWorldPosition(_cw); _cq.setFromQuaternion(camera.getWorldQuaternion(_q), 'YXZ');
+  const a = poseArr; a.length = 8;
+  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash ? 2 : 0); a[7] = speed;
+  if (xr && handOf.left && handOf.right) for (const g of [handOf.left.grip, handOf.right.grip]) { g.getWorldPosition(_cw); a.push(_cw.x - P.x, _cw.y - P.y, _cw.z - P.z); }
+  return a;
+}
+
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const xr = renderer.xr.isPresenting;
@@ -235,9 +256,11 @@ function frame(now) {
   updateExposure(dt);
   LOOK.uExp.value = adapt.exp; LOOK.uFrame.value++;
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
+  net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
+  avatars.update(dt, net.hostTime());
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-  if (!xr) hud.textContent = `${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
+  if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer };
+window.__gs = { P, adapt, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars };

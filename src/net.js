@@ -1,0 +1,91 @@
+// Multiplayer backbone: host-authoritative co-op for 2-4 players over WebRTC (PeerJS).
+// The host owns the clock and relays everyone's pose (star). One protocol for every device:
+// only device-independent data travels (feet position, look, head height, hands when in VR).
+// Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
+export const NET_PROTO = 1;
+const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
+
+let PeerCls;
+async function peerLib() { return PeerCls ??= (await import('https://esm.sh/peerjs@1.5.4')).Peer; }
+function peerOpts() {   // ?broker=host:port uses a self-hosted PeerJS server instead of the public one
+  const b = new URLSearchParams(location.search).get('broker'); if (!b) return {};
+  const [host, port] = b.split(':'); return { host, port: +port || 9000, path: '/', secure: location.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1' };
+}
+const okNum = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
+
+export function makeNet({ onStatus, onPose, onLeave }) {
+  const N = { role: 'off', slot: 0, code: '', peer: null, conns: new Map(), host: null, offset: 0, bestRtt: 1e9, poseT: 0, seq: 0 };
+  const now = () => performance.now();
+  N.hostTime = () => N.role === 'join' ? now() + N.offset : now();
+  const status = s => { N.status = s; onStatus?.(s); };
+
+  // ---- host
+  N.host = async () => {
+    const Peer = await peerLib();
+    N.code = String(1000 + Math.floor(Math.random() * 9000)); N.role = 'host'; N.slot = 0;
+    status('starting host…');
+    N.peer = new Peer(PREFIX + N.code, peerOpts());
+    N.peer.on('open', () => status(`hosting · code ${N.code}`));
+    N.peer.on('error', e => status(e.type === 'unavailable-id' ? 'code taken, host again' : 'network error: ' + e.type));
+    N.peer.on('connection', c => {
+      const m = c.metadata || {};
+      if (m.kind === 'fast') { const p = [...N.conns.values()].find(p => p.peerId === c.peer); if (p) { p.fast = c; c.on('data', d => hostRx(p, d)); } return; }
+      if (m.proto !== NET_PROTO) { c.on('open', () => { c.send({ t: 'ver', proto: NET_PROTO }); setTimeout(() => c.close(), 300); }); return; }
+      const used = new Set([0, ...[...N.conns.values()].map(p => p.slot)]);
+      let slot = 1; while (used.has(slot)) slot++;
+      if (slot >= MAX) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 300); }); return; }
+      const p = { slot, rel: c, fast: null, peerId: c.peer, device: m.device === 'vr' ? 'vr' : 'pc' };
+      N.conns.set(slot, p);
+      c.on('open', () => { c.send({ t: 'welcome', slot, proto: NET_PROTO, h: now() }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
+      c.on('data', d => hostRx(p, d));
+      c.on('close', () => { N.conns.delete(slot); onLeave(slot); broadcast({ t: 'left', s: slot }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
+    });
+  };
+  function hostRx(p, d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'ping') p.rel.send({ t: 'pong', c: d.c, h: now() });
+    else if (Array.isArray(d) && d.length >= 9 && d.every(okNum)) {   // pose from a joiner: stamp their slot, relay
+      d[0] = p.slot; onPose(d);
+      for (const q of N.conns.values()) if (q !== p && q.fast?.open) q.fast.send(d);
+    }
+  }
+  function broadcast(msg) { for (const q of N.conns.values()) if (q.rel.open) q.rel.send(msg); }
+
+  // ---- join
+  N.join = async (code, device) => {
+    const Peer = await peerLib();
+    N.role = 'join'; N.code = code; status('connecting…');
+    N.peer = new Peer(undefined, peerOpts());
+    N.peer.on('error', e => status(e.type === 'peer-unavailable' ? 'no game with that code' : 'network error: ' + e.type));
+    N.peer.on('open', () => {
+      const rel = N.peer.connect(PREFIX + code, { reliable: true, metadata: { proto: NET_PROTO, device } });
+      N.rel = rel;
+      rel.on('data', d => {
+        if (d.t === 'ver') { status(`other version (host ${d.proto}, you ${NET_PROTO}): both reload`); N.leave(); }
+        else if (d.t === 'full') { status('game full (4 players)'); N.leave(); }
+        else if (d.t === 'welcome') {
+          N.slot = d.slot; N.offset = d.h - now(); status(`joined · code ${code} · you are player ${d.slot + 1}`);
+          N.fast = N.peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { kind: 'fast' } });
+          N.fast.on('data', p => { if (Array.isArray(p) && p.length >= 9 && p.every(okNum)) onPose(p); });
+          N.pingTimer = setInterval(() => rel.open && rel.send({ t: 'ping', c: now() }), 1000);
+        } else if (d.t === 'pong') {   // clock: keep the offset from the fastest round trip
+          const rtt = now() - d.c; if (rtt < N.bestRtt * 1.2) { N.bestRtt = Math.min(N.bestRtt, rtt); N.offset = d.h + rtt / 2 - now(); }
+          N.rtt = rtt;
+        } else if (d.t === 'left') onLeave(d.s);
+      });
+      rel.on('close', () => { status('host left'); N.role = 'off'; clearInterval(N.pingTimer); for (let s = 0; s < MAX; s++) onLeave(s); });
+    });
+  };
+  N.leave = () => { clearInterval(N.pingTimer); N.peer?.destroy(); N.peer = null; N.conns.clear(); N.role = 'off'; };
+
+  // ---- send own pose (20 Hz): [slot, hostTime, x, y, z, yaw, pitch, eye, flags, speed, (VR) lhx,lhy,lhz, rhx,rhy,rhz]
+  // feet in world metres; eye = head height over the feet; hands relative to the feet. flags: 1 VR, 2 flashlight.
+  N.tick = (dt, pose) => {
+    if (N.role === 'off' || !pose) return;
+    if ((N.poseT += dt) < 1 / POSE_HZ) return; N.poseT = 0;
+    const a = [N.slot, N.hostTime(), ...pose];
+    if (N.role === 'host') for (const q of N.conns.values()) { if (q.fast?.open) q.fast.send(a); }
+    else if (N.fast?.open) N.fast.send(a);
+  };
+  return N;
+}
