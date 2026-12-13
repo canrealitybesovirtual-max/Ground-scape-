@@ -127,23 +127,18 @@ function card(pos, uv, idx, base, dir, up, len, width, droop) {
 function crownGeo(kind, h, seed) {
   const r = mulberry(seed), pos = [], uv = [], idx = [], up = new THREE.Vector3(0, 1, 0);
   if (kind === 'spruce') {
-    const base = h * .14, crownR = h * .2, n = Math.round((h - base) / .55);
-    for (let w = 0; w < n; w++) {
-      const t = w / n, y = base + (h - base) * t, L = crownR * Math.pow(1 - t, .95) + .25, k = 7;
-      for (let j = 0; j < k; j++) {
-        const a = (j / k + w * .37 + r() * .1) * Math.PI * 2, dir = new THREE.Vector3(Math.cos(a), -.08, Math.sin(a)).normalize();
-        card(pos, uv, idx, new THREE.Vector3(0, y, 0), dir, up, L, L * .85 + .3, .4 + r() * .3);
-      }
+    // branches at random heights and angles (no whorl rings), denser low, shorter up top
+    const base = h * .14, crownR = h * .2, H = h - base, n = Math.round(H / .55 * 9);
+    for (let i = 0; i < n; i++) {
+      const t = (i + r()) / n, y = base + H * t, L = crownR * Math.pow(1 - t, .95) * (.7 + r() * .5) + .25;
+      const ang = r() * Math.PI * 2, dir = new THREE.Vector3(Math.cos(ang), -.08 + (r() - .5) * .2, Math.sin(ang)).normalize();
+      card(pos, uv, idx, new THREE.Vector3(0, y, 0), dir, up, L, L * .85 + .3, .3 + r() * .4);
     }
     card(pos, uv, idx, new THREE.Vector3(0, h - .6, 0), up.clone(), new THREE.Vector3(1, 0, 0), .9, .35, 0);
-    // inner cone of needles: hides the trunk inside the crown, like real dense spruce
-    const segs = 8, rows = 6;
-    for (let rr = 0; rr < rows; rr++) for (let sg = 0; sg < segs; sg++) {
-      const y0 = base + (h - base) * rr / rows, y1 = base + (h - base) * (rr + 1) / rows;
-      const r0 = crownR * .62 * (1 - rr / rows), r1 = crownR * .62 * (1 - (rr + 1) / rows);
-      const a0 = sg / segs * Math.PI * 2, a1 = (sg + 1) / segs * Math.PI * 2, i0 = pos.length / 3;
-      pos.push(Math.cos(a0) * r0, y0, Math.sin(a0) * r0, Math.cos(a1) * r0, y0, Math.sin(a1) * r0, Math.cos(a0) * r1, y1, Math.sin(a0) * r1, Math.cos(a1) * r1, y1, Math.sin(a1) * r1);
-      uv.push(0, 0, 1, 0, 0, 1, 1, 1); idx.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3);
+    // inner needle mass: short cards close to the trunk at random heights hide it like real dense spruce
+    for (let i = 0; i < 40; i++) {
+      const t = r() * .9, ang = r() * Math.PI * 2, L = crownR * .55 * (1 - t) + .3;
+      card(pos, uv, idx, new THREE.Vector3(0, base + H * t, 0), new THREE.Vector3(Math.cos(ang), (r() - .5) * .6, Math.sin(ang)).normalize(), up, L, L * .9, .2);
     }
   } else if (kind === 'pine') {
     const base = h * .66, n = 9;
@@ -190,25 +185,25 @@ function crownDetailGeo(kind, h, seed) {
     }
   };
   if (kind === 'spruce') {
-    const base = h * .14, crownR = h * .2, n = Math.round((h - base) / .45);
-    for (let w = 0; w < n; w++) {
-      const t = w / n, y = base + (h - base) * t, L = crownR * Math.pow(1 - t, .95) + .25;
-      for (let j = 0; j < 6; j++) branch(y, (j / 6 + w * .37 + r() * .1) * Math.PI * 2, L, .45 + r() * .3, -.1, Math.max(2, Math.round(L / .45)), .7 + L * .18);
+    // every branch at its own height and angle with its own length: no whorl rings up the trunk
+    const base = h * .14, crownR = h * .2, H = h - base, n = Math.round(H / .3 * 7);
+    for (let i = 0; i < n; i++) {
+      const t = (i + r()) / n, L = crownR * Math.pow(1 - t, .95) * (.7 + r() * .5) + .25;
+      branch(base + H * t, r() * Math.PI * 2, L, .35 + r() * .45, -.15 + r() * .1, Math.max(2, Math.round(L / .45)), .7 + L * .18);
     }
     for (let k = 0; k < 4; k++) { c.set(0, h - .4 - k * .3, 0); a.set((r() - .5) * .3, 1, (r() - .5) * .3).normalize(); spray(pos, uv, idx, c, a, .9, .35, k * .8); }
-    const segs = 10, rows = h > 6 ? 8 : 0;   // inner needle mass on grown trees only
-    for (let rr = 0; rr < rows; rr++) for (let sg = 0; sg < segs; sg++) {
-      const y0 = base + (h - base) * rr / rows, y1 = base + (h - base) * (rr + 1) / rows;
-      const r0 = crownR * .6 * (1 - rr / rows), r1 = crownR * .6 * (1 - (rr + 1) / rows);
-      const a0 = sg / segs * Math.PI * 2, a1 = (sg + 1) / segs * Math.PI * 2, i0 = pos.length / 3;
-      pos.push(Math.cos(a0) * r0, y0, Math.sin(a0) * r0, Math.cos(a1) * r0, y0, Math.sin(a1) * r0, Math.cos(a0) * r1, y1, Math.sin(a0) * r1, Math.cos(a1) * r1, y1, Math.sin(a1) * r1);
-      uv.push(0, 0, 1, 0, 0, 1, 1, 1); idx.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3);
+    // inner needle mass on grown trees: loose sprays near the trunk at random heights and tilts
+    if (h > 6) for (let i = 0; i < 380; i++) {
+      const t = r() * .92, ang = r() * Math.PI * 2, rad = (crownR * .6 * (1 - t) + .15) * (.25 + .75 * Math.sqrt(r()));
+      c.set(Math.cos(ang) * rad, base + H * t, Math.sin(ang) * rad);
+      a.set(Math.cos(ang + (r() - .5) * 2), (r() - .5) * 1.4, Math.sin(ang + (r() - .5) * 2)).normalize();
+      spray(pos, uv, idx, c, a, .9 + r() * .5, .6, (r() - .5) * 3);
     }
   } else if (kind === 'pine') {
     const base = h * .66;
-    for (let w = 0; w < 11; w++) {
-      const t = w / 11, y = base + (h - base) * t * .92, L = h * .13 * (1 - t * .6) + .4;
-      for (let j = 0; j < 5; j++) branch(y, (j / 5 + w * .29 + r() * .2) * Math.PI * 2, L, .05, .25, Math.max(3, Math.round(L / .35)), .8);
+    for (let i = 0, n = 70; i < n; i++) {
+      const t = (i + r()) / n, L = (h * .13 * (1 - t * .6) + .4) * (.7 + r() * .5);
+      branch(base + (h - base) * t * .92, r() * Math.PI * 2, L, .02 + r() * .1, .15 + r() * .2, Math.max(3, Math.round(L / .35)), .8);
     }
   } else {
     for (let w = 0; w < 9; w++) branch(h * (.35 + .6 * r()), r() * 6.28, .7 + r(), .1, .1, 2, .35);
@@ -367,9 +362,9 @@ export function buildWorld(scene) {
 // Building placements (centre, turn, clearing radius). Doors and glass were removed in the restyle
 // so every building can be entered.
 const BUILDINGS = [
-  { url: 'assets/models/collapsed_house.glb', x: -38, z: -62, a: .35, clear: 15 },
-  { url: 'assets/models/collapsed_house.glb', x: 46, z: 34, a: 2.2, clear: 15 },
-  { url: 'assets/models/forest_cabin.glb', x: 30, z: -40, a: -.8, clear: 16 },
+  { url: 'assets/models/collapsed_house.glb', x: -38, z: -62, a: .35, s: 1.4, clear: 18 },   // model is 3.9 m tall: scaled to real storey heights
+  { url: 'assets/models/collapsed_house.glb', x: 46, z: 34, a: 2.2, s: 1.4, clear: 18 },
+  { url: 'assets/models/forest_cabin.glb', x: 30, z: -40, a: -.8, s: 1.15, clear: 18 },
 ];
 function loadBuildings(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
@@ -385,7 +380,7 @@ function loadBuildings(scene, solids) {
         solids.push(o);
       });
       // sit on the lowest terrain point of the footprint (no floating corners)
-      root.rotation.y = b.a; root.position.set(b.x, 0, b.z); root.updateMatrixWorld(true);
+      root.rotation.y = b.a; root.scale.setScalar(b.s); root.position.set(b.x, 0, b.z); root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root); let y = Infinity;
       for (const [x, z] of [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.min.x, box.max.z], [box.max.x, box.max.z], [b.x, b.z]]) y = Math.min(y, heightAt(x, z));
       root.position.y = y - .05; root.updateMatrixWorld(true);
