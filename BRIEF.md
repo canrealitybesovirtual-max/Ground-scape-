@@ -286,6 +286,6 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
 12. **Polish:** proximity voice, more guns, weather variants (rain, heavier fog), performance pass for Quest.
 
 ## 9. Rules for every session
-- Realism first, from the researched numbers in 2b and 4b (light, sound, body, guns, predator behaviour); research any new system before building it. The PSX dither look comes from the shader, never from crude geometry.
+- Realism first, from the researched numbers in 2b and 4b (light, sound, body, guns, predator behaviour); research any new system before building it. The look comes from the shader (grade, grain, lens), never from crude geometry.
 - Keep code logical and efficient: no per-frame allocations, no dead code.
 - Short reports to the owner. Ask only for in-game tests.
