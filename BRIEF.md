@@ -52,7 +52,7 @@ The vibe (palette grade, grain, lens, fog, PSX feel) is the look layer only. Und
   - The cones adapt in about 3-4 min.
   - The rods take over after about 7-10 min and are full after 20-30 min.
   - Most recovery after a short glare is under 1 s.
-  - Game version, time-compressed: after the flashlight goes off, exposure rises over 6 s, then slowly up to a dark-adapted maximum over about 90 s.
+  - Game version, lightly time-compressed: after the flashlight goes off, exposure rises over about 25 s, then slowly over about 4 min to a dark-adapted maximum that still leaves the forest hard to see.
   - Looking into a bright light (a teammate's flashlight, a flare) resets it.
   - Colour is lost at night (scotopic vision is grey), which justifies the near-monochrome palette.
 - **Flashlight:** real lumens and candela per model (a small 150 lm light vs a 1000 lm weapon light). Beam throw from candela (ANSI throw is where the beam falls to 0.25 lux). Batteries run down. Fog backscatters the beam (a short bright cone, a blinding white wall in thick fog).

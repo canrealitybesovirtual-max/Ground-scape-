@@ -33,7 +33,7 @@ moon.position.set(-40, 60, -30); scene.add(moon);
 scene.add(new THREE.HemisphereLight(0x8890b0, 0x202018, .025));
 // Fog: meteorological visibility V (5 % contrast left) -> extinction 3/V. Fog radiance = moonlight scattered.
 const VIS = 140;
-const FOG_RAD = new THREE.Color(0x9aa0c8).multiplyScalar(MOON_LUX * .19);
+const FOG_RAD = new THREE.Color(0x4a5064).multiplyScalar(MOON_LUX * .06);   // dark: overcast moonlight barely lights the haze
 scene.fog = new THREE.FogExp2(FOG_RAD, Math.sqrt(3) / VIS);  // three's FogExp2 uses exp(-(d*den)^2)
 renderer.setClearColor(FOG_RAD);
 // sky dome through the same look shader (a plain clear colour would skip the palette in VR)
@@ -193,9 +193,9 @@ function xrUpdate(dt) {
   const vp = renderer.xr.getCamera().cameras[0]?.viewport; if (vp) LOOK.uFB.value.set(vp.z * 2, vp.w);
 }
 
-// --- dark adaptation (BRIEF 2b, time-compressed): beam on = eyes light-adapted to what it lands on;
-// beam off = quick partial recovery (~6 s) then slow rod adaptation (~90 s) to full night sensitivity.
-const EXP_BEAM = 9, EXP_DARK0 = 28, EXP_DARK = 75;
+// --- dark adaptation (BRIEF 2b, lightly time-compressed): beam on = eyes light-adapted to what it lands on;
+// beam off = slow cone recovery (~25 s) then slower rod adaptation (~4 min) to a still-poor night sensitivity.
+const EXP_BEAM = 9, EXP_DARK0 = 15, EXP_DARK = 32, T_CONE = 25, T_ROD = 240;
 const adapt = { exp: EXP_BEAM, flashT: 0 };
 // illuminance on the hit E = cd / d^2, its luminance E*rho/pi sets how bright the eye sees the beam
 const _fw = new THREE.Vector3(), _fo = new THREE.Vector3(), _hits = [];
@@ -216,8 +216,8 @@ function updateExposure(dt) {
   adapt.flashT += dt;
   let target;
   if (P.flash) { const d = beamDistance(), L = LIGHT_CD / (d * d) * .25 / Math.PI; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }
-  else target = EXP_DARK0 * Math.min(1, adapt.flashT / 6) + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - 6) / 90) + EXP_BEAM * (1 - Math.min(1, adapt.flashT / 6));
-  const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * 1.5); // light-adapting is fast
+  else { const c = Math.min(1, adapt.flashT / T_CONE); target = EXP_BEAM + (EXP_DARK0 - EXP_BEAM) * c + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - T_CONE) / T_ROD); }
+  const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * .5); // light-adapting is fast, dark-adapting slow
   adapt.exp += (target - adapt.exp) * k;
 }
 
