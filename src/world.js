@@ -267,7 +267,6 @@ export function buildWorld(scene) {
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: ndl, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
   mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .012, .02);
   mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03);
-  mats.rock = psx(new THREE.MeshLambertMaterial({ color: 0x6d6c68, flatShading: true }));
 
   // ground
   const gg = new THREE.PlaneGeometry(SIZE, SIZE, 120, 120); gg.rotateX(-Math.PI / 2);
@@ -330,7 +329,7 @@ export function buildWorld(scene) {
   }
   updateLod(0, 0);
 
-  // undergrowth: young spruce, fern / blueberry tufts, fallen logs, rocks
+  // undergrowth: young spruce, fern / blueberry tufts, fallen logs
   const scatter = (B, gid, n, sMin, sMax) => {
     let i = 0;
     while (i < n) {
@@ -352,16 +351,11 @@ export function buildWorld(scene) {
     m4.compose(pv.set(x, heightAt(x, z) + .015, z), q, sv.set(l, 1 + l * .6, 1 + l * .6)); twigs.bm.setMatrixAt(twigs.bm.addInstance(twigs.ids[0]), m4);
   }
   const logG = new THREE.CylinderGeometry(.22, .26, 7, 6); logG.rotateZ(Math.PI / 2);
-  const rockG = new THREE.DodecahedronGeometry(1, 0);
-  const logs = batch([logG], mats.litter, 40, false), rocks = batch([rockG], mats.rock, 40, false), _e = new THREE.Euler();
+  const logs = batch([logG], mats.litter, 40, false), _e = new THREE.Euler();
   for (let i = 0; i < 40; i++) {
     const x = (rnd() - .5) * SIZE * .9, z = (rnd() - .5) * SIZE * .9; if (clear(x, z)) continue;
     q.setFromEuler(_e.set(0, rnd() * 6.28, (rnd() - .5) * .15)); m4.compose(pv.set(x, heightAt(x, z) + .15, z), q, sv.set(1, 1, 1));
     logs.bm.setMatrixAt(logs.bm.addInstance(logs.ids[0]), m4);
-    const rx = x + (rnd() - .5) * 20, rz = z + (rnd() - .5) * 20, rs = .4 + rnd() * 1.4;
-    q.setFromEuler(_e.set(0, rnd() * 6, 0)); m4.compose(pv.set(rx, heightAt(rx, rz) + rs * .2, rz), q, sv.set(rs * 1.3, rs * .7, rs));
-    rocks.bm.setMatrixAt(rocks.bm.addInstance(rocks.ids[0]), m4);
-    colliders.push({ x: rx, z: rz, r: rs * 1.1 });
   }
   return { colliders, solids, ground, updateLod };
 }

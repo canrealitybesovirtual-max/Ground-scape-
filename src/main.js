@@ -8,6 +8,7 @@ import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY } from './world.js';
 import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
+import { drawMap, bearing } from './map.js';
 import { makeNet } from './net.js';
 import { makeAvatars } from './avatars.js';
 
@@ -105,6 +106,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyF') toggleFlash();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
+  if (e.code === 'KeyM') toggleMap();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('mousemove', e => {
@@ -187,6 +189,7 @@ function xrUpdate(dt) {
   P.yaw = rig.rotation.y;
   // 5) buttons: right trigger or A = flashlight
   if (pressed('right', 0) || pressed('right', 4)) toggleFlash();
+  if (pressed('left', 4)) vrMapToggle();   // X: hold the map
   // comfort vignette while the stick moves you or turns you smoothly
   const target = mag > .15 || (VR.turn === 'smooth' && Math.abs(rx) > .15) ? 1 : 0;
   VR.vig += (target - VR.vig) * Math.min(1, dt * 6); LOOK.uVig.value = VR.vig * .8;
@@ -205,7 +208,7 @@ function beamDistance() {
   ray.intersectObjects(_near.length ? [ground, ..._near] : [ground], false, _hits);
   if (_hits.length) d = _hits[0].distance;
   const fl = Math.hypot(_fw.x, _fw.z) || 1, dx = _fw.x / fl, dz = _fw.z / fl;
-  for (const c of colliders) {   // tree trunks and rocks as circles
+  for (const c of colliders) {   // tree trunks as circles
     if (!c.r) continue; const ox = c.x - _fo.x, oz = c.z - _fo.z, t = ox * dx + oz * dz;
     if (t < 0 || t / fl > d) continue; const px = ox - dx * t, pz = oz - dz * t;
     if (px * px + pz * pz < c.r * c.r) d = Math.min(d, Math.max(.3, (t - c.r) / fl));
@@ -288,6 +291,32 @@ function remoteNoise(d) {
   const dd = Math.max(1, Math.hypot(d.x - P.x, d.z - P.z));
   if (m > -6 && kind === 'click') audio.click(d, m - 20 * Math.log10(SOUND.click / dd));
 }
+// --- paper map (BRIEF 5b): drawn once from mapdata.js. PC: full screen, as bright as the light you
+// read it by. VR: held in the left hand as a real sheet, lit by the moon and your flashlight.
+let mapCanvas = null, mapTex = null, mapSheet = null;
+const mapView = document.getElementById('mapView'), mapCompass = document.getElementById('mapCompass');
+const getMap = () => mapCanvas ??= drawMap();
+function toggleMap() {
+  const on = mapView.style.display !== 'flex';
+  if (on && !mapView.querySelector('canvas')) mapView.prepend(getMap());
+  mapView.style.display = on ? 'flex' : 'none';
+}
+function mapTick() {
+  if (mapView.style.display === 'flex') {
+    const dark = Math.max(0, (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM));
+    mapCanvas.style.filter = `brightness(${P.flash ? .95 : (.12 + .2 * dark).toFixed(2)})`;
+    mapCompass.textContent = `compass ${bearing(P.yaw)}`;
+  }
+}
+function vrMapToggle() {
+  const L = handOf.left; if (!L) return;
+  if (!mapSheet) {
+    mapTex = new THREE.CanvasTexture(getMap()); mapTex.colorSpace = THREE.SRGBColorSpace; mapTex.anisotropy = 8;
+    mapSheet = new THREE.Mesh(new THREE.PlaneGeometry(.45, .3), psx(new THREE.MeshLambertMaterial({ map: mapTex, side: THREE.DoubleSide })));
+    mapSheet.position.set(.08, .06, -.16); mapSheet.rotation.set(-1.05, .25, 0);
+  }
+  if (mapSheet.parent === L.grip) L.grip.remove(mapSheet); else L.grip.add(mapSheet);
+}
 const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : null;
 
 function frame(now) {
@@ -306,6 +335,7 @@ function frame(now) {
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime());
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
+  mapTick();
   if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, VIS, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;

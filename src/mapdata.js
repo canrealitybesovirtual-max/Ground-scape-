@@ -1,0 +1,58 @@
+// Map 1 "Blackpine" (BRIEF 5b): one source of truth for the paper map and, later, the grey-box.
+// Metres, origin at the map centre, x = east, z = south (north is -z). Playable 1000 x 1000 m.
+export const MAP = {
+  name: 'BLACKPINE', size: 1000,
+  areas: [
+    { id: 1, name: 'Timber Yard', x: 120, z: 30, w: 230, h: 150, clear: true, note: 'centre · sawmill, crane, office safe, generator · hot zone' },
+    { id: 2, name: 'Ruined chapel village', x: 230, z: -320, r: 110, clear: true, note: 'rotten houses, chapel tower, cellar caches' },
+    { id: 3, name: 'Radio mast hill', x: -330, z: -330, r: 70, clear: true, note: 'highest point · overwatch of the yard' },
+    { id: 4, name: 'Bunker W', x: -440, z: -90, r: 30, clear: true, note: 'concrete, underground · west spawns' },
+    { id: 5, name: 'Bunker E', x: 440, z: -90, r: 30, clear: true, note: 'concrete, underground · east spawns' },
+    { id: 6, name: 'Pine quarry', x: -200, z: 40, r: 90, clear: true, note: 'cliff bowl, caves · the creature\'s lair' },
+    { id: 7, name: 'Trailer camp', x: -380, z: 175, r: 55, clear: true, note: 'trailers, tents · low-value loot' },
+    { id: 8, name: 'Black Lake', x: -40, z: 255, note: 'open shore, long sightlines, fishing hut' },
+    { id: 9, name: 'Army checkpoint', x: 380, z: 300, r: 70, clear: true, note: 'sandbags, trucks, container yard' },
+    { id: 10, name: 'Crash site', x: -330, z: 395, r: 60, clear: true, note: 'burnt transport plane, military crate · exposed' },
+  ],
+  lake: [[-300, 225], [-230, 190], [-120, 180], [-20, 195], [90, 200], [170, 225], [200, 265], [150, 305], [40, 325], [-80, 320], [-190, 310], [-280, 285]],
+  creek: [[-500, -170], [-400, -150], [-300, -110], [-190, -95], [-90, -60], [-30, 30], [-10, 120], [-20, 190]],
+  river: [[-500, 455], [-350, 445], [-230, 458], [-190, 490], [-130, 494], [-80, 462], [-20, 450], [100, 462], [250, 450], [400, 460], [500, 452]],   // a meander loops under the railway twice
+  rail: [[-500, 478], [500, 478]],
+  power: [[40, -500], [60, -260], [80, -40], [250, 170], [380, 300], [430, 500]],
+  // gravel loop round the lake and the yard, spurs to the areas
+  roads: [
+    [[-330, 145], [-150, 125], [10, -40], [250, -60], [340, 110], [360, 280], [210, 375], [-80, 375], [-290, 335], [-380, 230], [-330, 145]],
+    [[-380, 175], [-500, 205]], [[340, 300], [500, 322]], [[250, -60], [230, -260]],
+  ],
+  tracks: [   // logging tracks (dashed)
+    [[-330, -330], [-260, -170], [-200, -40]], [[-440, -90], [-300, -20], [-200, 40]], [[-200, 40], [10, -20]],
+    [[440, -90], [300, -40]], [[230, -320], [60, -230], [40, -150]], [[-330, 395], [-260, 340]],
+  ],
+  extracts: [
+    { name: 'Logging road', x: -495, z: 205, type: 'always open', side: 'E' },
+    { name: 'Bunker W hatch', x: -455, z: -110, type: 'flare inside', side: 'E' },
+    { name: 'Hilltop gate', x: -330, z: -480, type: 'key', side: 'E' },
+    { name: 'Roadblock', x: 495, z: 322, type: 'flare', side: 'W' },
+    { name: 'Bunker E hatch', x: 455, z: -110, type: 'key', side: 'W' },
+    { name: 'Chapel road', x: 470, z: -430, type: 'co-op (2 players)', side: 'W' },
+    { name: 'Power-line pass', x: 40, z: -490, type: 'flare into the sky', side: 'both' },
+    { name: 'Boat dock', x: 100, z: 200, type: 'paid boat, one group', side: 'both' },
+    { name: 'Checkpoint gate', x: 470, z: 420, type: 'power (yard generator)', side: 'W' },
+    { name: 'Rail bridge', x: -150, z: 470, type: 'hidden (border note)', side: 'both' },
+  ],
+  spawns: [{ side: 'W', x: -470, z: -10 }, { side: 'E', x: 470, z: -10 }],
+};
+
+// terrain height for the contours (m): low rolling forest, the mast hill, northern cliffs, the quarry
+// bowl, the lake basin and the river valley
+const g = (x, z, cx, cz, r) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r));
+function vn(x, z) { const s = Math.sin(x * .0137 + Math.sin(z * .0091) * 1.7) + Math.sin(z * .0113 - x * .0042 + 1.3) + .5 * Math.sin((x + z) * .031); return s; }
+export function mapHeight(x, z) {
+  let h = 12 + 4 * vn(x, z);
+  h += 48 * g(x, z, -330, -330, 150) + 14 * g(x, z, 260, -360, 160);
+  h += 30 / (1 + Math.exp((z + 440) / 18));                                  // northern cliffs
+  const dq = Math.hypot(x + 200, z - 40); h += dq < 95 ? -22 * (1 - (dq / 95) ** 2) : 6 * g(dq, 0, 105, 0, 18);   // quarry bowl and rim
+  h -= 10 * g(x, z, -40, 255, 170);                                           // lake basin
+  h -= 9 / (1 + Math.exp((455 - z) / 15));                                   // river valley
+  return h;
+}

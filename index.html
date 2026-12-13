@@ -14,6 +14,9 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 #start button:hover{background:#4a5068}
 #start .row{display:flex;gap:8px;align-items:center}
 #start input{font:inherit;font-size:15px;width:80px;padding:9px;background:#0f121b;color:#e6e4ee;border:1px solid #4a5068;text-align:center;letter-spacing:.2em}
+#mapView{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.78);z-index:4;pointer-events:none}
+#mapView canvas{max-width:96vw;max-height:88vh;width:auto;height:auto;image-rendering:auto;box-shadow:0 0 40px #000}
+#mapCompass{color:#8a8ea4;font:14px monospace;margin-top:8px}
 #hud{position:fixed;left:18px;bottom:16px;color:#4a5068;font-size:11px;pointer-events:none;z-index:2}
 </style>
 </head>
@@ -24,9 +27,10 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
   <button id="play">ENTER</button>
   <div class="row"><button id="hostBtn">HOST CO-OP</button><input id="code" inputmode="numeric" maxlength="4" placeholder="code"><button id="joinBtn">JOIN</button></div>
   <p id="netStatus"></p>
-  <p>WASD move · Shift run · C crouch · F flashlight · mouse look</p>
+  <p>WASD move · Shift run · C crouch · F flashlight · M map · mouse look<br>VR: X holds the map</p>
 </div>
 <div id="hud"></div>
+<div id="mapView"><div id="mapCompass"></div></div>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
