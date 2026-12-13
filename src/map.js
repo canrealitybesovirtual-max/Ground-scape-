@@ -3,6 +3,7 @@
 // flashlight is on). VR: X on the left controller holds it in the left hand, lit by the real lights.
 // No "you are here": you find yourself by landmarks and the compass, like the brief asks.
 import { MAP, mapHeight, smoothPath } from './mapdata.js';
+import { SITES } from './sites.js';
 
 const W = 2400, H = 1600, M0 = 50, S = 1.5, SZ = 1000 * S;   // map square 1500 px = 1000 m
 const X = x => M0 + (x + 500) * S, Y = z => M0 + (z + 500) * S;
@@ -84,19 +85,23 @@ export function drawMap() {
   // rail bridge over the river
   g.lineWidth = 3; for (const bx of [-201, -96]) { g.beginPath(); g.moveTo(X(bx), Y(478) - 9); g.lineTo(X(bx + 18), Y(478) - 9); g.moveTo(X(bx), Y(478) + 9); g.lineTo(X(bx + 18), Y(478) + 9); g.stroke(); }
 
-  // ---- buildings (black footprints) in the inhabited areas
-  const blocks = (cx, cz, rad, k, wMin, wMax) => { for (let i = 0; i < k; i++) { const a = r() * 6.28, d = rad * Math.sqrt(r()), w = (wMin + r() * (wMax - wMin)) * S, h = w * (.5 + r() * .6); g.save(); g.translate(X(cx + Math.cos(a) * d), Y(cz + Math.sin(a) * d)); g.rotate((r() - .5) * .6); g.fillStyle = INK; g.fillRect(-w / 2, -h / 2, w, h); g.restore(); } };
-  g.fillStyle = INK; g.fillRect(X(70), Y(-10), 90 * S, 34 * S);   // sawmill hall
-  g.fillRect(X(170), Y(40), 30 * S, 18 * S); g.fillRect(X(40), Y(60), 22 * S, 40 * S);
-  g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(X(110), Y(70), 60 * S, 6 * S);   // crane rail
-  for (let i = 0; i < 6; i++) g.fillRect(X(-30 + i * 14), Y(85), 9 * S, 28 * S);       // log decks
-  blocks(230, -320, 85, 10, 8, 14);                                                     // village houses
-  g.beginPath(); g.arc(X(250), Y(-300), 6 * S, 0, 7); g.fill();                         // chapel tower
-  blocks(-380, 175, 40, 6, 8, 12); blocks(380, 300, 50, 7, 6, 14);
-  for (const b of [[-440, -90], [440, -90]]) { g.fillRect(X(b[0]) - 14, Y(b[1]) - 10, 28, 20); g.fillStyle = '#d6ccb0'; g.fillRect(X(b[0]) - 8, Y(b[1]) - 4, 16, 8); g.fillStyle = INK; }
-  g.save(); g.translate(X(-330), Y(395)); g.rotate(.5); g.lineWidth = 3; g.strokeStyle = INK;   // crashed plane
-  g.beginPath(); g.moveTo(-36, 0); g.lineTo(36, 0); g.moveTo(-4, -34); g.lineTo(-4, 34); g.moveTo(-32, -10); g.lineTo(-32, 10); g.stroke(); g.restore();
-  g.fillRect(X(100) - 4, Y(200) - 4, 20, 8);   // dock
+  // ---- buildings and structures: drawn from the site plans, so the sheet and the plans always agree
+  for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
+    if (it.t === 'b' && it.k !== 'under') {
+      g.save(); g.translate(X(A.x + it.x), Y(A.z + it.z)); g.rotate(it.r || 0);
+      g.fillStyle = it.k === 'logs' ? 'rgba(120,80,45,.85)' : it.k === 'cloth' ? 'rgba(90,84,66,.8)' : INK;
+      g.fillRect(-it.w * S / 2, -it.d * S / 2, it.w * S, it.d * S); g.restore();
+    } else if (it.t === 'p' && (it.k === 'pier' || it.k === 'conveyor')) {
+      g.strokeStyle = INK; g.lineWidth = it.k === 'pier' ? 4 : 2; g.beginPath();
+      it.pts.forEach(([x, z], i) => i ? g.lineTo(X(A.x + x), Y(A.z + z)) : g.moveTo(X(A.x + x), Y(A.z + z))); g.stroke();
+    } else if (it.t === 'o' && it.k === 'mast') { g.fillStyle = INK; g.beginPath(); g.arc(X(A.x + it.x), Y(A.z + it.z), 5, 0, 7); g.fill(); }
+  }
+  // narrow-gauge logging line (thin rail)
+  g.strokeStyle = INK; g.lineWidth = 2; path(MAP.narrow, false, 0); g.stroke();
+  for (let i = 0; i < MAP.narrow.length - 1; i++) {
+    const [x0, z0] = MAP.narrow[i], [x1, z1] = MAP.narrow[i + 1], L = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / L, nz = (x1 - x0) / L;
+    for (let d = 0; d < L; d += 8) { const x = X(x0 + (x1 - x0) * d / L), y = Y(z0 + (z1 - z0) * d / L); g.beginPath(); g.moveTo(x - nx * 4, y - nz * 4); g.lineTo(x + nx * 4, y + nz * 4); g.stroke(); }
+  }
   // quarry cliffs: hachures inward round the bowl
   g.strokeStyle = INK; g.lineWidth = 1.5; for (let a = 0; a < 6.28; a += .09) { const R = 92 * S; g.beginPath(); g.moveTo(X(-200) + Math.cos(a) * R, Y(40) + Math.sin(a) * R); g.lineTo(X(-200) + Math.cos(a) * (R - 12), Y(40) + Math.sin(a) * (R - 12)); g.stroke(); }
   // northern cliffs and minefield strip
@@ -113,7 +118,7 @@ export function drawMap() {
 
   // ---- area numbers and names
   for (const a of MAP.areas) {
-    const x = X(a.x), y = Y(a.z), ly = a.r ? y + a.r * S * .55 : y + (a.h || 0) * S * .62;
+    const x = X(a.x), y = Y(a.z), ly = a.lz ? y + a.lz * S : a.r ? y + a.r * S * .55 : y + (a.h || 0) * S * .62;   // lz: label offset where the default would sit on buildings
     g.fillStyle = RED; g.beginPath(); g.arc(x - 6, ly - 8, 17, 0, 7); g.fill();
     g.fillStyle = '#efe6cc'; g.font = `bold 20px ${PRINT}`; g.textAlign = 'center'; g.fillText(a.id, x - 6, ly - 1);
     g.fillStyle = INK; g.font = `bold italic 26px ${PRINT}`; g.fillText(a.name.toUpperCase(), x, ly + 34); g.textAlign = 'left';
@@ -170,6 +175,7 @@ export function drawMap() {
   key((x, y) => { g.strokeStyle = INK; g.lineWidth = 7; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 50, y); g.stroke(); g.strokeStyle = '#e6dcc0'; g.lineWidth = 3.5; g.stroke(); }, 'gravel road');
   key((x, y) => { g.setLineDash([12, 8]); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 50, y); g.stroke(); g.setLineDash([]); }, 'logging track');
   key((x, y) => { g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 50, y); g.stroke(); g.strokeRect(x + 20, y - 5, 10, 10); }, 'power line and pylons');
+  key((x, y) => { g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 50, y); for (let k = 0; k <= 50; k += 8) { g.moveTo(x + k, y - 4); g.lineTo(x + k, y + 4); } g.stroke(); }, 'narrow-gauge logging line');
   key((x, y) => { g.fillStyle = 'rgba(96,118,82,.6)'; g.fillRect(x, y - 10, 50, 20); }, 'forest · open ground left white');
   key((x, y) => { g.strokeStyle = BROWN + '.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 25, y - 12, x + 50, y); g.stroke(); }, 'contour (index every 20 m)');
 

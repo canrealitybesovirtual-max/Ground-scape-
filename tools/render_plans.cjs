@@ -6,7 +6,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   fs.mkdirSync(out, { recursive: true });
   p.on('pageerror', e => console.log('error', e.message));
   await p.goto('http://localhost:8642/plans.html'); await p.waitForFunction(() => window.__plans);
-  const keys = ['map', ...Array.from({ length: 10 }, (_, i) => i + 1)];
+  const keys = ['map', ...await p.evaluate(() => Object.keys(__plans.sites).map(Number))];
   for (const k of keys) {
     const d = await p.evaluate(k => (k === 'map' ? __plans.drawMap() : __plans.drawPlan(k)).toDataURL('image/jpeg', .9), k);
     const name = k === 'map' ? '00_blackpine.jpg' : `${String(k).padStart(2, '0')}_site.jpg`;
