@@ -48,9 +48,16 @@ export const MAP = {
 // terrain height for the contours (m): low rolling forest, the mast hill, northern cliffs, the quarry
 // bowl, the lake basin and the river valley
 const g = (x, z, cx, cz, r) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r));
+function h2(x, y) { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = h2(xi, yi), b = h2(xi + 1, yi), c = h2(xi, yi + 1), d = h2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export function fbm(x, y) { let s = 0, a = .5, f = 1; for (let i = 0; i < 4; i++) { s += a * vnoise(x * f, y * f); f *= 2.03; a *= .5; } return s; }
 function vn(x, z) { const s = Math.sin(x * .0137 + Math.sin(z * .0091) * 1.7) + Math.sin(z * .0113 - x * .0042 + 1.3) + .5 * Math.sin((x + z) * .031); return s; }
 export function mapHeight(x, z) {
-  let h = 12 + 4 * vn(x, z);
+  let h = 12 + 4 * vn(x, z) + (fbm(x * .012 + 7, z * .012 + 3) - .5) * 9;   // rolling moraine: 5-15 m ridges and hollows
   h += 48 * g(x, z, -330, -330, 150) + 14 * g(x, z, 260, -360, 160);
   h += 30 / (1 + Math.exp((z + 440) / 18));                                  // northern cliffs
   const dq = Math.hypot(x + 200, z - 40); h += dq < 95 ? -22 * (1 - (dq / 95) ** 2) : 6 * g(dq, 0, 105, 0, 18);   // quarry bowl and rim

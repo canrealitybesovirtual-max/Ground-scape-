@@ -47,7 +47,7 @@ export function drawMap() {
   // ---- contours every 4 m (index every 20 m), marching squares on a 6 m grid
   const step = 6, n = Math.round(1000 / step), hs = new Float32Array((n + 1) * (n + 1));
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) hs[j * (n + 1) + i] = mapHeight(-500 + i * step, -500 + j * step);
-  for (let lv = 0; lv <= 80; lv += 4) {
+  for (let lv = -12; lv <= 80; lv += 4) {
     const idx = lv % 20 === 0; g.strokeStyle = BROWN + (idx ? '.75)' : '.4)'); g.lineWidth = idx ? 2.2 : 1.1; g.beginPath();
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const a = hs[j * (n + 1) + i], b = hs[j * (n + 1) + i + 1], cc = hs[(j + 1) * (n + 1) + i + 1], d = hs[(j + 1) * (n + 1) + i];

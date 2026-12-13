@@ -1,11 +1,15 @@
-// Step 1 test patch: 240 m of boreal forest at night. Real scale (metres), physical light units
-// (lux for the moon, candela for the flashlight); the look comes from post.js.
+// Blackpine, step 5 grey-box: the whole 1 km map at real scale. Terrain from terrain.js, forest over
+// all of it, undergrowth streamed round the player, every site plan as grey blocks on its pad, and
+// the restyled CC0 models where a plan names one. Physical light units; the look comes from look.js.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
-
-export const SIZE = 240;              // test patch, metres
-const HALF = SIZE / 2;
+import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL } from './terrain.js';
+import { MAP } from './mapdata.js';
+import { SITES } from './sites.js';
+export { heightAt };
+export const SIZE = HALF * 2;
 
 // ---------- deterministic noise ----------
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -18,7 +22,6 @@ function vnoise(x, y) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 function fbm(x, y) { let s = 0, a = .5, f = 1; for (let i = 0; i < 4; i++) { s += a * vnoise(x * f, y * f); f *= 2.03; a *= .5; } return s; }
-export function heightAt(x, z) { return (fbm(x * .012 + 7, z * .012 + 3) - .5) * 7 + (fbm(x * .06, z * .06) - .5) * .8; }
 
 // ---------- PSX vertex snap (screen-space grid, half the render lines) ----------
 const SNAP = { value: new THREE.Vector2(320, 180) };
@@ -258,120 +261,172 @@ function trunkGeo(kind, h) {
 }
 
 export function buildWorld(scene) {
-  const colliders = [];   // {x, z, r}
   const mats = {};
-  mats.ground = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground.jpg', SIZE / 3), color: 0x8a8a8a }));
+  mats.ground = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground.jpg'), color: 0x8a8a8a }));
+  mats.road = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground2.jpg'), color: 0x8c8880 }));
+  mats.track = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground2.jpg'), color: 0x6c6860 }));
+  mats.water = psx(new THREE.MeshLambertMaterial({ color: 0x0a0e14, side: THREE.DoubleSide }));
+  mats.grey = psx(new THREE.MeshLambertMaterial({ color: 0x8a8a86 }));   // grey-box: replaced by restyled models in step 11
   mats.bark = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/bark.jpg') }), .0011);
   mats.litter = psx(new THREE.MeshLambertMaterial({ map: mats.bark.map }));   // twigs and logs on the ground: no sway
-  const ndl = needleTex(false);
-  mats.needles = psx(new THREE.MeshLambertMaterial({ map: ndl, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
+  mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
   mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .012, .02);
   mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03);
 
-  // ground
-  const gg = new THREE.PlaneGeometry(SIZE, SIZE, 120, 120); gg.rotateX(-Math.PI / 2);
-  const gp = gg.attributes.position;
-  for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(gp.getX(i), gp.getZ(i)));
-  gg.computeVertexNormals();
-  const ground = new THREE.Mesh(gg, mats.ground); scene.add(ground);
-
-  // buildings: real CC0 GLBs restyled by tools/restyle_glb.mjs (see ASSETS.md); clearings round them
-  const clear = (x, z) => Math.hypot(x, z) < 5 || BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < b.clear);
+  buildTerrain(scene, mats);
   const solids = [];   // building meshes: walls and floors for the player's ray collision
-  loadBuildings(scene, solids);
+  greybox(scene, mats, solids);
+  loadModels(scene, solids);
 
-  // trees: Poisson-ish scatter, boreal density, variety by species and size
+  // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
+  const GRID = 8, cellsOf = new Map(), colliders = [];
+  const key = (i, j) => i * 4096 + j;
+  const addCollider = c => { colliders.push(c); const k = key(Math.floor(c.x / GRID), Math.floor(c.z / GRID)); (cellsOf.get(k) || cellsOf.set(k, []).get(k)).push(c); };
+  function treesNear(x, z, r, out) {
+    out.length = 0;
+    for (let i = Math.floor((x - r) / GRID); i <= Math.floor((x + r) / GRID); i++) for (let j = Math.floor((z - r) / GRID); j <= Math.floor((z + r) / GRID); j++) { const l = cellsOf.get(key(i, j)); if (l) for (const c of l) out.push(c); }
+    return out;
+  }
+
+  // trees: boreal density over the whole map; not in clearings, on roads, in water or on cliffs; glades by noise
   const kinds = [['spruce', .58], ['pine', .32], ['snag', .1]];
   const variants = {}, placed = {};
   for (const [k] of kinds) for (let v = 0; v < 2; v++) {
     const h = k === 'pine' ? 22 : k === 'spruce' ? 20 : 14;
     variants[k + v] = { trunk: trunkGeo(k, h), crown: crownGeo(k, h, 11 + v * 7 + k.length), detail: crownDetailGeo(k, h, 11 + v * 7 + k.length), h }; placed[k + v] = [];
   }
-  const cell = 4.2, pts = [];
+  const cell = 4.2;
   for (let gx = -HALF + 2; gx < HALF - 2; gx += cell) for (let gz = -HALF + 2; gz < HALF - 2; gz += cell) {
     if (rnd() < .42) continue;
     const x = gx + rnd() * cell, z = gz + rnd() * cell;
-    if (clear(x, z) || fbm(x * .03 + 50, z * .03) < .32) continue; // natural glades
-    pts.push([x, z]);
-  }
-  for (const [x, z] of pts) {
+    if (isClear(x, z) || slopeAt(x, z) > 1.1 || fbm(x * .03 + 50, z * .03) < .32) continue;
     let u = rnd(), k = 'spruce'; for (const [kk, w] of kinds) { if (u < w) { k = kk; break; } u -= w; }
-    const key = k + (rnd() < .5 ? 0 : 1), s = .55 + rnd() * .6;
-    placed[key].push([x, heightAt(x, z) - .2, z, s, rnd() * Math.PI * 2]);
-    colliders.push({ x, z, r: variants[key].h * .018 * s + .05 });
+    const vk = k + (rnd() < .5 ? 0 : 1), s = .55 + rnd() * .6;
+    placed[vk].push([x, heightAt(x, z) - .2, z, s, rnd() * Math.PI * 2]);
+    addCollider({ x, z, r: variants[vk].h * .018 * s + .05 });
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
-  // Every tree, sapling, fern, grass tuft and twig is one instance of a BatchedMesh: one draw call per
-  // material (bark, needles, fern, grass, litter), and instances outside the view are skipped per frame.
+  // Every tree, sapling, fern, grass tuft, twig and log is one instance of a BatchedMesh: one draw call per
+  // material, instances outside the view skipped per frame, instances beyond the fog switched off.
   const batch = (geos, mat, maxInst, sort = true) => {
     let nv = 0, ni = 0; for (const g of geos) { nv += g.attributes.position.count; ni += g.index ? g.index.count : 0; }
     const bm = new THREE.BatchedMesh(maxInst, nv, ni, mat); bm.sortObjects = sort;
     const ids = geos.map(g => bm.addGeometry(g)); scene.add(bm); return { bm, ids };
   };
   const keys = Object.keys(variants).filter(k => placed[k].length), sap = crownDetailGeo('spruce', 2.2, 99);
-  const nTrees = keys.reduce((n, k) => n + placed[k].length, 0), N_SAP = 380;
+  const nTrees = keys.reduce((n, k) => n + placed[k].length, 0);
+  const saps = [];
+  for (let i = 0; i < 9000; i++) { const x = (rnd() - .5) * (HALF * 2 - 6), z = (rnd() - .5) * (HALF * 2 - 6); if (!isClear(x, z) && slopeAt(x, z) < .8) saps.push([x, z, .4 + rnd() * .6, rnd() * 6.28]); }
   const trunks = batch(keys.map(k => variants[k].trunk), mats.bark, nTrees);
-  // crowns: per variant a detailed (near) and a card (far) geometry; the LOD swaps the geometry id
-  const crowns = batch([...keys.flatMap(k => [variants[k].detail, variants[k].crown]), sap], mats.needles, nTrees + N_SAP);
-  const trees = [];   // { x, z, inst, near, far }
-  keys.forEach((key, ki) => placed[key].forEach(([x, y, z, s, a], i) => {
+  const crowns = batch([...keys.flatMap(k => [variants[k].detail, variants[k].crown]), sap], mats.needles, nTrees + saps.length);
+  const items = [];   // { x, z, bm, inst, near, far, trunk, cur, vis, max }
+  keys.forEach((vk, ki) => placed[vk].forEach(([x, y, z, s, a], i) => {
     q.setFromAxisAngle(yAx, a); m4.compose(pv.set(x, y, z), q, sv.set(s, s * (.9 + (i % 5) * .05), s));
-    trunks.bm.setMatrixAt(trunks.bm.addInstance(trunks.ids[ki]), m4);
+    const trunk = trunks.bm.addInstance(trunks.ids[ki]); trunks.bm.setMatrixAt(trunk, m4);
     const inst = crowns.bm.addInstance(crowns.ids[ki * 2 + 1]); crowns.bm.setMatrixAt(inst, m4);
-    trees.push({ x, z, inst, near: crowns.ids[ki * 2], far: crowns.ids[ki * 2 + 1], cur: -1 });
+    items.push({ x, z, inst, trunk, near: crowns.ids[ki * 2], far: crowns.ids[ki * 2 + 1], cur: crowns.ids[ki * 2 + 1], vis: true, max: 170 });
   }));
+  const sapId = crowns.ids[crowns.ids.length - 1];
+  for (const [x, z, s, a] of saps) {
+    q.setFromAxisAngle(yAx, a); m4.compose(pv.set(x, heightAt(x, z) - .05, z), q, sv.set(s, s, s));
+    const inst = crowns.bm.addInstance(sapId); crowns.bm.setMatrixAt(inst, m4); items.push({ x, z, inst, trunk: -1, near: sapId, far: sapId, cur: sapId, vis: true, max: 95 });
+  }
+  // fallen logs (global, few)
+  const logG = new THREE.CylinderGeometry(.22, .26, 7, 6); logG.rotateZ(Math.PI / 2);
+  const logs = batch([logG], mats.litter, 700, false), _e = new THREE.Euler();
+  for (let n = 0; n < 700;) {
+    const x = (rnd() - .5) * HALF * 1.96, z = (rnd() - .5) * HALF * 1.96; if (isClear(x, z) || slopeAt(x, z) > .5) continue;
+    q.setFromEuler(_e.set(0, rnd() * 6.28, (rnd() - .5) * .15)); m4.compose(pv.set(x, heightAt(x, z) + .15, z), q, sv.set(1, 1, 1));
+    logs.bm.setMatrixAt(logs.bm.addInstance(logs.ids[0]), m4); n++;
+  }
+  // LOD and range: detailed crowns within 45 m, cards to the fog's end, nothing past it
   const LOD_NEAR = 45;
   function updateLod(cx, cz) {
-    for (const t of trees) {
-      const g = (t.x - cx) ** 2 + (t.z - cz) ** 2 < LOD_NEAR * LOD_NEAR ? t.near : t.far;
-      if (g !== t.cur) { crowns.bm.setGeometryIdAt(t.inst, g); t.cur = g; }
+    for (const t of items) {
+      const d2 = (t.x - cx) ** 2 + (t.z - cz) ** 2, on = d2 < t.max * t.max;
+      if (on !== t.vis) { crowns.bm.setVisibleAt(t.inst, on); if (t.trunk >= 0) trunks.bm.setVisibleAt(t.trunk, on); t.vis = on; }
+      if (on) { const g = d2 < LOD_NEAR * LOD_NEAR ? t.near : t.far; if (g !== t.cur) { crowns.bm.setGeometryIdAt(t.inst, g); t.cur = g; } }
     }
+    for (const st of streams) st.update(cx, cz);
   }
-  updateLod(0, 0);
-
-  // undergrowth: young spruce, fern / blueberry tufts, fallen logs
-  const scatter = (B, gid, n, sMin, sMax) => {
-    let i = 0;
-    while (i < n) {
-      const x = (rnd() - .5) * (SIZE - 6), z = (rnd() - .5) * (SIZE - 6); if (clear(x, z)) continue;
-      const s = sMin + rnd() * (sMax - sMin); q.setFromAxisAngle(yAx, rnd() * 6.28);
-      m4.compose(pv.set(x, heightAt(x, z) - .05, z), q, sv.set(s, s, s)); B.bm.setMatrixAt(B.bm.addInstance(gid), m4); i++;
-    }
-  };
-  scatter(crowns, crowns.ids[crowns.ids.length - 1], N_SAP, .4, 1.0);
-  const ferns = batch([fernGeo(5)], mats.fern, 1600, false), grass = batch([grassGeo()], mats.grass, 5000, false);
-  scatter(ferns, ferns.ids[0], 1600, .6, 1.2);
-  scatter(grass, grass.ids[0], 5000, .7, 1.4);
-  // forest-floor litter: fallen twigs and branches
+  // undergrowth streamed in 16 m tiles round the player (deterministic per tile, so it is always the same)
   const twigG = new THREE.CylinderGeometry(.012, .02, 1, 4); twigG.rotateZ(Math.PI / 2);
-  const twigs = batch([twigG], mats.litter, 2500, false), eu = new THREE.Euler();
-  for (let i = 0; i < 2500; i++) {
-    const x = (rnd() - .5) * (SIZE - 6), z = (rnd() - .5) * (SIZE - 6), l = .3 + rnd() * 1.5;
-    q.setFromEuler(eu.set((rnd() - .5) * .2, rnd() * 6.28, (rnd() - .5) * .2));
-    m4.compose(pv.set(x, heightAt(x, z) + .015, z), q, sv.set(l, 1 + l * .6, 1 + l * .6)); twigs.bm.setMatrixAt(twigs.bm.addInstance(twigs.ids[0]), m4);
-  }
-  const logG = new THREE.CylinderGeometry(.22, .26, 7, 6); logG.rotateZ(Math.PI / 2);
-  const logs = batch([logG], mats.litter, 40, false), _e = new THREE.Euler();
-  for (let i = 0; i < 40; i++) {
-    const x = (rnd() - .5) * SIZE * .9, z = (rnd() - .5) * SIZE * .9; if (clear(x, z)) continue;
-    q.setFromEuler(_e.set(0, rnd() * 6.28, (rnd() - .5) * .15)); m4.compose(pv.set(x, heightAt(x, z) + .15, z), q, sv.set(1, 1, 1));
-    logs.bm.setMatrixAt(logs.bm.addInstance(logs.ids[0]), m4);
-  }
-  return { colliders, solids, ground, updateLod };
+  const streams = [
+    streamer(batch([grassGeo()], mats.grass, 121 * 22, false), 22, .7, 1.4, 101, 0),
+    streamer(batch([fernGeo(5)], mats.fern, 121 * 7, false), 7, .6, 1.2, 202, 0),
+    streamer(batch([twigG], mats.litter, 121 * 11, false), 11, .3, 1.8, 303, 1),
+  ];
+  updateLod(0, 0);
+  return { colliders, treesNear, solids, updateLod };
 }
 
-// Building placements (centre, turn, clearing radius). Doors and glass were removed in the restyle
-// so every building can be entered.
-const BUILDINGS = [
-  { url: 'assets/models/collapsed_house.glb', x: -38, z: -62, a: .35, s: 1.4, clear: 18 },   // model is 3.9 m tall: scaled to real storey heights
-  { url: 'assets/models/collapsed_house.glb', x: 46, z: 34, a: 2.2, s: 1.4, clear: 18 },
-  { url: 'assets/models/forest_cabin.glb', x: 30, z: -40, a: -.8, s: 1.15, clear: 18 },
-];
-function loadBuildings(scene, solids) {
+function streamer(B, per, sMin, sMax, seed, twig) {
+  const T = 16, R = 5, W = 2 * R + 1, slot = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  for (let k = 0; k < W * W; k++) { const ids = []; for (let i = 0; i < per; i++) { const id = B.bm.addInstance(B.ids[0]); B.bm.setVisibleAt(id, false); ids.push(id); } slot.push({ ti: 1e9, tj: 1e9, ids }); }
+  return { update(px, pz) {
+    const ci = Math.floor(px / T), cj = Math.floor(pz / T);
+    for (let k = 0; k < slot.length; k++) {   // slot (wi, wj) holds the tile in range that is congruent to it mod W
+      const sl = slot[k], wi = k % W, wj = (k / W) | 0, ni = ci - R + ((wi - (ci - R)) % W + W) % W, nj = cj - R + ((wj - (cj - R)) % W + W) % W;
+      if (sl.ti === ni && sl.tj === nj) continue;
+      sl.ti = ni; sl.tj = nj; const r = mulberry(seed ^ Math.imul(ni, 73856093) ^ Math.imul(nj, 19349663));
+      for (const id of sl.ids) {
+        const x = (ni + r()) * T, z = (nj + r()) * T, sc = sMin + r() * (sMax - sMin), a = r() * 6.28, tilt = (r() - .5) * .2;
+        if (isClear(x, z) || Math.abs(x) > HALF - 2 || Math.abs(z) > HALF - 2) { B.bm.setVisibleAt(id, false); continue; }
+        q.setFromEuler(e.set(twig ? tilt : 0, a, twig ? tilt : 0));
+        m4.compose(p.set(x, heightAt(x, z) + (twig ? .015 : -.05), z), q, twig ? s.set(sc, 1 + sc * .6, 1 + sc * .6) : s.set(sc, sc, sc));
+        B.bm.setMatrixAt(id, m4); B.bm.setVisibleAt(id, true);
+      }
+    }
+  } };
+}
+
+// ---------- grey-box: every site plan as simple solids on its pad (walls stop you; doors come with the models) ----------
+function greybox(scene, mats, solids) {
+  const yOf = new Map(PADS.map(p => [p.it, p.y]));
+  for (const A of MAP.areas) {
+    const geos = [];
+    const box = (cx, cz, w, d, y0, y1, r = 0) => { const g = new THREE.BoxGeometry(w, y1 - y0, d); g.rotateY(-r); g.translate(cx, (y0 + y1) / 2, cz); geos.push(g); };
+    for (const it of SITES[A.id]?.items || []) {
+      const cx = A.x + it.x, cz = A.z + it.z;
+      if (it.t === 'b' && it.k !== 'under' && !it.glb) {
+        const y = yOf.get(it) ?? heightAt(cx, cz), h = it.k === 'logs' ? 2.5 : it.h || (it.f ? it.f * 3 : 3);
+        box(cx, cz, it.w, it.d, y - .3, y + h, it.r || 0);
+      } else if (it.t === 'c' && (it.k === 'tank' || it.k === 'pile')) {
+        const y = heightAt(cx, cz), h = /lid/.test(it.n) ? .15 : it.k === 'pile' ? it.r * .9 : 3;
+        const g = it.k === 'pile' ? new THREE.ConeGeometry(it.r, h, 12) : new THREE.CylinderGeometry(it.r, it.r, h, 12); g.translate(cx, y + h / 2 - .1, cz); geos.push(g);
+      } else if (it.t === 'o' && it.k === 'mast') {
+        const y = heightAt(cx, cz), h = /chimney/.test(it.n) ? 40 : 60, w = /chimney/.test(it.n) ? 2.2 : 1.2; box(cx, cz, w, w, y - .2, y + h);
+      } else if (it.t === 'p' && ['fence', 'sandbags', 'conveyor', 'pier'].includes(it.k)) {
+        for (let i = 0; i < it.pts.length - 1; i++) {
+          const [x0, z0] = it.pts[i], [x1, z1] = it.pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < .1) continue;
+          const mx = A.x + (x0 + x1) / 2, mz = A.z + (z0 + z1) / 2, r = Math.atan2(z1 - z0, x1 - x0), y = heightAt(mx, mz);
+          if (it.k === 'fence') box(mx, mz, L, .08, y - .2, y + 2.2, r);
+          else if (it.k === 'sandbags') box(mx, mz, L, .7, y - .2, y + 1.2, r);
+          else if (it.k === 'conveyor') box(mx, mz, L, 1.2, y + 3.6, y + 4.3, r);
+          else box(mx, mz, L, 2.5, LAKE_LEVEL + .3, LAKE_LEVEL + .6, r);
+        }
+      }
+    }
+    if (!geos.length) continue;
+    const mesh = new THREE.Mesh(mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)), mats.grey);
+    mesh.geometry.computeBoundingSphere(); const bs = mesh.geometry.boundingSphere;
+    mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = 'greybox ' + A.name;
+    scene.add(mesh); solids.push(mesh);
+  }
+  // extract posts: grey 3 m markers for the walk-timing test (real signs and flare points come later)
+  const g = new THREE.BoxGeometry(.25, 3, .25);
+  for (const e of MAP.extracts) { const m = new THREE.Mesh(g, mats.grey); m.position.set(e.x, heightAt(e.x, e.z) + 1.5, e.z); scene.add(m); }
+}
+
+// Restyled CC0 models (tools/restyle_glb.mjs, ASSETS.md) where a site plan names one, on its levelled pad.
+// Doors and glass were removed in the restyle, so every one can be entered.
+function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
-  for (const b of BUILDINGS) {
-    cache[b.url] ??= loader.loadAsync(b.url);
-    cache[b.url].then(g => {
+  for (const P of PADS) {
+    const it = P.it; if (!it.glb) continue;
+    const url = `assets/models/${it.glb}.glb`;
+    cache[url] ??= loader.loadAsync(url);
+    cache[url].then(g => {
       const root = g.scene.clone(true);
       root.traverse(o => {
         if (!o.isMesh) return;
@@ -380,11 +435,7 @@ function loadBuildings(scene, solids) {
         o.material = psx(new THREE.MeshLambertMaterial({ map, color: m.color, side: THREE.DoubleSide, alphaTest: map && m.transparent ? .5 : 0 }));
         solids.push(o);
       });
-      // sit on the lowest terrain point of the footprint (no floating corners)
-      root.rotation.y = b.a; root.scale.setScalar(b.s); root.position.set(b.x, 0, b.z); root.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(root); let y = Infinity;
-      for (const [x, z] of [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.min.x, box.max.z], [box.max.x, box.max.z], [b.x, b.z]]) y = Math.min(y, heightAt(x, z));
-      root.position.y = y - .05; root.updateMatrixWorld(true);
+      root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
       root.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere;
         o.userData.c = bs.center.clone().applyMatrix4(o.matrixWorld); o.userData.r = bs.radius * o.matrixWorld.getMaxScaleOnAxis(); });
       scene.add(root);

@@ -1,0 +1,153 @@
+// Blackpine terrain (step 5 grey-box): one height grid (2.5 m) built from mapdata.mapHeight, then
+// shaped like real ground work: building pads levelled, road beds graded, lake and river beds carved.
+// The same grid is the ground mesh, the walking height and the vegetation mask, so nothing floats.
+// Rule (owner): the map is never flat; levelling only under buildings and road beds.
+import * as THREE from 'three';
+import { MAP, mapHeight, smoothPath, fbm } from './mapdata.js';
+import { SITES } from './sites.js';
+
+export const HALF = 500, EXT = 600, STEP = 2.5, N = Math.round(EXT * 2 / STEP) + 1;
+const H = new Float32Array(N * N);
+const gi = x => (x + EXT) / STEP;
+const at = (i, j) => H[Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))];
+// walking height: the same triangles as the mesh (diagonal from (i, j+1) to (i+1, j))
+export function heightAt(x, z) {
+  const fx = gi(x), fz = gi(z), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+const smooth01 = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const world = (A, x, z) => [A.x + x, A.z + z];
+
+// world polylines: map roads and tracks, plus the site plans' own roads and tracks
+export const ROADS = [];
+for (const r of MAP.roads) ROADS.push({ pts: r, w: 6, k: 'road' });
+for (const t of MAP.tracks) ROADS.push({ pts: t, w: 3.2, k: 'track' });
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && (it.k === 'road' || it.k === 'track'))
+  ROADS.push({ pts: it.pts.map(([x, z]) => world(A, x, z)), w: it.k === 'road' ? 6 : 3.2, k: it.k });
+const resample = (pts, ds) => {
+  const o = []; for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / ds));
+    for (let k = 0; k < n; k++) o.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]);
+  } o.push(pts[pts.length - 1]); return o;
+};
+// stamp a band along a path: target(height list per sample), half width, shoulder
+function band(pts, target, half, shoulder, mode) {
+  const best = new Map();
+  pts.forEach(([x, z], s) => {
+    const R = half + shoulder, i0 = Math.floor(gi(x - R)), i1 = Math.ceil(gi(x + R)), j0 = Math.floor(gi(z - R)), j1 = Math.ceil(gi(z + R));
+    for (let j = Math.max(0, j0); j <= Math.min(N - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(N - 1, i1); i++) {
+      const d = Math.hypot(-EXT + i * STEP - x, -EXT + j * STEP - z), k = j * N + i, b = best.get(k);
+      if (d <= R && (!b || d < b[0])) best.set(k, [d, target[s]]);
+    }
+  });
+  for (const [k, [d, t]] of best) {
+    const w = 1 - smooth01((d - half) / shoulder);
+    H[k] = mode === 'carve' ? Math.min(H[k], H[k] + (t - H[k]) * w) : H[k] + (t - H[k]) * w;
+  }
+}
+const inPoly = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+
+// ---------- build the grid ----------
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  const x = -EXT + i * STEP, z = -EXT + j * STEP;
+  H[j * N + i] = mapHeight(x, z) + (fbm(x * .06, z * .06) - .5) * .9 + (fbm(x * .25 + 3, z * .25) - .5) * .25;   // knolls and hummocks underfoot
+}
+// lake: level just under the lowest shore point, bed deepening away from the shore (up to 4 m)
+export const LAKE = smoothPath([...MAP.lake, MAP.lake[0]]);
+export const LAKE_LEVEL = Math.min(...LAKE.map(([x, z]) => heightAt(x, z))) - .4;
+{
+  const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]);
+  for (let j = Math.floor(gi(Math.min(...zs))); j <= Math.ceil(gi(Math.max(...zs))); j++) for (let i = Math.floor(gi(Math.min(...xs))); i <= Math.ceil(gi(Math.max(...xs))); i++) {
+    const x = -EXT + i * STEP, z = -EXT + j * STEP; let dmin = 1e9;
+    for (const [px, pz] of LAKE) dmin = Math.min(dmin, Math.hypot(px - x, pz - z));
+    if (inPoly(x, z, LAKE)) H[j * N + i] = Math.min(H[j * N + i], LAKE_LEVEL - .5 - Math.min(4, dmin * .09));
+    else if (dmin < 8) H[j * N + i] = Math.max(LAKE_LEVEL + .15 + dmin * .06, Math.min(H[j * N + i], LAKE_LEVEL + 1.4 + dmin * .2));   // gentle shore
+  }
+}
+// river and creek: water level follows the valley (smoothed lowest ground, falling downstream), bed carved
+export const STREAMS = [];
+for (const [pts, half, depth] of [[MAP.river, 4, 1.3], [MAP.creek, 1.5, .6]]) {
+  const p = resample(smoothPath(pts), 2.5), raw = p.map(([x, z]) => heightAt(x, z)), lvl = raw.map((_, s) => {
+    let m = 1e9; for (let k = Math.max(0, s - 10); k <= Math.min(raw.length - 1, s + 10); k++) m = Math.min(m, raw[k]); return m - .6;
+  });
+  for (let s = 1; s < lvl.length; s++) lvl[s] = Math.min(lvl[s], lvl[s - 1] + .02);   // never flows uphill (gently)
+  band(p, lvl.map(l => l - depth), half, half * 1.6, 'carve');
+  STREAMS.push({ pts: p, lvl, half });
+}
+// road beds: the road follows the ground smoothed over ~40 m (real grading), shoulders blend back
+for (const r of ROADS) {
+  const p = resample(r.pts, 2), raw = p.map(([x, z]) => heightAt(x, z));
+  const t = raw.map((_, s) => { let a = 0, n = 0; for (let k = Math.max(0, s - 10); k <= Math.min(raw.length - 1, s + 10); k++) { a += raw[k]; n++; } return a / n; });
+  band(p, t, r.w / 2 + .5, r.k === 'road' ? 5 : 3);
+  r.samp = p;
+}
+// building pads: each footprint levelled to its mean ground height, banks blended over 3 m
+export const PADS = [];
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
+  if (it.t !== 'b' || it.k === 'under') continue;
+  const c = Math.cos(it.r || 0), s = Math.sin(it.r || 0), cx = A.x + it.x, cz = A.z + it.z, hw = it.w / 2, hd = it.d / 2;
+  const toW = (u, v) => [cx + u * c - v * s, cz + u * s + v * c];   // canvas-style rotation, as the plans draw it
+  let m = 0, n = 0; for (let u = -1; u <= 1; u += .5) for (let v = -1; v <= 1; v += .5) { const [x, z] = toW(u * hw, v * hd); m += heightAt(x, z); n++; } m /= n;
+  const R = Math.hypot(hw, hd) + 4;
+  for (let j = Math.floor(gi(cz - R)); j <= Math.ceil(gi(cz + R)); j++) for (let i = Math.floor(gi(cx - R)); i <= Math.ceil(gi(cx + R)); i++) {
+    if (i < 0 || j < 0 || i >= N || j >= N) continue;
+    const dx = -EXT + i * STEP - cx, dz = -EXT + j * STEP - cz, u = dx * c + dz * s, v = -dx * s + dz * c;
+    const d = Math.max(Math.abs(u) - hw, Math.abs(v) - hd, 0), w = 1 - smooth01((d - .5) / 3);
+    H[j * N + i] += (m - H[j * N + i]) * w;
+  }
+  PADS.push({ A, it, y: m });
+}
+
+// ---------- vegetation mask (2 m cells over the playable square): 1 = keep clear ----------
+const MC = 500, CLEAR = new Uint8Array(MC * MC), mi = x => Math.floor((x + HALF) / 2);
+const mark = (x, z, r) => { for (let j = mi(z - r); j <= mi(z + r); j++) for (let i = mi(x - r); i <= mi(x + r); i++) if (i >= 0 && j >= 0 && i < MC && j < MC && Math.hypot(i * 2 - HALF + 1 - x, j * 2 - HALF + 1 - z) <= r) CLEAR[j * MC + i] = 1; };
+for (const A of MAP.areas) {
+  if (A.w) { for (let z = A.z - A.h / 2; z <= A.z + A.h / 2; z += 2) for (let x = A.x - A.w / 2; x <= A.x + A.w / 2; x += 2) mark(x, z, 1.5); }
+  else if (A.r && A.clear) mark(A.x, A.z, A.r * .92);
+}
+for (const r of ROADS) for (const [x, z] of r.samp) mark(x, z, r.w / 2 + 1.5);
+for (const [x, z] of resample(MAP.power, 3)) mark(x, z, 13);
+for (const st of STREAMS) for (const [x, z] of st.pts) mark(x, z, st.half + 2);
+for (const [x, z] of resample(MAP.rail, 3)) mark(x, z, 4);
+for (const [x, z] of resample(MAP.narrow, 3)) mark(x, z, 3);
+{ const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]); for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) if (inPoly(x, z, LAKE)) mark(x, z, 4); }
+for (const P of PADS) mark(P.A.x + P.it.x, P.A.z + P.it.z, Math.hypot(P.it.w, P.it.d) / 2 + 2);
+for (const sp of MAP.spawns) mark(sp.x, sp.z, 7);   // spawn points: a small open spot
+export function isClear(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] === 1; }
+export function slopeAt(x, z) { return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2; }
+
+// ---------- meshes: ground chunks (100 m, culled), lake and stream water, road and track surfaces ----------
+export function buildTerrain(scene, mats) {
+  const CH = 100, cells = CH / STEP, group = new THREE.Group(); group.name = 'terrain';
+  for (let cz = -EXT; cz < EXT; cz += CH) for (let cx = -EXT; cx < EXT; cx += CH) {
+    const g = new THREE.PlaneGeometry(CH, CH, cells, cells); g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position, uv = g.attributes.uv;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k) + cx + CH / 2, z = p.getZ(k) + cz + CH / 2;
+      p.setXYZ(k, x, at(Math.round(gi(x)), Math.round(gi(z))), z); uv.setXY(k, x / 3, -z / 3);
+    }
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    group.add(new THREE.Mesh(g, mats.ground));
+  }
+  scene.add(group);
+  // lake surface (flat, dark, catches the sky)
+  const shape = new THREE.Shape(LAKE.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const lg = new THREE.ShapeGeometry(shape, 4); lg.rotateX(-Math.PI / 2); lg.translate(0, LAKE_LEVEL, 0);
+  scene.add(new THREE.Mesh(lg, mats.water));
+  // ribbons: streams at their level, roads 4 cm over the graded bed
+  const ribbon = (pts, half, yOf, mat) => {
+    const pos = [], idx = [], uv = []; let L = 0;
+    pts.forEach(([x, z], s) => {
+      const [ax, az] = pts[Math.max(0, s - 1)], [bx, bz] = pts[Math.min(pts.length - 1, s + 1)], tl = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / tl, nz = (bx - ax) / tl;
+      if (s) L += Math.hypot(x - pts[s - 1][0], z - pts[s - 1][1]);
+      for (const sd of [-1, 1]) { const px = x + nx * half * sd, pz = z + nz * half * sd; pos.push(px, yOf(px, pz, s), pz); uv.push(sd * half / 3, L / 3); }
+      if (s) { const a = s * 2 - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, mat));
+  };
+  for (const st of STREAMS) ribbon(st.pts, st.half * 1.15, (x, z, s) => st.lvl[s], mats.water);
+  for (const r of ROADS) ribbon(r.samp, r.w / 2, (x, z) => heightAt(x, z) + .04, r.k === 'road' ? mats.road : mats.track);
+  return group;
+}

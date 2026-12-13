@@ -10,6 +10,7 @@ import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
 import { drawMap, bearing } from './map.js';
 import { makeNet } from './net.js';
+import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
@@ -23,7 +24,7 @@ document.body.prepend(renderer.domElement);
 const post = makePost(renderer);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(72, 16 / 9, .05, 260);
+const camera = new THREE.PerspectiveCamera(72, 16 / 9, .05, 200);   // fog leaves nothing visible past ~170 m
 const rig = new THREE.Group();   // player's feet; in VR the headset moves the camera inside it
 rig.add(camera); scene.add(rig);
 
@@ -54,7 +55,8 @@ lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette w
 function lampOnHead() { camera.add(lamp); lamp.position.set(.18, -.22, 0); lamp.rotation.set(.02, -.02, 0); }
 lampOnHead();
 
-const { colliders, solids, ground, updateLod } = buildWorld(scene);
+const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
+const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
 const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise });
@@ -86,23 +88,30 @@ function wallSlide(x, z, dx, dz, feet, near) {  // two horizontal rays (knee, ch
   return [dx, dz];
 }
 function collide(nx, nz) {
-  for (const c of colliders) {
+  for (const c of treesNear(nx, nz, 2, _tn)) {
     const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + BODY_R;
     if (d < m && d > 1e-4) { nx = c.x + dx / d * m; nz = c.z + dz / d * m; }
   }
   const L = SIZE / 2 - 3; return [THREE.MathUtils.clamp(nx, -L, L), THREE.MathUtils.clamp(nz, -L, L)];
 }
 // one move of the body: walls, trees, then floor / stairs / falling
+const MAX_SLOPE = 1.1;   // ~48 degrees: steeper ground (cliffs, quarry walls) cannot be climbed on foot
 function moveBody(dx, dz, dt) {
   const near = nearSolids(P.x, P.z);
   const [mx, mz] = wallSlide(P.x, P.z, dx, dz, P.y, near);
-  [P.x, P.z] = collide(P.x + mx, P.z + mz);
+  const [nx, nz] = collide(P.x + mx, P.z + mz), d = Math.hypot(nx - P.x, nz - P.z), rise = heightAt(nx, nz) - heightAt(P.x, P.z);
+  if (!(d > 1e-4 && rise > .05 + d * MAX_SLOPE && heightAt(nx, nz) > P.y + .1)) { P.x = nx; P.z = nz; }
   const fl = floorAt(P.x, P.z, P.y, near);
   if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) P.vy = 0; }
 }
 
 // --- player (real speeds: walk 1.4 m/s, jog 3.5, crouch 0.8; eye 1.68 m, crouched 1.05 m)
-const P = { x: 0, z: 0, y: heightAt(0, 0), vy: 0, spd: 0, yaw: 0, pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
+const SPAWN = (() => {   // west spawn facing east; ?at=N starts beside area N (testing)
+  const n = +new URLSearchParams(location.search).get('at'), a = MAP.areas.find(a => a.id === n);
+  if (a) return [a.x, a.z + (a.r ? a.r * .75 : a.h * .62), 0];
+  const w = MAP.spawns.find(s => s.side === 'W'); return [w.x, w.z, -Math.PI / 2];
+})();
+const P = { x: SPAWN[0], z: SPAWN[1], y: heightAt(SPAWN[0], SPAWN[1]), vy: 0, spd: 0, yaw: SPAWN[2], pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
 const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
@@ -206,11 +215,11 @@ const adapt = { exp: EXP_BEAM, flashT: 0 };
 const _fw = new THREE.Vector3(), _fo = new THREE.Vector3(), _hits = [];
 function beamDistance() {
   flash.getWorldPosition(_fo); flash.target.getWorldPosition(_fw); _fw.sub(_fo).normalize();
-  let d = 60; ray.set(_fo, _fw); ray.far = d; _hits.length = 0;
-  ray.intersectObjects(_near.length ? [ground, ..._near] : [ground], false, _hits);
-  if (_hits.length) d = _hits[0].distance;
+  let d = 60;
+  for (let t = .5; t < d; t += .5) if (_fo.y + _fw.y * t < heightAt(_fo.x + _fw.x * t, _fo.z + _fw.z * t)) { d = t; break; }   // ground
+  if (_near.length) { ray.set(_fo, _fw); ray.far = d; _hits.length = 0; ray.intersectObjects(_near, false, _hits); if (_hits.length) d = _hits[0].distance; }
   const fl = Math.hypot(_fw.x, _fw.z) || 1, dx = _fw.x / fl, dz = _fw.z / fl;
-  for (const c of colliders) {   // tree trunks as circles
+  for (const c of treesNear(_fo.x + dx * d / 2, _fo.z + dz * d / 2, d / 2 + 1, _tn)) {   // tree trunks as circles
     if (!c.r) continue; const ox = c.x - _fo.x, oz = c.z - _fo.z, t = ox * dx + oz * dz;
     if (t < 0 || t / fl > d) continue; const px = ox - dx * t, pz = oz - dz * t;
     if (px * px + pz * pz < c.r * c.r) d = Math.min(d, Math.max(.3, (t - c.r) / fl));
@@ -251,7 +260,7 @@ function pcUpdate(dt) {
 
 // own pose for the other players (device independent)
 const _cq = new THREE.Euler(0, 0, 0, 'YXZ'), _cw = new THREE.Vector3(), poseArr = new Array(14).fill(0);
-let lastPx = 0, lastPz = 0, speed = 0;
+let lastPx = SPAWN[0], lastPz = SPAWN[1], speed = 0;
 function localPose(dt, xr) {
   speed += (Math.hypot(P.x - lastPx, P.z - lastPz) / Math.max(dt, 1e-3) - speed) * Math.min(1, dt * 8); lastPx = P.x; lastPz = P.z;
   camera.getWorldPosition(_cw); _cq.setFromQuaternion(camera.getWorldQuaternion(_q), 'YXZ');
@@ -264,7 +273,7 @@ function localPose(dt, xr) {
 // --- sound and scent from bodies: own steps and other players' steps by the same rules (BRIEF 2b)
 const onFloor = (x, y, z) => y > heightAt(x, z) + .15;   // standing on a building floor, not the forest floor
 const LOUD = { crouch: .22, walk: .55, run: 1 };
-let ownStepD = 0, ownX = 0, ownZ = 0;
+let ownStepD = 0, ownX = SPAWN[0], ownZ = SPAWN[1];
 const _wr = new THREE.Raycaster(), _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wh = [];
 function wallsBetween(ax, ay, az, bx, by, bz) {   // walls / floors crossed (hits closer than 0.4 m are one wall)
   _wa.set(ax, ay, az); _wb.set(bx - ax, by - ay, bz - az); const d = _wb.length(); if (d < .5) return 0;
@@ -333,7 +342,7 @@ function frame(now) {
   for (const a of avatars.list.values()) if (a.buf.length) trail(a.slot, a.pos.x, a.pos.z, ht / 1000);
   audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
   LOOK.uExp.value = adapt.exp; LOOK.uFrame.value++;
-  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
+  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }   // trees, saplings, undergrowth tiles
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime());
   camera.getWorldPosition(sky.position);

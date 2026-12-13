@@ -35,8 +35,9 @@ export const SITES = {
     { t: 'o', k: 'lookout', n: 'belfry lookout', x: 26, z: -42 },
     { t: 'c', k: 'graves', n: 'graveyard', x: 58, z: -30, r: 14 },
     ...[[-25, -72, .08], [-28, -36, -.05], [-30, 4, .04], [-26, 44, -.08], [-22, 82, .06], [30, 14, -.04], [32, 54, .07], [28, 90, -.05], [46, -76, .12]].map(([x, z, r], i) =>
-      ({ t: 'b', n: 'Log house', x, z, w: 7, d: 9, r, h: 6, door: x < 0 ? 'E' : 'W', note: [1, 4, 7].includes(i) ? 'rotten log house, attic · cellar cache' : 'rotten log house, attic' })),
-    ...[[-34, -36], [-34, 44], [38, 90]].map(([x, z]) => ({ t: 'o', k: 'loot', n: 'cellar cache (hatch in the floor)', x, z })),
+      [0, 4].includes(i) ? { t: 'b', n: 'Collapsed house', x, z, w: 15, d: 12, r, h: 5.4, door: 'E', glb: 'collapsed_house', s: 1.4, note: 'half-fallen two-room house (model in game)' }
+        : ({ t: 'b', n: 'Log house', x, z, w: 7, d: 9, r, h: 6, door: x < 0 ? 'E' : 'W', note: [1, 7].includes(i) ? 'rotten log house, attic · cellar cache' : 'rotten log house, attic' })),
+    ...[[-34, -36], [38, 90]].map(([x, z]) => ({ t: 'o', k: 'loot', n: 'cellar cache (hatch in the floor)', x, z })),
     ...[[-40, -72], [-42, 4], [42, 54], [-36, 82]].map(([x, z]) => ({ t: 'b', n: 'Shed', x, z, w: 3, d: 4, h: 2.5 })),
     { t: 'o', k: 'well', n: 'well', x: 4, z: 20 },
     { t: 'p', k: 'fence', n: 'garden fences', pts: [[-48, -82], [-48, -26], [-16, -26]] }, { t: 'p', k: 'fence', n: '', pts: [[18, 4], [50, 4], [50, 66], [18, 66]] },
@@ -99,6 +100,7 @@ export const SITES = {
       ({ t: 'b', n: `Trailer ${i + 1}`, x, z, w: 10, d: 2.5, r, h: 3, door: 'S' })),
     ...[[-6, 0], [4, 8], [-14, 28], [32, -12]].map(([x, z], i) => ({ t: 'b', n: `Tent ${i + 1}`, x, z, w: 4, d: 3, h: 2, k: 'cloth' })),
     { t: 'o', k: 'fire', n: 'campfire', x: 0, z: 0 },
+    { t: 'b', n: 'Camp lodge (log cabin)', x: 30, z: 25, w: 11, d: 21, h: 8.5, door: 'W', glb: 'forest_cabin', s: 1.15, note: 'foreman\'s cabin, enterable (model in game)' },
     { t: 'b', n: 'Outhouse', x: -38, z: -4, w: 1.2, d: 1.2, h: 2.2 },
     { t: 'b', n: 'Logging truck', x: -30, z: 36, w: 12, d: 2.6, r: .3, h: 3.5, k: 'steel' },
     { t: 'c', k: 'pile', n: 'firewood stack', x: 18, z: 36, r: 3 },
