@@ -98,6 +98,71 @@ Ground-scape is a first-person extraction survival horror game for PC (mouse and
   - weather variants (heavier fog, rain)
   - more maps
 
+## 5b. Map design (Tarkov-style rules, our own map)
+Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, loot zones and flow. We use the same design rules on a map of our own. Do not copy Tarkov's layout, names or buildings.
+
+**Rules taken from Tarkov**
+- **Size:** about 1 x 1 km of playable ground, 25-35 min raids. Hard map edges are minefields, cliffs, rivers and fences, with warning signs.
+- **Spawns and extracts:**
+  - Spawns are on two opposite sides (west and east).
+  - Your extracts are always on the far side from your spawn, so every raid is a crossing.
+  - Teams that spawn on the same side move in parallel; teams from opposite sides meet head-on in the middle.
+- **Hot zone:** one big hot zone in the centre, the best loot and the most danger, where routes cross. Mid-value spots ring it, and low-value scatter (cars, tents, sheds) lies along the paths.
+- **Landmarks for navigation without a minimap:** one large lake, power lines across the map, a radio mast, a tall rock or hill, roads that bend in places you can remember. Players get a paper map item and a compass.
+- **Extract types:**
+  - always open
+  - flare (fire a green flare at it)
+  - key (locked gate)
+  - power (switch on a generator somewhere else)
+  - paid single-use vehicle (leaves after the first group)
+  - co-op (two players must stand in it together)
+  - hidden (needs a found map or note)
+- **Loot:**
+  - Locked rooms, safes and caches need keys that are found in raid.
+  - High-value loot is always in dangerous places: the centre, bunkers, the top floors of ruins.
+- **Sightlines:** long ones on open fields, roads and the lake shore; short ones in the woods, the village and interiors. The routes give a choice between fast and exposed or slow and covered.
+
+**Map 1: "Blackpine" (about 1000 x 1000 m, forest with ruins)**
+```
+            N  (cliffs, power-line pass, minefield strip)
+   +----------------------------------------------------+
+   | [Radio mast hill]      [Ruined chapel village]      |
+   |   E: Hilltop gate(key)   loot: houses, cellar caches |
+ W | [Bunker W]  ~~ creek ~~   |power lines|   [Bunker E] | E
+   | spawns W   [Pine quarry]  ===== TIMBER YARD =====  spawns E
+   |            cliffs/caves   centre hot zone: sawmill,  |
+   | [Trailer camp]            crane, office safe, lots   |
+   |   E: Logging road(open)  of cover and noise          |
+   |      ~~~~~~~~~ BLACK LAKE ~~~~~~~~~   [Army checkpoint]
+   | [Crash site: transport plane]  boat dock  E: Roadblock(flare)
+   +----------------------------------------------------+
+            S  (river, rail bridge, fenced border)
+```
+- **Timber Yard (centre):** a sawmill hall with an upstairs office (safe and key loot), log piles, a crane, conveyor sheds, a generator that powers one extract. Loud metal floors draw the creature.
+- **Black Lake (south):** a large open shore with long sightlines, a boat dock (boat extract, paid single use), a fishing hut.
+- **Ruined chapel village (north-east):** 8-10 rotten houses, a chapel tower lookout, cellar caches, the best loose loot. The creature likes to roam here.
+- **Bunkers W and E:** underground concrete, short and dark, both extracts (bunker W: flare inside; bunker E: needs its key). Military loot.
+- **Crash site (south-west):** a burnt transport plane in a clearing, a marked military crate, very exposed.
+- **Pine quarry (west centre):** a cliff bowl with caves. The creature's lair: it returns here to rest between hunts. The loot is good and the risk is huge.
+- **Army checkpoint (south-east):** sandbags, trucks, a container yard, the roadblock extract (flare).
+- **Radio mast hill (north-west):** the highest point, a sniper overwatch of the yard, a power-line pass extract (flare fired into the sky).
+- **Trailer camp (west):** an early low-value loot route and the always-open logging road extract.
+- **Paths:**
+  - a gravel road loop round the lake and the yard
+  - logging tracks
+  - the power-line corridor (open, fast, exposed)
+  - a railway on the south border with a bridge (hidden extract: needs the "border crossing note")
+- **Creature on this map:**
+  - It roams between the quarry, the village and the yard.
+  - Fog and the tree density are tuned so it can be seen at 60-120 m between the trunks.
+  - Open ground (the lake shore, the power lines) is where it watches from the tree line.
+
+**Map build method:**
+- Block the whole layout out first in grey (heightmap, roads, POI footprints, extracts).
+- Walk it in game for timing: crossing west to east is 8-12 min walking.
+- Then dress it with the restyled GLBs.
+- A 2D top-down map image (in the visual theme) is generated from the same data for the paper map item.
+
 ## 6. Multiplayer
 - 1-4 players co-op first, PC and VR in the same session. One protocol for every device; never send device-specific data.
 - Host-authoritative (one player hosts) over WebRTC data channels (PeerJS), with a version check that refuses mismatched builds. Design it so a dedicated server (Node) can replace the host later.
@@ -134,7 +199,7 @@ Ground-scape is a first-person extraction survival horror game for PC (mouse and
 2. **Viewmodel:** realistic pistol GLB restyled, gloved hands, sway, shoot, reload.
 3. **VR:** same scene in WebXR, hands, holster, physical reload, comfort settings.
 4. **Creature v1:** model, walk and run animations, roam and stalk at a distance, sound cues.
-5. **Map v1:** one region with ruins, paths, loot spots, 3 extracts.
+5. **Map v1 (Blackpine):** grey-box of the full layout in 5b, timed walk test, then dressing; spawns west/east, extracts opposite, all extract types.
 6. **Raid loop:** timer, loot, inventory weight, death, extract, stash, simple trader.
 7. **Multiplayer v1:** co-op 2-4, host-authoritative, PC + VR together, proximity voice.
 8. **Creature v2:** full hunting behaviour (noise, light, isolation, attacks, flares drive it off).
