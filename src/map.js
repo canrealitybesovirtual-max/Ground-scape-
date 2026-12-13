@@ -2,32 +2,34 @@
 // notes, drawn once from mapdata.js onto a canvas. PC: M opens it full screen (dim unless the
 // flashlight is on). VR: X on the left controller holds it in the left hand, lit by the real lights.
 // No "you are here": you find yourself by landmarks and the compass, like the brief asks.
-import { MAP, mapHeight } from './mapdata.js';
+import { MAP, mapHeight, smoothPath } from './mapdata.js';
 
 const W = 2400, H = 1600, M0 = 50, S = 1.5, SZ = 1000 * S;   // map square 1500 px = 1000 m
 const X = x => M0 + (x + 500) * S, Y = z => M0 + (z + 500) * S;
-const INK = '#2a241c', BROWN = 'rgba(128,78,38,', BLUE = '#3f6a86', RED = '#a3271d';
-const HAND = "'Segoe Print','Bradley Hand','Comic Sans MS',cursive", PRINT = "Georgia,'Times New Roman',serif";
+export const INK = '#2a241c', BROWN = 'rgba(128,78,38,', BLUE = '#3f6a86', RED = '#a3271d';
+export const HAND = "'Segoe Print','Bradley Hand','Comic Sans MS',cursive", PRINT = "Georgia,'Times New Roman',serif";
 
-function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
+export function paper(g, r) {   // aged sheet: fibre noise and stains
+  g.fillStyle = '#d6ccb0'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${r() < .5 ? '90,70,40' : '255,250,235'},${r() * .06})`; g.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3); }
+  for (let i = 0; i < 14; i++) { const x = r() * W, y = r() * H, rr = 40 + r() * 160, gr = g.createRadialGradient(x, y, rr * .2, x, y, rr); gr.addColorStop(0, 'rgba(120,90,40,0)'); gr.addColorStop(.85, `rgba(120,90,40,${.05 + r() * .07})`); gr.addColorStop(1, 'rgba(120,90,40,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+}
+export function wear(g) {   // fold creases and darkened edges
+  g.strokeStyle = 'rgba(80,60,30,.25)'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+  const eg = g.createRadialGradient(W / 2, H / 2, H * .55, W / 2, H / 2, W * .62); eg.addColorStop(0, 'rgba(60,40,15,0)'); eg.addColorStop(1, 'rgba(60,40,15,.45)'); g.fillStyle = eg; g.fillRect(0, 0, W, H);
+}
 export function drawMap() {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), r = rng(77);
   const path = (pts, close, jit = 1.2) => {
     g.beginPath(); pts.forEach(([x, z], i) => { const px = X(x) + (r() - .5) * jit, py = Y(z) + (r() - .5) * jit; i ? g.lineTo(px, py) : g.moveTo(px, py); }); if (close) g.closePath();
   };
-  const smooth = (pts, steps = 8) => {   // Catmull-Rom through the points
-    const o = []; for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-      for (let k = 0; k < steps; k++) { const t = k / steps, t2 = t * t, t3 = t2 * t; o.push([0, 1].map(j => .5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3))); }
-    } o.push(pts[pts.length - 1]); return o;
-  };
+  const smooth = smoothPath;
 
-  // ---- aged paper: fibre noise, stains, darkened edges, fold creases
-  g.fillStyle = '#d6ccb0'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${r() < .5 ? '90,70,40' : '255,250,235'},${r() * .06})`; g.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3); }
-  for (let i = 0; i < 14; i++) { const x = r() * W, y = r() * H, rr = 40 + r() * 160, gr = g.createRadialGradient(x, y, rr * .2, x, y, rr); gr.addColorStop(0, 'rgba(120,90,40,0)'); gr.addColorStop(.85, `rgba(120,90,40,${.05 + r() * .07})`); gr.addColorStop(1, 'rgba(120,90,40,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+  paper(g, r);
 
   // ---- forest: tinted layer with tree stipple, cut open where the ground is clear
   const f = document.createElement('canvas'); f.width = W; f.height = H; const fg = f.getContext('2d');
@@ -171,11 +173,7 @@ export function drawMap() {
   key((x, y) => { g.fillStyle = 'rgba(96,118,82,.6)'; g.fillRect(x, y - 10, 50, 20); }, 'forest · open ground left white');
   key((x, y) => { g.strokeStyle = BROWN + '.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 25, y - 12, x + 50, y); g.stroke(); }, 'contour (index every 20 m)');
 
-  // fold creases (the sheet was folded in quarters) and worn edges
-  g.strokeStyle = 'rgba(80,60,30,.25)'; g.lineWidth = 3;
-  for (const fx of [W / 2]) { g.beginPath(); g.moveTo(fx, 0); g.lineTo(fx, H); g.stroke(); }
-  g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
-  const eg = g.createRadialGradient(W / 2, H / 2, H * .55, W / 2, H / 2, W * .62); eg.addColorStop(0, 'rgba(60,40,15,0)'); eg.addColorStop(1, 'rgba(60,40,15,.45)'); g.fillStyle = eg; g.fillRect(0, 0, W, H);
+  wear(g);
   return c;
 }
 

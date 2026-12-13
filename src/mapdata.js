@@ -22,7 +22,7 @@ export const MAP = {
   // gravel loop round the lake and the yard, spurs to the areas
   roads: [
     [[-330, 145], [-150, 125], [10, -40], [250, -60], [340, 110], [360, 280], [210, 375], [-80, 375], [-290, 335], [-380, 230], [-330, 145]],
-    [[-380, 175], [-500, 205]], [[340, 300], [500, 322]], [[250, -60], [230, -260]],
+    [[-380, 175], [-500, 205]], [[360, 280], [440, 310], [500, 322]],   // east through the checkpoint to the roadblock [[250, -60], [215, -208]],   // spur north to the village street
   ],
   tracks: [   // logging tracks (dashed)
     [[-330, -330], [-260, -170], [-200, -40]], [[-440, -90], [-300, -20], [-200, 40]], [[-200, 40], [10, -20]],
@@ -55,4 +55,12 @@ export function mapHeight(x, z) {
   h -= 10 * g(x, z, -40, 255, 170);                                           // lake basin
   h -= 9 / (1 + Math.exp((455 - z) / 15));                                   // river valley
   return h;
+}
+
+// Catmull-Rom through the points (lake shore, streams): the paper map and the site plans share it
+export function smoothPath(pts, steps = 8) {
+  const o = []; for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < steps; k++) { const t = k / steps, t2 = t * t, t3 = t2 * t; o.push([0, 1].map(j => .5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3))); }
+  } o.push(pts[pts.length - 1]); return o;
 }

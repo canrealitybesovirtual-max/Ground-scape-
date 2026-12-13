@@ -234,6 +234,8 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
   - Fog and the tree density are tuned so it can be seen at 60-120 m between the trunks.
   - Open ground (the lake shore, the power lines) is where it watches from the tree line.
 
+**Site plans (build instructions):** `src/sites.js` holds one plan per area in metres local to the area centre of `src/mapdata.js`: footprints at real size, floors, heights, doors, loot, extracts, paths. `plans.html` shows the world sheet and all ten site plans (also rendered to `docs/plans/*.jpg` by `tools/render_plans.cjs`). When we work on an area we build it from its sheet; because every plan is in the world map's own frame, the finished areas assemble into the one playable Blackpine map without moving anything.
+
 **Map build method:**
 - Block the whole layout out first in grey (heightmap, roads, POI footprints, extracts).
 - Walk it in game for timing: crossing west to east is 8-12 min walking.
