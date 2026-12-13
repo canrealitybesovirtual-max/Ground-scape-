@@ -288,8 +288,8 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
 11. **Map dressing:** replace grey-box with restyled GLBs, interiors, cellars, bunkers, the 2D paper map item.
 12. **Polish:** proximity voice, more guns, weather variants (rain, heavier fog), performance pass for Quest.
 
-## 9. Rules
-- **Never a flat map:** terrain always follows the map's elevation (ridges, hollows, hills, cliffs, basins). Ground is levelled only under building pads and road beds, as real ground work would be. for every session
+## 9. Rules for every session
+- **Never a flat map:** terrain always follows the map's elevation (ridges, hollows, hills, cliffs, basins). Ground is levelled only under building pads and road beds, as real ground work would be.
 - Realism first, from the researched numbers in 2b and 4b (light, sound, body, guns, predator behaviour); research any new system before building it. The look comes from the shader (grade, grain, lens), never from crude geometry.
 - Keep code logical and efficient: no per-frame allocations, no dead code.
 - Short reports to the owner. Ask only for in-game tests.
