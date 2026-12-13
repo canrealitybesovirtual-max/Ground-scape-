@@ -35,7 +35,8 @@ const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 cone.position.set(.18, -.22, 0); camera.add(cone);
 
-const { colliders, solids, ground } = buildWorld(scene);
+const { colliders, solids, ground, updateLod } = buildWorld(scene);
+let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
 const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
@@ -100,7 +101,7 @@ function collide(nx, nz) {
 
 // --- dark adaptation (BRIEF 2b, time-compressed): beam on = eyes light-adapted to the beam;
 // beam off = quick partial recovery (~6 s) then slow rod adaptation (~90 s) to full night sensitivity.
-const EXP_BEAM = 9, EXP_DARK0 = 24, EXP_DARK = 60;
+const EXP_BEAM = 9, EXP_DARK0 = 28, EXP_DARK = 75;
 const adapt = { exp: EXP_BEAM, flashT: 0 };
 // What the beam lands on sets how bright the eye sees it: illuminance E = cd / d^2, luminance E*rho/pi.
 const _fw = new THREE.Vector3(), _hits = [];
@@ -154,6 +155,7 @@ function frame(now) {
   camera.rotation.set(P.pitch, P.yaw, moving ? Math.sin(P.bob) * .006 : 0, 'YXZ');
   flash.intensity = P.flash ? LIGHT_CD : 0; cone.visible = P.flash;
   updateExposure(dt);
+  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
   post.render(scene, camera, adapt.exp);
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
   hud.textContent = `${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
