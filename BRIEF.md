@@ -270,16 +270,19 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
   - WASD, mouse, lean, crouch, prone
   - gamepad support
 
-## 8. Build order (one item at a time, each tested in game by the owner before the next)
-1. **Look test:** a 200 x 200 m foggy night forest patch (realistic CC0 trees restyled), the full post stack (low-res, Bayer dither, palette, vignette, frame), a PC walker with a flashlight. Compare side by side with the reference photo until it matches.
-2. **Viewmodel:** realistic pistol GLB restyled, gloved hands, sway, shoot, reload.
-3. **VR:** same scene in WebXR, hands, holster, physical reload, comfort settings.
-4. **Creature v1:** model, walk and run animations, roam and stalk at a distance, sound cues.
-5. **Map v1 (Blackpine):** grey-box of the full layout in 5b, timed walk test, then dressing; spawns west/east, extracts opposite, all extract types.
-6. **Raid loop:** timer, loot, inventory weight, death, extract, stash, simple trader.
-7. **Multiplayer v1:** co-op 2-4, host-authoritative, PC + VR together, proximity voice.
-8. **Creature v2:** full hunting behaviour (noise, light, isolation, attacks, flares drive it off).
-9. **Polish:** medical, more guns, more maps, weather variants.
+## 8. Build order (smart order: the parts that are expensive to add later come first; each step ends with an in-game test by the owner)
+1. **Engine + look:** Three.js scene at real scale, low-res render, post stack (fog, Bayer dither, palette, grain, vignette, frame), night sky, moon, a 200 m forest test patch from realistic CC0 trees restyled, PC walker (WASD, mouse, sprint, crouch), flashlight with real lumens. Compare with the reference photo until it matches.
+2. **VR from day one:** the same scene in WebXR (Quest): head, hands, smooth and snap turn, comfort vignette, dither stable in the headset. Built now so nothing later assumes a mouse.
+3. **Netcode backbone:** host-authoritative 2-4 player co-op (PeerJS), version check, player poses for PC and VR, interpolation. Everything after this is built networked from the start (retrofitting multiplayer is the costliest mistake).
+4. **Perception systems:** the light-exposure field (moon, flashlight, flares), the sound-propagation table (2b), wind and scent direction, dark adaptation. The creature and other players read these, so they come before the creature.
+5. **Map grey-box (Blackpine):** heightmap, roads, lake, power lines, POI footprints, spawns and extracts in grey. Walk-timed (8-12 min crossing).
+6. **Creature v1:** model + animations restyled, roam, stalk at distance, freeze, watch, warning signs, sound cues, host-owned and synced.
+7. **Gun + body:** viewmodel pistol and rifle (realistic GLBs restyled), real reloads (PC and VR), ballistics, suppressor, weight, stamina, heart rate, wounds.
+8. **Raid loop:** loot containers (synced once per raid), inventory grid with weight, keys, all extract types, death and body looting, raid timer.
+9. **Creature v2:** full predator behaviour (target choice, rush, drag a kill, driven off by groups, fire and flares, night rhythm).
+10. **Stash + trader:** persistent stash, loadout, sell and buy.
+11. **Map dressing:** replace grey-box with restyled GLBs, interiors, cellars, bunkers, the 2D paper map item.
+12. **Polish:** proximity voice, more guns, weather variants (rain, heavier fog), performance pass for Quest.
 
 ## 9. Rules for every session
 - Realism first, from the researched numbers in 2b and 4b (light, sound, body, guns, predator behaviour); research any new system before building it. The PSX dither look comes from the shader, never from crude geometry.
