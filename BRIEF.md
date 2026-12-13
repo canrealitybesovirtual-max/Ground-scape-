@@ -6,7 +6,7 @@ Use this prompt as the brief for every session on this game. The owner's referen
 Ground-scape is a first-person extraction survival horror game for PC (mouse and keyboard, gamepad) and VR (WebXR, Quest), with 1-4 player co-op multiplayer. It is always night: fog, moonlight and the beam of your own flashlight. You drop into a dead forest region with ruined buildings, loot what you can carry and reach an extraction point before the night ends. Everything you carry in is lost if you die (Escape from Tarkov rules). One huge, all-black animal-like creature roams the map and hunts players from a distance. You see it as a moving silhouette between the trees and hear it far away. It stalks, waits, and closes in when you are alone, loud or lit. Guns cannot kill it, only slow it down or drive it off.
 
 ## 2. Visual target (from the reference photo)
-- **Resolution:** low internal render, 640 x 360 (VR: per eye, about 0.35 of native), upscaled with nearest-neighbour. Rounded-corner screen frame on PC.
+- **Resolution:** low internal render, 540 lines by default (owner asked for smaller pixels; `?lines=360` is the original chunky look) (VR: per eye, about 0.35 of native), upscaled with nearest-neighbour. Rounded-corner screen frame on PC.
 - **Dither:** ordered Bayer 4x4 dithering over a 4-6 tone palette. This is the defining look: every gradient (fog, sky, shading) breaks into a visible halftone pattern.
 - **Palette:**
   - near-black navy `#0a0d18`
@@ -131,6 +131,7 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
   - Keep the normal map only on the viewmodel.
   - Meshopt-compress.
   - The in-game shader does the rest (palette, dither, vertex snap), so source assets keep real proportions and real-world scale in metres.
+- Every building is a found GLB (never hand-made boxes), restyled with tools/restyle_glb.mjs: doors and glass removed so it can be entered, walls and floors used for collision.
 - Show each new asset to the owner (render next to the reference) before it ships.
 
 ## 4. The creature

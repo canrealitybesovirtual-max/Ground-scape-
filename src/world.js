@@ -1,6 +1,7 @@
 // Step 1 test patch: 240 m of boreal forest at night. Real scale (metres), physical light units
 // (lux for the moon, candela for the flashlight); the look comes from post.js.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const SIZE = 240;              // test patch, metres
 const HALF = SIZE / 2;
@@ -134,7 +135,6 @@ export function buildWorld(scene) {
   mats.bark = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/bark.jpg') }));
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleCard(false), alphaTest: .5, side: THREE.DoubleSide }));
   mats.fern = psx(new THREE.MeshLambertMaterial({ map: needleCard(true), alphaTest: .5, side: THREE.DoubleSide }));
-  mats.concrete = psx(new THREE.MeshLambertMaterial({ color: 0x8a8a86 }));
   mats.rock = psx(new THREE.MeshLambertMaterial({ color: 0x6d6c68, flatShading: true }));
 
   // ground
@@ -142,12 +142,12 @@ export function buildWorld(scene) {
   const gp = gg.attributes.position;
   for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(gp.getX(i), gp.getZ(i)));
   gg.computeVertexNormals();
-  scene.add(new THREE.Mesh(gg, mats.ground));
+  const ground = new THREE.Mesh(gg, mats.ground); scene.add(ground);
 
-  // ruin clearing (concrete block building in the fog, like the reference)
-  const ruin = { x: -38, z: -62 };
-  const clear = (x, z) => Math.hypot(x - ruin.x, z - ruin.z) < 20 || Math.hypot(x, z) < 5;
-  addRuin(scene, mats.concrete, ruin.x, ruin.z, colliders);
+  // buildings: real CC0 GLBs restyled by tools/restyle_glb.mjs (see ASSETS.md); clearings round them
+  const clear = (x, z) => Math.hypot(x, z) < 5 || BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < b.clear);
+  const solids = [];   // building meshes: walls and floors for the player's ray collision
+  loadBuildings(scene, solids);
 
   // trees: Poisson-ish scatter, boreal density, variety by species and size
   const kinds = [['spruce', .58], ['pine', .32], ['snag', .1]];
@@ -202,23 +202,37 @@ export function buildWorld(scene) {
     const rock = new THREE.Mesh(rockG, mats.rock); rock.position.set(rx, heightAt(rx, rz) + rs * .2, rz); rock.scale.set(rs * 1.3, rs * .7, rs); rock.rotation.y = rnd() * 6; scene.add(rock);
     colliders.push({ x: rx, z: rz, r: rs * 1.1 });
   }
-  return { colliders };
+  return { colliders, solids, ground };
 }
 
-// Abandoned two-storey concrete block (Soviet panel style): shell with window holes, collapsed corner.
-function addRuin(scene, mat, cx, cz, colliders) {
-  const g = new THREE.Group(), y0 = heightAt(cx, cz) - .3, W = 18, D = 10, H = 6.4, t = .3;
-  const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); };
-  for (const [sx, len, axis] of [[-1, W, 'x'], [1, W, 'x'], [-1, D, 'z'], [1, D, 'z']]) {
-    // wall of piers between 1.4 m windows on two floors
-    const n = Math.floor(len / 2.4);
-    for (let f = 0; f < 2; f++) for (let i = 0; i <= n; i++) {
-      const u = -len / 2 + i * len / n, yb = f * 3.2;
-      if (axis === 'x') { box(.9, 3.2, t, u, yb + 1.6, sx * D / 2); if (i < n) { box(len / n - .9, .9, t, u + len / n / 2, yb + .45, sx * D / 2); box(len / n - .9, .5, t, u + len / n / 2, yb + 2.95, sx * D / 2); } }
-      else { box(t, 3.2, .9, sx * W / 2, yb + 1.6, u); if (i < n) { box(t, .9, len / n - .9, sx * W / 2, yb + .45, u + len / n / 2); box(t, .5, len / n - .9, sx * W / 2, yb + 2.95, u + len / n / 2); } }
-    }
+// Building placements (centre, turn, clearing radius). Doors and glass were removed in the restyle
+// so every building can be entered.
+const BUILDINGS = [
+  { url: 'assets/models/collapsed_house.glb', x: -38, z: -62, a: .35, clear: 15 },
+  { url: 'assets/models/collapsed_house.glb', x: 46, z: 34, a: 2.2, clear: 15 },
+  { url: 'assets/models/forest_cabin.glb', x: 30, z: -40, a: -.8, clear: 16 },
+];
+function loadBuildings(scene, solids) {
+  const loader = new GLTFLoader(), cache = {};
+  for (const b of BUILDINGS) {
+    cache[b.url] ??= loader.loadAsync(b.url);
+    cache[b.url].then(g => {
+      const root = g.scene.clone(true);
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        const m = o.material, map = m.map || null;
+        if (map) { map.magFilter = THREE.NearestFilter; map.minFilter = THREE.NearestMipmapLinearFilter; }
+        o.material = psx(new THREE.MeshLambertMaterial({ map, color: m.color, side: THREE.DoubleSide, alphaTest: map && m.transparent ? .5 : 0 }));
+        solids.push(o);
+      });
+      // sit on the lowest terrain point of the footprint (no floating corners)
+      root.rotation.y = b.a; root.position.set(b.x, 0, b.z); root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root); let y = Infinity;
+      for (const [x, z] of [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.min.x, box.max.z], [box.max.x, box.max.z], [b.x, b.z]]) y = Math.min(y, heightAt(x, z));
+      root.position.y = y - .05; root.updateMatrixWorld(true);
+      root.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere;
+        o.userData.c = bs.center.clone().applyMatrix4(o.matrixWorld); o.userData.r = bs.radius * o.matrixWorld.getMaxScaleOnAxis(); });
+      scene.add(root);
+    });
   }
-  box(W, .25, D, 0, 3.2, 0); box(W * .62, .25, D, -W * .19, H, 0); // second floor slab, roof partly gone
-  g.position.set(cx, y0, cz); g.rotation.y = .35; scene.add(g);
-  colliders.push({ x: cx, z: cz, r: 0, box: { w: W, d: D, a: .35 } });
 }

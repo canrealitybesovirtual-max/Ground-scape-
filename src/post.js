@@ -27,7 +27,7 @@ vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){
   vec2 px=floor(vUv*res), uv=(px+.5)/res;
   // rounded frame like the reference
-  vec2 q=abs(px+.5-res*.5)-(res*.5-vec2(7.)); float rad=13.;
+  float k=res.y/360.; vec2 q=abs(px+.5-res*.5)-(res*.5-vec2(7.*k)); float rad=13.*k;
   float frameD=length(max(q+rad,0.))-rad;
   if(frameD>0.){ gl_FragColor=vec4(.02,.024,.03,1.); return; }
   vec3 c=texture2D(tScene,uv).rgb*exposure;
@@ -47,6 +47,8 @@ void main(){
   gl_FragColor=vec4(o,1.);
 }`;
 
+// Render lines: more lines = smaller pixels, more detail. ?lines=360 gives the chunkier original.
+const LINES = Math.min(1080, Math.max(240, +new URLSearchParams(location.search).get('lines') || 540));
 export function makePost(renderer) {
   const rt = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, samples: 0 });
   rt.texture.minFilter = rt.texture.magFilter = THREE.NearestFilter;
@@ -65,7 +67,7 @@ export function makePost(renderer) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   let frame = 0;
   function resize(w, h) { // keep 360 lines, width follows the window shape
-    const H = 360, W = Math.round(H * w / h);
+    const H = LINES, W = Math.round(H * w / h);
     rt.setSize(W, H); mat.uniforms.res.value.set(W, H);
   }
   function render(sceneW, camW, exposure) {
@@ -74,5 +76,5 @@ export function makePost(renderer) {
     mat.uniforms.exposure.value = exposure; mat.uniforms.frame.value = frame++;
     renderer.render(scene, cam);
   }
-  return { resize, render };
+  return { resize, render, lines: LINES };
 }
