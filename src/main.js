@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
-import { buildWorld, heightAt, setSnapRes, psx, SIZE } from './world.js';
+import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY } from './world.js';
+import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
+import { makeAudio } from './audio.js';
+import { makeDebug } from './debug.js';
 import { makeNet } from './net.js';
 import { makeAvatars } from './avatars.js';
 
@@ -50,7 +53,8 @@ lampOnHead();
 
 const { colliders, solids, ground, updateLod } = buildWorld(scene);
 const avatars = makeAvatars(scene);
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: avatars.leave });
+const audio = makeAudio();
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise });
 let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
@@ -95,7 +99,7 @@ function moveBody(dx, dz, dt) {
 }
 
 // --- player (real speeds: walk 1.4 m/s, jog 3.5, crouch 0.8; eye 1.68 m, crouched 1.05 m)
-const P = { x: 0, z: 0, y: heightAt(0, 0), vy: 0, yaw: 0, pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
+const P = { x: 0, z: 0, y: heightAt(0, 0), vy: 0, spd: 0, yaw: 0, pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
 const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
@@ -107,20 +111,24 @@ addEventListener('mousemove', e => {
   if (document.pointerLockElement !== renderer.domElement) return;
   P.yaw -= e.movementX * .0022; P.pitch = THREE.MathUtils.clamp(P.pitch - e.movementY * .0022, -1.45, 1.45);
 });
-function toggleFlash() { P.flash = !P.flash; adapt.flashT = 0; }
+function toggleFlash() {
+  P.flash = !P.flash; adapt.flashT = 0; audio.click();
+  emit('click', P.x, P.y + 1.2, P.z, net.hostTime(), net.slot); net.noise(KINDS.indexOf('click'), P.x, P.y + 1.2, P.z);
+}
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
-const enter = () => { start.style.display = 'none'; renderer.domElement.requestPointerLock(); };
+const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); };
 document.getElementById('play').onclick = enter;
-document.getElementById('hostBtn').onclick = () => { net.host(); };
-document.getElementById('joinBtn').onclick = () => { if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
+document.getElementById('hostBtn').onclick = () => { audio.start(); net.host(); };
+document.getElementById('joinBtn').onclick = () => { audio.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
 { const q = new URLSearchParams(location.search); if (q.has('host')) net.host(); if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
-renderer.domElement.addEventListener('click', () => { if (!renderer.xr.isPresenting) renderer.domElement.requestPointerLock(); });
+renderer.domElement.addEventListener('click', () => { audio.start(); if (!renderer.xr.isPresenting) renderer.domElement.requestPointerLock(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
 const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false };
 const vrBtn = VRButton.createButton(renderer);
 vrBtn.style.position = 'static'; vrBtn.style.marginTop = '4px'; start.appendChild(vrBtn);
+vrBtn.addEventListener('click', () => audio.start());
 const turnBtn = document.createElement('button');
 const turnLbl = () => { turnBtn.textContent = `VR TURNING: ${VR.turn === 'snap' ? 'SNAP 30°' : 'SMOOTH'}`; };
 turnBtn.onclick = () => { VR.turn = VR.turn === 'snap' ? 'smooth' : 'snap'; localStorage.setItem('gs.turn', VR.turn); turnLbl(); };
@@ -248,19 +256,59 @@ function localPose(dt, xr) {
   return a;
 }
 
+// --- sound and scent from bodies: own steps and other players' steps by the same rules (BRIEF 2b)
+const onFloor = (x, y, z) => y > heightAt(x, z) + .15;   // standing on a building floor, not the forest floor
+const LOUD = { crouch: .22, walk: .55, run: 1 };
+let ownStepD = 0, ownX = 0, ownZ = 0;
+const _wr = new THREE.Raycaster(), _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wh = [];
+function wallsBetween(ax, ay, az, bx, by, bz) {   // walls / floors crossed (hits closer than 0.4 m are one wall)
+  _wa.set(ax, ay, az); _wb.set(bx - ax, by - ay, bz - az); const d = _wb.length(); if (d < .5) return 0;
+  _wr.set(_wa, _wb.divideScalar(d)); _wr.far = d; _wh.length = 0; _wr.intersectObjects(solids, false, _wh);
+  let n = 0, last = -1; for (const h of _wh) { if (h.distance - last > .4) n++; last = h.distance; } return Math.min(3, n);
+}
+function ownSteps(dt) {
+  camera.getWorldPosition(_cw);
+  const eyeH = _cw.y - P.y, moved = Math.hypot(P.x - ownX, P.z - ownZ); ownX = P.x; ownZ = P.z;
+  if (moved > 3) return;   // teleport / spawn
+  const spd = P.spd = moved / Math.max(dt, 1e-3), gait = eyeH < 1.3 ? 'crouch' : spd > 2.4 ? 'run' : 'walk';
+  ownStepD += moved; if (ownStepD < .45 + .24 * spd) return; ownStepD = 0;
+  audio.step(onFloor(P.x, P.y, P.z) ? 'wood' : 'litter', LOUD[gait]);
+  emit(gait, P.x, P.y, P.z, net.hostTime(), net.slot);
+}
+avatars.onStep = a => {
+  const p = a.pos; emit(a.gait, p.x, p.y, p.z, net.hostTime(), a.slot);
+  const walls = wallsBetween(p.x, p.y + 1, p.z, P.x, P.y + 1.2, P.z), m = hearMargin(a.gait, p.x, p.z, P.x, P.z, walls);
+  if (m < -6) return;   // below the night-time threshold of hearing
+  const d = Math.max(1, Math.hypot(p.x - P.x, p.z - P.z));
+  audio.step(onFloor(p.x, p.y, p.z) ? 'wood' : 'litter', LOUD[a.gait], p, m - 20 * Math.log10(SOUND[a.gait] / d));
+};
+function remoteNoise(d) {
+  const kind = KINDS[d.k]; emit(kind, d.x, d.y, d.z, d.h, d.s);
+  const walls = wallsBetween(d.x, d.y, d.z, P.x, P.y + 1.2, P.z), m = hearMargin(kind, d.x, d.z, P.x, P.z, walls);
+  const dd = Math.max(1, Math.hypot(d.x - P.x, d.z - P.z));
+  if (m > -6 && kind === 'click') audio.click(d, m - 20 * Math.log10(SOUND.click / dd));
+}
+const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : null;
+
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const xr = renderer.xr.isPresenting;
   if (xr) xrUpdate(dt); else pcUpdate(dt);
   flash.intensity = P.flash ? LIGHT_CD : 0; cone.visible = P.flash && !xr;
   updateExposure(dt);
+  windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
+  const ht = net.hostTime();
+  ownSteps(dt); trail(net.slot, P.x, P.z, ht / 1000);
+  for (const a of avatars.list.values()) if (a.buf.length) trail(a.slot, a.pos.x, a.pos.z, ht / 1000);
+  audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
   LOOK.uExp.value = adapt.exp; LOOK.uFrame.value++;
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime());
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
+  if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, VIS, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars };
+window.__gs = { P, adapt, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin };

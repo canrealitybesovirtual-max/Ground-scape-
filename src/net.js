@@ -2,7 +2,7 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 1;
+export const NET_PROTO = 2;   // 2: noise events
 const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;
@@ -12,8 +12,9 @@ function peerOpts() {   // ?broker=host:port uses a self-hosted PeerJS server in
   const [host, port] = b.split(':'); return { host, port: +port || 9000, path: '/', secure: location.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1' };
 }
 const okNum = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
+const okNoise = d => Number.isInteger(d.k) && d.k >= 0 && d.k < 32 && okNum(d.x) && okNum(d.y) && okNum(d.z) && okNum(d.h);
 
-export function makeNet({ onStatus, onPose, onLeave }) {
+export function makeNet({ onStatus, onPose, onLeave, onNoise }) {
   const N = { role: 'off', slot: 0, code: '', peer: null, conns: new Map(), host: null, offset: 0, bestRtt: 1e9, poseT: 0, seq: 0 };
   const now = () => performance.now();
   N.hostTime = () => N.role === 'join' ? now() + N.offset : now();
@@ -44,6 +45,7 @@ export function makeNet({ onStatus, onPose, onLeave }) {
   function hostRx(p, d) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'ping') p.rel.send({ t: 'pong', c: d.c, h: now() });
+    else if (d.t === 'n' && okNoise(d)) { d.s = p.slot; onNoise?.(d); for (const q of N.conns.values()) if (q !== p && q.rel.open) q.rel.send(d); }
     else if (Array.isArray(d) && d.length >= 9 && d.every(okNum)) {   // pose from a joiner: stamp their slot, relay
       d[0] = p.slot; onPose(d);
       for (const q of N.conns.values()) if (q !== p && q.fast?.open) q.fast.send(d);
@@ -72,6 +74,7 @@ export function makeNet({ onStatus, onPose, onLeave }) {
           const rtt = now() - d.c; if (rtt < N.bestRtt * 1.2) { N.bestRtt = Math.min(N.bestRtt, rtt); N.offset = d.h + rtt / 2 - now(); }
           N.rtt = rtt;
         } else if (d.t === 'left') onLeave(d.s);
+        else if (d.t === 'n' && okNoise(d) && Number.isInteger(d.s)) onNoise?.(d);
       });
       rel.on('close', () => { status('host left'); N.role = 'off'; clearInterval(N.pingTimer); for (let s = 0; s < MAX; s++) onLeave(s); });
     });
@@ -86,6 +89,13 @@ export function makeNet({ onStatus, onPose, onLeave }) {
     const a = [N.slot, N.hostTime(), ...pose];
     if (N.role === 'host') for (const q of N.conns.values()) { if (q.fast?.open) q.fast.send(a); }
     else if (N.fast?.open) N.fast.send(a);
+  };
+  // ---- discrete sounds others must hear (switch clicks, later shots, metal, voice): {t:'n', k: kind index, x, y, z, h: host time}
+  N.noise = (k, x, y, z) => {
+    if (N.role === 'off') return;
+    const d = { t: 'n', k, x, y, z, h: N.hostTime(), s: N.slot };
+    if (N.role === 'host') { for (const q of N.conns.values()) if (q.rel.open) q.rel.send(d); }
+    else if (N.rel?.open) N.rel.send(d);
   };
   return N;
 }

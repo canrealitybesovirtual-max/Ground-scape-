@@ -24,15 +24,33 @@ export function heightAt(x, z) { return (fbm(x * .012 + 7, z * .012 + 3) - .5) *
 const SNAP = { value: new THREE.Vector2(320, 180) };
 export function setSnapRes(w, h) { SNAP.value.set(w / 2, h / 2); }
 export { psx };
-function psx(mat) {
+// Wind sway: world wind (x, z, speed in m/s) and time, shared by every swaying material. Bending
+// grows with height above the plant's base (cantilever), so a trunk and its crown move together.
+export const SWAY = { uWind: { value: new THREE.Vector3() }, uTime: { value: 0 } };
+function psx(mat, sway = 0, flutter = 0) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uSnap = SNAP; Object.assign(sh.uniforms, LOOK);
+    sh.uniforms.uSnap = SNAP; Object.assign(sh.uniforms, LOOK, SWAY);
     sh.fragmentShader = LOOK_GLSL + '\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + LOOK_XR_TAIL);
+    let vs = 'uniform vec2 uSnap; uniform float uXR; uniform vec3 uWind; uniform float uTime;\n' + sh.vertexShader;
+    if (sway) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>
+ {
+  #ifdef USE_INSTANCING
+   mat3 R = mat3(instanceMatrix); vec2 wp = instanceMatrix[3].xz;
+  #else
+   mat3 R = mat3(modelMatrix); vec2 wp = modelMatrix[3].xz;
+  #endif
+  float h = max(0., position.y) * length(R[1]), s = uWind.z;
+  float ph = uTime * (.55 + .15 * sin(wp.x * .13)) + wp.x * .21 + wp.y * .17;
+  float bend = ${sway.toFixed(4)} * s * pow(h, 1.5) * (.65 + .35 * sin(ph));
+  float fl = ${flutter.toFixed(4)} * s * length(position.xz) * sin(uTime * 7. + position.x * 9. + position.z * 7. + wp.x);
+  vec3 dw = vec3(uWind.x, 0., uWind.y) / max(s, .01) * (bend + fl);
+  transformed += transpose(R) * dw / max(dot(R[0], R[0]), 1e-4);
+ }`);
     // vertex snap on screen only: in a headset it would make the world jitter against the head
-    sh.vertexShader = 'uniform vec2 uSnap; uniform float uXR;\n' + sh.vertexShader.replace('#include <project_vertex>',
+    sh.vertexShader = vs.replace('#include <project_vertex>',
       '#include <project_vertex>\n if (uXR < .5) gl_Position.xy = floor(gl_Position.xy / gl_Position.w * uSnap + .5) / uSnap * gl_Position.w;');
   };
-  mat.customProgramCacheKey = () => 'psx';
+  mat.customProgramCacheKey = () => 'psx' + sway + '_' + flutter;
   return mat;
 }
 
@@ -246,11 +264,12 @@ export function buildWorld(scene) {
   const colliders = [];   // {x, z, r}
   const mats = {};
   mats.ground = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground.jpg', SIZE / 3), color: 0x8a8a8a }));
-  mats.bark = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/bark.jpg') }));
+  mats.bark = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/bark.jpg') }), .0011);
+  mats.litter = psx(new THREE.MeshLambertMaterial({ map: mats.bark.map }));   // twigs and logs on the ground: no sway
   const ndl = needleTex(false);
-  mats.needles = psx(new THREE.MeshLambertMaterial({ map: ndl, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }));
-  mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }));
-  mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }));
+  mats.needles = psx(new THREE.MeshLambertMaterial({ map: ndl, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
+  mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .012, .02);
+  mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03);
   mats.rock = psx(new THREE.MeshLambertMaterial({ color: 0x6d6c68, flatShading: true }));
 
   // ground
@@ -326,7 +345,7 @@ export function buildWorld(scene) {
   scatter(grassGeo(), mats.grass, 5000, .7, 1.4);
   // forest-floor litter: fallen twigs and branches
   const twigG = new THREE.CylinderGeometry(.012, .02, 1, 4); twigG.rotateZ(Math.PI / 2);
-  const twigs = new THREE.InstancedMesh(twigG, mats.bark, 2500);
+  const twigs = new THREE.InstancedMesh(twigG, mats.litter, 2500);
   for (let i = 0; i < 2500; i++) {
     const x = (rnd() - .5) * (SIZE - 6), z = (rnd() - .5) * (SIZE - 6), l = .3 + rnd() * 1.5;
     q.setFromEuler(new THREE.Euler((rnd() - .5) * .2, rnd() * 6.28, (rnd() - .5) * .2));
@@ -337,7 +356,7 @@ export function buildWorld(scene) {
   const rockG = new THREE.DodecahedronGeometry(1, 0);
   for (let i = 0; i < 40; i++) {
     const x = (rnd() - .5) * SIZE * .9, z = (rnd() - .5) * SIZE * .9; if (clear(x, z)) continue;
-    const log = new THREE.Mesh(logG, mats.bark); log.position.set(x, heightAt(x, z) + .15, z); log.rotation.y = rnd() * 6.28; log.rotation.z = (rnd() - .5) * .15; scene.add(log);
+    const log = new THREE.Mesh(logG, mats.litter); log.position.set(x, heightAt(x, z) + .15, z); log.rotation.y = rnd() * 6.28; log.rotation.z = (rnd() - .5) * .15; scene.add(log);
     const rx = x + (rnd() - .5) * 20, rz = z + (rnd() - .5) * 20, rs = .4 + rnd() * 1.4;
     const rock = new THREE.Mesh(rockG, mats.rock); rock.position.set(rx, heightAt(rx, rz) + rs * .2, rz); rock.scale.set(rs * 1.3, rs * .7, rs); rock.rotation.y = rnd() * 6; scene.add(rock);
     colliders.push({ x: rx, z: rz, r: rs * 1.1 });

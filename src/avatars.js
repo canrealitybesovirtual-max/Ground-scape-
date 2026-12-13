@@ -22,7 +22,7 @@ export function makeAvatars(scene) {
   const glove = new THREE.BoxGeometry(.085, .045, .11), gloveM = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
 
   function make(slot) {
-    const root = new THREE.Group(), a = { slot, root, buf: [], model: null, mixer: null, acts: null, head: null, headRest: null, light: lights.pop(), hands: [] };
+    const root = new THREE.Group(), a = { slot, root, buf: [], model: null, mixer: null, acts: null, head: null, headRest: null, light: lights.pop(), hands: [], pos: new THREE.Vector3(), stepD: 0, gait: 'walk', eye: 1.68, vr: false };
     for (let i = 0; i < 2; i++) { const h = new THREE.Mesh(glove, gloveM); h.visible = false; root.add(h); a.hands.push(h); }
     scene.add(root); A.list.set(slot, a); return a;
   }
@@ -52,7 +52,12 @@ export function makeAvatars(scene) {
       const L = j => p0[j] + (p1[j] - p0[j]) * k;
       let dy = p1[5] - p0[5]; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
       const yaw = p0[5] + dy * k, pitch = L(6), eye = L(7), flags = p1[8], speed = L(9);
-      a.root.position.set(L(2), L(3), L(4)); a.root.rotation.y = yaw + Math.PI;   // model faces +z
+      const nx = L(2), nz = L(4), moved = Math.hypot(nx - a.pos.x, nz - a.pos.z);
+      a.root.position.set(nx, L(3), nz); a.root.rotation.y = yaw + Math.PI;   // model faces +z
+      // footsteps: a step every stride length (longer when faster), gait from speed and head height
+      a.eye = eye; a.vr = !!(flags & 1); a.gait = eye < 1.3 ? 'crouch' : speed > 2.4 ? 'run' : 'walk';
+      if (moved < 3) { a.stepD += moved; const stride = .45 + .24 * speed; if (a.stepD > stride) { a.stepD = 0; a.pos.copy(a.root.position); A.onStep?.(a); } }
+      a.pos.copy(a.root.position);
       // walk / run blend by real speed (walk clip ~1.4 m/s, run ~3.5 m/s)
       if (a.mixer) {
         const w = THREE.MathUtils.clamp(speed / 1.4, 0, 1), r = THREE.MathUtils.clamp((speed - 1.6) / 1.9, 0, 1);
