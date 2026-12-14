@@ -9,7 +9,7 @@
 //    tapered brick chimney with its outside ladder, engine shed with rails and a narrow-gauge locomotive.
 import * as THREE from 'three';
 import { slab, holedWall } from './buildings.js';
-import { beam, box, sideWall, roofGable, railing } from './yard.js';
+import { beam, box, sideWall, roofGable, gableEnd } from './yard.js';
 
 export const TOWN = /^(Panel block|School|General store|Fuel station|Bus shelter|Boiler house|Garage row|Engine shed)/;
 export function buildTown(it, r, add, ground) {
@@ -201,7 +201,13 @@ function engineShed(it, r, add) {   // brick shed, rails through the S door, a n
   const win = []; for (let u = -d / 2 + 3; u < d / 2 - 2; u += 4) win.push([u - .9, u + .9, 2.5, 5]);
   sideWall(add, 'brick', w, d, 'S', H, t, [[-2.2, 2.2, 0, 5]]); sideWall(add, 'brick', w, d, 'N', H, t, []);
   for (const s of ['E', 'W']) sideWall(add, 'brick', w, d, s, H, t, win);
-  roofGable(add, 'iron', w, d, H, 1.8, .3, 3, i => i === 5);
+  // ridge along the shed's length (z): two iron planes, gable triangles over the N and S walls
+  const rise = 1.8, run = w / 2 + .3, pitch = Math.atan2(rise, w / 2);
+  for (const sg of [-1, 1]) for (let z = -d / 2 - .3; z < d / 2 + .3; z += 3.06) {
+    if (sg > 0 && z > 2 && z < 5) continue;   // sheets gone
+    const g = slab(run / Math.cos(pitch), .03, 3.04); g.rotateZ(-sg * pitch); add('iron', g, sg * run / 2, H + rise + .06 - Math.tan(pitch) * run / 2, z + 1.52);
+  }
+  for (const sz of [-1, 1]) gableEnd((k, g) => { g.rotateY(Math.PI / 2); add(k, g, 0, 0, 0); }, 'brick', w, H, rise, sz * (d / 2 - t / 2), t);
   box(add, 'track', w - .8, .1, d - .8, 0, .03, 0);
   for (const x of [-.375, .375]) box(add, 'steel', .07, .12, d + 6, x, .12, 3);   // 750 mm gauge rails out the door
   for (let z = -d / 2; z < d / 2 + 6; z += .7) box(add, 'planks', 1.5, .12, .2, 0, .05, z);

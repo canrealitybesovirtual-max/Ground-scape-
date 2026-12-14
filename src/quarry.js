@@ -23,16 +23,17 @@ function excavator(it, r, add) {
   box(add, 'metal', 2, .5, 2, -1, 1.05, 0);   // car body and slew ring
   // upper works, slewed 0.5 rad: counterweight, engine house with louvres, cab on the left, boom foot
   const up = (k, g, x, y, z) => { g.translate(x, y, z); g.rotateY(.5); g.translate(-1, 0, 0); add(k, g, 0, 0, 0); };
-  up('metal', slab(3.2, 1.2, 2.8), -1.3, 1.95, 0); up('metal', slab(.9, 1.1, 2.9), -3.2, 1.8, 0);
-  for (let i = 0; i < 6; i++) up('steel', slab(.6, .03, .05), -1.8, 2.2 + i * .12, 1.42);
-  up('metal', slab(1.3, 1.6, 1), .6, 2.35, .95); up('rubber', slab(1.1, .7, .02), .62, 2.75, 1.46); up('rubber', slab(.02, .7, .8), 1.26, 2.75, .95);   // cab with dark broken glazing
-  up('metal', slab(1.2, .6, 1.4), .8, 1.85, -.5);
+  up('metal', slab(4.6, .25, 3), -1.1, 1.45, 0);   // turntable deck
+  up('metal', slab(2.7, 1.2, 3), -2, 2.15, 0); up('metal', slab(.9, 1.1, 3), -3.75, 2.05, 0);   // engine house at the back, counterweight
+  for (let i = 0; i < 6; i++) up('steel', slab(1.6, .03, .05), -2, 1.8 + i * .13, 1.52);   // louvres
+  up('metal', slab(1.5, 1.7, 1.1), .1, 2.45, .9); up('rubber', slab(1.3, .8, .02), .1, 2.7, 1.46); up('rubber', slab(.02, .8, .9), .86, 2.7, .9);   // cab on the deck front left, dark broken glazing
+  up('metal', slab(1, .6, 1), .5, 1.85, -.45);   // boom foot block
   // boom, stick, bucket in one vertical plane at the slew angle, with the hydraulic cylinders
-  const c = Math.cos(.5), s = Math.sin(.5), P = (x, y) => [-1 + x * c, y, -x * s + -.4 * c];
-  const foot = [.9, 2.2], knee = [4.8, 5.1], tip = [7.6, .9];
-  beam(add, 'metal', P(...foot), P(...knee), .5, .75); beam(add, 'metal', P(...knee), P(...tip), .35, .5);
-  beam(add, 'steel', P(1.5, 1.6), P(3.6, 4.1), .2); beam(add, 'steel', P(3.2, 5), P(5, 5.6), .16); beam(add, 'steel', P(5.5, 4.4), P(7.1, 1.6), .14);
-  box(add, 'metal', 1.2, .9, 1.3, ...P(7.9, .5)); for (let i = 0; i < 4; i++) box(add, 'steel', .12, .1, .2, ...P(8.5, .1 + i * 0).map((v, j) => j === 2 ? v + (i - 1.5) * .3 : v));   // bucket and teeth
+  const c = Math.cos(.5), s = Math.sin(.5), P = (x, y) => [-1 + x * c - .4 * s, y, -x * s - .4 * c];   // a point in the boom's plane, slewed with the upper works
+  const foot = [.9, 2.4], knee = [5.4, 4.6], tip = [6.3, 1.2];   // 5 m boom raised, 3.5 m stick hanging, bucket on the ground
+  beam(add, 'metal', P(...foot), P(...knee), .4, .6); beam(add, 'metal', P(...knee), P(...tip), .3, .42);
+  beam(add, 'steel', P(1.4, 1.9), P(3.4, 3.8), .18); beam(add, 'steel', P(3.2, 4.4), P(5.6, 5), .14); beam(add, 'steel', P(5.7, 4.6), P(6.6, 1.6), .12);
+  box(add, 'metal', 1, .9, 1.2, ...P(6.6, .55)); for (let i = 0; i < 4; i++) box(add, 'steel', .1, .1, .18, ...P(7.15, .12).map((v, j) => j === 2 ? v + (i - 1.5) * .28 : v));   // bucket and teeth
   for (let i = 0; i < 5; i++) { const g = slab(.3 + r() * .4, .02, .2 + r() * .3); g.rotateZ(r() * 3); add('steel', g, (r() - .5) * 6, .02, (r() - .5) * 4); }   // fallen rust flakes and panels
 }
 
