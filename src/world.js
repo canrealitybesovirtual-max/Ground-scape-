@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
 import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
+import { HOLE_U } from './under.js';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 export { heightAt };
@@ -77,9 +78,11 @@ const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/
 const ROCK = { d: null, n: null, r: null };
 function groundBlend(sh) {
   sh.uniforms.rockD = { value: ROCK.d }; sh.uniforms.rockN = { value: ROCK.n }; sh.uniforms.rockR = { value: ROCK.r };
-  sh.vertexShader = 'varying vec3 vWN;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal);');
-  sh.fragmentShader = 'varying vec3 vWN; uniform sampler2D rockD, rockN, rockR;\n' + sh.fragmentShader
-    .replace('#include <map_fragment>', `float rk = smoothstep(.8, .6, normalize(vWN).y);
+  sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
+  sh.vertexShader = 'varying vec3 vWN; varying vec2 vWXZ;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vWXZ = (modelMatrix * vec4(position, 1.)).xz;');
+  sh.fragmentShader = 'varying vec3 vWN; varying vec2 vWXZ; uniform sampler2D rockD, rockN, rockR; uniform vec4 uHole[8];\n' + sh.fragmentShader
+    .replace('#include <map_fragment>', `for (int i = 0; i < 8; i++) if (vWXZ.x > uHole[i].x && vWXZ.x < uHole[i].z && vWXZ.y > uHole[i].y && vWXZ.y < uHole[i].w) discard;
+ float rk = smoothstep(.8, .6, normalize(vWN).y);
  vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(rockD, vMapUv * .5), rk);
  sampledDiffuseColor.rgb *= .78 + .44 * texture2D(map, vMapUv * .061 + .37).g;
  diffuseColor *= sampledDiffuseColor;`)

@@ -136,8 +136,8 @@ export function makeWeapons(o) {
     hit.t = 1; hit.kind = '';
     for (let s = 0; s <= len; s += .7) {   // ground (sampled, then refined)
       const f = Math.min(1, s / len);
-      if (A.y + S.y * f < o.heightAt(A.x + S.x * f, A.z + S.z * f)) {
-        let lo = Math.max(0, f - .7 / len), hi = f; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (A.y + S.y * m < o.heightAt(A.x + S.x * m, A.z + S.z * m)) hi = m; else lo = m; }
+      if (A.y + S.y * f < o.heightAt(A.x + S.x * f, A.z + S.z * f, A.y + S.y * f)) {   // ground at that height: a bunker below the forest floor is open
+        let lo = Math.max(0, f - .7 / len), hi = f; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (A.y + S.y * m < o.heightAt(A.x + S.x * m, A.z + S.z * m, A.y + S.y * m)) hi = m; else lo = m; }
         hit.t = hi; hit.kind = 'ground'; break;
       }
     }

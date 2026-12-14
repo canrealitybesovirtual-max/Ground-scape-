@@ -5,6 +5,7 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
 import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat } from './world.js';
+import { groundAt, underground } from './under.js';
 import { makeHand, torchModel } from './hands.js';
 import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
@@ -38,7 +39,8 @@ rig.add(camera); scene.add(rig);
 const MOON_LUX = .08;
 const moon = new THREE.DirectionalLight(0xc8d0ff, MOON_LUX);
 moon.position.set(-40, 60, -30); scene.add(moon);
-scene.add(new THREE.HemisphereLight(0x8890b0, 0x202018, .025));
+const hemi = new THREE.HemisphereLight(0x8890b0, 0x202018, .025); scene.add(hemi);
+const SKY_K = { v: 1 }, _camW = new THREE.Vector3();   // 0 underground: no moon or sky light reaches a bunker, only what you carry
 // Fog: meteorological visibility V (5 % contrast left) -> extinction 3/V. Fog radiance = moonlight scattered.
 const VIS = 140;
 const FOG_RAD = new THREE.Color(0x4a5064).multiplyScalar(MOON_LUX * .06);   // dark: overcast moonlight barely lights the haze
@@ -88,7 +90,7 @@ const STEP = .45, BODY_R = .3;
 const _near = [], _n = new THREE.Vector3();
 function nearSolids(x, z) { _near.length = 0; for (const m of solids) if (m.userData.c && Math.hypot(m.userData.c.x - x, m.userData.c.z - z) < m.userData.r + 2) _near.push(m); return _near; }
 function floorAt(x, z, feet, near) {  // highest walkable surface at most STEP above the feet
-  let y = heightAt(x, z);
+  let y = groundAt(x, z, feet);   // the forest floor, or (in a bunker below it) nothing: the bunker floors are solids
   if (near.length) {
     ray.set(_o.set(x, feet + STEP + .05, z), DOWN); ray.far = STEP + 30;
     for (const h of ray.intersectObjects(near, false)) { if (h.face && Math.abs(_n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y) > .55) { y = Math.max(y, h.point.y); break; } }
@@ -119,8 +121,8 @@ const MAX_SLOPE = 1.1;   // ~48 degrees: steeper ground (cliffs, quarry walls) c
 function moveBody(dx, dz, dt) {
   const near = nearSolids(P.x, P.z);
   const [mx, mz] = wallSlide(P.x, P.z, dx, dz, P.y, near);
-  const [nx, nz] = collide(P.x + mx, P.z + mz), d = Math.hypot(nx - P.x, nz - P.z), rise = heightAt(nx, nz) - heightAt(P.x, P.z);
-  if (!(d > 1e-4 && rise > .05 + d * MAX_SLOPE && heightAt(nx, nz) > P.y + .1)) { P.x = nx; P.z = nz; }
+  const [nx, nz] = collide(P.x + mx, P.z + mz), d = Math.hypot(nx - P.x, nz - P.z), g1 = groundAt(nx, nz, P.y), rise = g1 - groundAt(P.x, P.z, P.y);
+  if (!(d > 1e-4 && rise > .05 + d * MAX_SLOPE && g1 > P.y + .1)) { P.x = nx; P.z = nz; }
   const fl = floorAt(P.x, P.z, P.y, near);
   if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) { body.fall(-P.vy); P.vy = 0; } }
 }
@@ -142,7 +144,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && ui.open && ui.mode === 'inv') ui.hide();
   if (e.code === 'F8') {   // crate placement: the crates.js line for a spot 1.2 m in front of you, facing you
     e.preventDefault();
-    const x = P.x - Math.sin(P.yaw) * 1.2, z = P.z - Math.cos(P.yaw) * 1.2, line = `{ kind: 'crate', x: ${x.toFixed(1)}, z: ${z.toFixed(1)}, ry: ${P.yaw.toFixed(2)} },`;
+    const x = P.x - Math.sin(P.yaw) * 1.2, z = P.z - Math.cos(P.yaw) * 1.2, low = P.y < heightAt(x, z) - 1 ? `, y: ${P.y.toFixed(2)}` : '';   // y only below the forest floor (bunkers)
+    const line = `{ kind: 'crate', x: ${x.toFixed(1)}, z: ${z.toFixed(1)}${low}, ry: ${P.yaw.toFixed(2)} },`;
     navigator.clipboard?.writeText(line).catch(() => {}); console.log(line); msg('Copied for crates.js: ' + line, 8);
   }
   if (body.dead || e.repeat || !surv.on) return;
@@ -199,7 +202,7 @@ const vrMsgC = document.createElement('canvas'); vrMsgC.width = 1024; vrMsgC.hei
 const vrMsgT = new THREE.CanvasTexture(vrMsgC), vrMsgM = new THREE.Mesh(new THREE.PlaneGeometry(.64, .04), new THREE.MeshBasicMaterial({ map: vrMsgT, transparent: true, depthTest: false, fog: false }));
 vrMsgM.position.set(0, -.2, -.7); vrMsgM.renderOrder = 11; vrMsgM.visible = false; camera.add(vrMsgM);
 function vrMsg(t) { const g = vrMsgC.getContext('2d'); g.clearRect(0, 0, 1024, 64); g.font = '26px ui-monospace,monospace'; g.fillStyle = '#c9c8d6'; g.textAlign = 'center'; g.fillText(t, 512, 40, 1000); vrMsgT.needsUpdate = true; vrMsgM.visible = true; }
-const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt, floorY, solids, treesNear, avatars, msg, inv: surv.gunInv,
+const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt: groundAt, floorY, solids, treesNear, avatars, msg, inv: surv.gunInv,
   onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); },
   onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
   kick: (dp, dy) => { if (!renderer.xr.isPresenting) { P.pitch = Math.min(1.45, P.pitch + dp); P.yaw += dy; } },
@@ -375,7 +378,7 @@ const _fw = new THREE.Vector3(), _fo = new THREE.Vector3(), _hits = [];
 function beamDistance() {
   flash.getWorldPosition(_fo); flash.target.getWorldPosition(_fw); _fw.sub(_fo).normalize();
   let d = 60;
-  for (let t = .5; t < d; t += .5) if (_fo.y + _fw.y * t < heightAt(_fo.x + _fw.x * t, _fo.z + _fw.z * t)) { d = t; break; }   // ground
+  for (let t = .5; t < d; t += .5) { const y = _fo.y + _fw.y * t; if (y < groundAt(_fo.x + _fw.x * t, _fo.z + _fw.z * t, y)) { d = t; break; } }   // ground
   if (_near.length) { ray.set(_fo, _fw); ray.far = d; _hits.length = 0; ray.intersectObjects(_near, false, _hits); if (_hits.length) d = _hits[0].distance; }
   const fl = Math.hypot(_fw.x, _fw.z) || 1, dx = _fw.x / fl, dz = _fw.z / fl;
   for (const c of treesNear(_fo.x + dx * d / 2, _fo.z + dz * d / 2, d / 2 + 1, _tn)) {   // tree trunks as circles
@@ -507,6 +510,8 @@ function hint(t) {   // what E would do, for what is in reach
 
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  { const c = camera.getWorldPosition(_camW), t = underground(c.x, c.y, c.z) ? 0 : 1; SKY_K.v += (t - SKY_K.v) * Math.min(1, dt * 3);
+    moon.intensity = MOON_LUX * SKY_K.v; hemi.intensity = .025 * SKY_K.v; scene.fog.color.copy(FOG_RAD).multiplyScalar(SKY_K.v); }
   const xr = renderer.xr.isPresenting;
   if (xr) xrUpdate(dt); else pcUpdate(dt);
   // body: exertion from the gait, the load carried, the gun held up; breath and pulse heard

@@ -20,7 +20,7 @@ const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1';
 // static containers, placed by hand in crates.js
 function siteBoxes(floorY) {
   return CRATES.filter(c => BOXES[c.kind]).map(c => ({ kind: c.kind, pool: c.pool || null, key: BOXES[c.kind].key || null, fix: c.items || [],
-    x: c.x, z: c.z, ry: c.ry || 0, y: floorY(c.x, c.z) }));
+    x: c.x, z: c.z, ry: c.ry || 0, y: c.y ?? floorY(c.x, c.z) }));   // y given = below the forest floor (bunkers)
 }
 
 // one InstancedMesh per model part and kind: every crate of a kind in one draw
