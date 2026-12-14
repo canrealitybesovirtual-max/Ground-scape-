@@ -165,7 +165,8 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
 - **Death:** the body stays with everything carried (lootable by anyone, gone after 20 minutes). You wake at the edge of the map or near a friend, with the clothes on your back: a flashlight on half-used cells, the pistol and one magazine, a dressing.
 - **Your character** (gear, place, wounds) is saved on your own device per world; you wake where you left.
 - **Weight** affects stamina and speed. **Batteries** drain. **Bleeding and fractures** are treated with items.
-- **Next:** building and fortifications (foundations, walls, doors with locks, ramparts, block health, raiding), then crafting from salvage, sleeping bags / beds as spawn points.
+- **Building** (src/build.js): a claw hammer (found) and carried materials (boards 12 kg a bundle, boxes of nails). 3 m grid: floor (plank deck on log sleepers and concrete block piers to the real ground), wall, doorway, door, ceiling (the next storey's floor). Walls and doors are the scanned plank panel, a padlock locks a door to whoever put it on. Health in joules of bullet energy (a wall takes ~18 rifle rounds); a piece that falls takes down what stood on it. The host owns, saves and sends the buildings.
+- **Next:** crafting from salvage, sleeping bags / beds as spawn points.
 - **Optional later:** weather variants (heavier fog, rain), more maps.
 
 ## 5b. Map design (Tarkov-style rules, our own map)

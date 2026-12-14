@@ -183,6 +183,7 @@ export function makeWeapons(o) {
           else if (hit.kind === 'tree') _hn.set(_hp.x - hit.cx, 0, _hp.z - hit.cz).normalize();
           if (_hn.dot(s.v) > 0) _hn.negate();
           hole(_hp, _hn, s.cal); puff(_hp, _hn, hit.kind !== 'ground');
+          if (hit.kind === 'solid') o.onSolidHit?.(hit.obj, E);   // player-built pieces wear down (build.js)
           camera.getWorldPosition(_v3); if (_v3.distanceTo(_hp) < 40) audio.mech('hit', _hp, -_v3.distanceTo(_hp) * .4);
           // a fast heavy round goes on through a board wall, slowed
           if (hit.kind === 'solid' && E > 1500 && s.pen-- > 0) { s.v.multiplyScalar(.55); s.p.copy(_hp).addScaledVector(s.v, .2 / s.v.length()); hole(s.p, _v3.copy(_hn).negate(), s.cal * 1.4); continue; }

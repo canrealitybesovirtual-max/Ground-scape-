@@ -113,6 +113,13 @@ export function makeSurvival(o) {
   const removeItem = it => { const i = S.inv.indexOf(it); if (i >= 0) S.inv.splice(i, 1); };
   S.weight = () => S.inv.reduce((a, it) => a + itemKg(it), 0);
   S.has = id => S.inv.some(it => it.id === id);
+  S.count = id => S.inv.filter(it => it.id === id).length;
+  S.consume = cost => {   // building: take the materials from the gear, all or nothing
+    for (const id in cost) if (S.count(id) < cost[id]) return false;
+    for (const id in cost) for (let k = 0; k < cost[id]; k++) removeItem(S.inv.find(it => it.id === id));
+    o.dirty(); return true;
+  };
+  S.give = ids => { for (const id of ids) { const it = { id, u: nextU() }; if (!addItem(it)) drop([it]); } o.dirty(); };
   // the gun's view of the gear (src/weapons.js)
   S.gunInv = {
     bestMag: () => S.inv.reduce((m, it) => it.id === 'mag9' ? Math.max(m, it.n) : m, -1),
@@ -231,6 +238,7 @@ export function makeSurvival(o) {
     if (I.k === 'med' || I.k === 'food') { const r = o.body.treat(it.id); if (!r) { o.msg('Not needed now'); return; } removeItem(it); o.msg(r); audio.mech('cloth'); }
     else if (I.k === 'battery') { const old = S.battery; S.battery = it.n ?? 100; it.n = old; o.msg('Flashlight cells changed'); audio.mech('round'); if (it.n < 2) removeItem(it); }
     else if (I.k === 'flare') { removeItem(it); const P = o.P; o.camera.getWorldDirection(_f); send({ op: 'ev', k: 'flare', x: P.x, y: P.y + 1.8, z: P.z, vx: _f.x * 6, vz: _f.z * 6 }); }
+    else if (I.k === 'tool' || it.id === 'padlock') o.onUse?.(it);   // the hammer and the padlock work on the buildings (build.js)
     else o.msg(I.k === 'key' ? 'Keys work by being carried' : 'Nothing to do with it here');
     o.dirty();
   };
