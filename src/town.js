@@ -6,7 +6,7 @@
 //  - School: three storeys of brick, tall windows, a corridor with classrooms, stairs at both ends.
 //  - General store (brick, shop counter, shelves, pharmacy counter), fuel station canopy with two pumps, kiosk,
 //    bus shelter, garage row (8 bays, steel doors, some open), boiler house with boilers, coal and a 40 m
-//    tapered brick chimney with its outside ladder, engine shed with rails and a narrow-gauge locomotive.
+//    tapered brick chimney with its outside ladder, engine shed with rails (its narrow-gauge shunter is a model).
 import * as THREE from 'three';
 import { slab, holedWall } from './buildings.js';
 import { beam, box, sideWall, roofGable, gableEnd } from './yard.js';
@@ -197,7 +197,7 @@ function garages(it, r, add) {   // 8 bays along z, doors facing W
   }
 }
 
-function engineShed(it, r, add) {   // brick shed, rails through the S door, a narrow-gauge diesel loco inside
+function engineShed(it, r, add) {   // brick shed, rails through the S door (the shunter standing on them is a model)
   const w = it.w, d = it.d, H = it.h || 7, t = .4;
   const win = []; for (let u = -d / 2 + 3; u < d / 2 - 2; u += 4) win.push([u - .9, u + .9, 2.5, 5]);
   sideWall(add, 'brick', w, d, 'S', H, t, [[-2.2, 2.2, 0, 5]]); sideWall(add, 'brick', w, d, 'N', H, t, []);
@@ -212,9 +212,5 @@ function engineShed(it, r, add) {   // brick shed, rails through the S door, a n
   box(add, 'track', w - .8, .1, d - .8, 0, .03, 0);
   for (const x of [-.41, .41]) box(add, 'steel', .07, .12, d + 6, x, .17, 3);   // 750 mm between the railheads, on the sleepers, out the door
   for (let z = -d / 2; z < d / 2 + 6; z += .7) box(add, 'planks', 1.5, .12, .2, 0, .05, z);
-  // TU4-class loco: frame, hood, cab, two bogies
-  const lz = -2; box(add, 'steel', 1.6, .3, 8.5, 0, .98, lz);   // everything up on wheels that stand on the railheads (top .23)
-  for (const bz of [-2.5, 2.5]) { for (const dz of [-.6, .6]) for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(.32, .32, .1, 14); g.rotateZ(Math.PI / 2); add('steel', g, s * .41, .55, lz + bz + dz); } box(add, 'steel', 1.2, .35, 1.8, 0, .78, lz + bz); }
-  box(add, 'metal', 1.3, 1.4, 4.2, 0, 1.83, lz - 1.6); box(add, 'metal', 1.9, 2.2, 2.4, 0, 2.23, lz + 1.9);
-  box(add, 'metal', 2, .12, 2.6, 0, 3.38, lz + 1.9); box(add, 'steel', .2, .5, .2, 0, 2.73, lz - 2.8);
+  // the locomotive is a model on these rails (sites.js 'Shunting locomotive', tools/make_shunter.mjs)
 }
