@@ -2,7 +2,7 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 3;   // 2: noise events, 3: shots and hits
+export const NET_PROTO = 4;   // 2: noise events, 3: shots and hits, 4: the raid (containers, extracts, events)
 const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;
@@ -16,7 +16,7 @@ const okNoise = d => Number.isInteger(d.k) && d.k >= 0 && d.k < 32 && okNum(d.x)
 const okShot = d => (d.w === 0 || d.w === 1) && (d.sup === 0 || d.sup === 1) && ['x', 'y', 'z', 'dx', 'dy', 'dz', 'h'].every(k => okNum(d[k]));
 const okHit = d => Number.isInteger(d.to) && d.to >= 0 && d.to < 4 && Number.isInteger(d.p) && d.p >= 0 && d.p < 7 && okNum(d.d) && d.d >= 0 && d.d < 500;
 
-export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit }) {
+export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onRaid, onPeer }) {
   const N = { role: 'off', slot: 0, code: '', peer: null, conns: new Map(), host: null, offset: 0, bestRtt: 1e9, poseT: 0, seq: 0 };
   const now = () => performance.now();
   N.hostTime = () => N.role === 'join' ? now() + N.offset : now();
@@ -39,7 +39,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit }) {
       if (slot >= MAX) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 300); }); return; }
       const p = { slot, rel: c, fast: null, peerId: c.peer, device: m.device === 'vr' ? 'vr' : 'pc' };
       N.conns.set(slot, p);
-      c.on('open', () => { c.send({ t: 'welcome', slot, proto: NET_PROTO, h: now() }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
+      c.on('open', () => { c.send({ t: 'welcome', slot, proto: NET_PROTO, h: now() }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); onPeer?.(slot); });
       c.on('data', d => hostRx(p, d));
       c.on('close', () => { N.conns.delete(slot); onLeave(slot); broadcast({ t: 'left', s: slot }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
     });
@@ -48,6 +48,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit }) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'ping') p.rel.send({ t: 'pong', c: d.c, h: now() });
     else if (d.t === 'n' && okNoise(d)) { d.s = p.slot; onNoise?.(d); for (const q of N.conns.values()) if (q !== p && q.rel.open) q.rel.send(d); }
+    else if (d.t === 'r' && d.m && typeof d.m === 'object') onRaid?.(d.m, p.slot);
     else if (d.t === 's' && okShot(d)) { d.s = p.slot; onShot?.(d); for (const q of N.conns.values()) if (q !== p && q.rel.open) q.rel.send(d); }
     else if (d.t === 'h' && okHit(d)) { d.s = p.slot; if (d.to === 0) onHit?.(d); else N.conns.get(d.to)?.rel.open && N.conns.get(d.to).rel.send(d); }
     else if (Array.isArray(d) && d.length >= 9 && d.every(okNum)) {   // pose from a joiner: stamp their slot, relay
@@ -79,6 +80,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit }) {
           N.rtt = rtt;
         } else if (d.t === 'left') onLeave(d.s);
         else if (d.t === 'n' && okNoise(d) && Number.isInteger(d.s)) onNoise?.(d);
+        else if (d.t === 'r' && d.m && typeof d.m === 'object') onRaid?.(d.m, -1);
         else if (d.t === 's' && okShot(d) && Number.isInteger(d.s)) onShot?.(d);
         else if (d.t === 'h' && okHit(d) && d.to === N.slot) onHit?.(d);
       });
@@ -105,6 +107,12 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit }) {
   };
   // ---- a shot: muzzle and direction, every client flies the same round (holes, cracks); hits are the shooter's call
   const send = d => { if (N.role === 'host') { for (const q of N.conns.values()) if (q.rel.open) q.rel.send(d); } else if (N.rel?.open) N.rel.send(d); };
+  // raid state (src/raid.js): joiners send to the host; the host sends to one player, or everyone but one
+  N.rsend = (m, to = -1, except = -1) => {
+    if (N.role === 'join') { if (N.rel?.open) N.rel.send({ t: 'r', m }); return; }
+    if (N.role !== 'host') return;
+    for (const q of N.conns.values()) if ((to < 0 || q.slot === to) && q.slot !== except && q.rel.open) q.rel.send({ t: 'r', m });
+  };
   N.shot = d => { if (N.role !== 'off') send({ t: 's', ...d, h: N.hostTime(), s: N.slot }); };
   N.hit = (to, p, dmg) => {   // tell the player who was hit (through the host)
     if (N.role === 'off') return; const d = { t: 'h', to, p, d: dmg, s: N.slot };

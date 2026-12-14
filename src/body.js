@@ -6,13 +6,13 @@
 export const PARTS = ['head', 'thorax', 'stomach', 'armL', 'armR', 'legL', 'legR'];
 const MAXHP = { head: 35, thorax: 85, stomach: 70, armL: 60, armR: 60, legL: 65, legR: 65 };
 const BLOOD = 5000, BLOOD_DEAD = 3000, LIGHT = 3, HEAVY = 35;
-export const KIT_KG = 7.5;   // clothes, boots, pack, water, flashlight, knife, dressings
+export const KIT_KG = 6.5;   // clothes, boots, empty pack and rig, flashlight, knife
 
 export function makeBody() {
   const B = { onBeat: null, onDeath: null };
   B.reset = () => {
     Object.assign(B, { stamina: 1, hr: 64, beatPh: 0, breathPh: 0, breathDepth: .25, breathRate: .22, blood: BLOOD, bleeds: [],
-      holdT: 0, held: false, gasp: 0, dead: false, armFat: 0, dressings: 2, hp: { ...MAXHP } });
+      holdT: 0, held: false, gasp: 0, dead: false, armFat: 0, painOff: 0, heal: 0, hp: { ...MAXHP } });
   };
   B.reset();
   const frac = p => Math.max(0, B.hp[p]) / MAXHP[p];
@@ -40,7 +40,11 @@ export function makeBody() {
     B.gasp = Math.max(0, B.gasp - dt);
     B.stamina = Math.min(1, Math.max(0, B.stamina));
     // heart rate: exertion, oxygen debt, blood loss (compensating), pain
-    const loss = (BLOOD - B.blood) / (BLOOD - BLOOD_DEAD), pain = PARTS.some(p => frac(p) < .5) ? 14 : 0;
+    const loss = (BLOOD - B.blood) / (BLOOD - BLOOD_DEAD), pain = B.painOff > 0 ? 0 : PARTS.some(p => frac(p) < .5) ? 14 : 0;
+    B.painOff = Math.max(0, B.painOff - dt);
+    if (B.heal > 0) {   // a first-aid kit at work: wounds close slowly, never a destroyed limb
+      const p = PARTS.find(p => B.hp[p] > 0 && B.hp[p] < MAXHP[p]); if (p) { const d = Math.min(B.heal, 3 * dt, MAXHP[p] - B.hp[p]); B.hp[p] += d; B.heal -= d; } else B.heal = 0;
+    }
     const target = Math.min(195, 62 + 90 * e + 32 * (1 - B.stamina) + 75 * loss + pain);
     B.hr += (target - B.hr) * (1 - Math.exp(-dt / (target > B.hr ? 6 : 24)));
     const ph = B.beatPh + dt * B.hr / 60; if (ph >= 1) B.onBeat?.(B.hr); B.beatPh = ph % 1;
@@ -67,12 +71,17 @@ export function makeBody() {
     if (Math.random() < Math.min(.9, dmg / 55)) B.bleeds.push({ part, rate: dmg > 40 && Math.random() < .55 ? HEAVY : LIGHT });
   };
   B.fall = v => { if (v > 6.5) { const d = (v - 6.5) ** 2 * 2.4; B.hit('legL', d); B.hit('legR', d); } };   // ~3 m drop hurts, ~6 m breaks legs
-  // a field dressing: stops the worst light bleed, packs an arterial one down to a light one
-  B.dress = () => {
-    if (!B.dressings || !B.bleeds.length) return false;
-    B.dressings--; B.bleeds.sort((a, b) => b.rate - a.rate);
-    const h = B.bleeds.find(b => b.rate === HEAVY); if (h) h.rate = LIGHT; else B.bleeds.shift();
-    return true;
+  // treatment with an item: returns what happened, or null when it would do nothing (the item is kept)
+  B.treat = id => {
+    const heavy = B.bleeds.find(b => b.rate === HEAVY), light = B.bleeds.find(b => b.rate === LIGHT);
+    if (id === 'dressing') { if (heavy) { heavy.rate = LIGHT; return 'Arterial bleed packed down'; } if (light) { B.bleeds.splice(B.bleeds.indexOf(light), 1); return 'Bleeding stopped'; } return null; }
+    if (id === 'tourniquet') { const h = B.bleeds.find(b => b.rate === HEAVY && /arm|leg/.test(b.part)); if (!h) return null; B.bleeds.splice(B.bleeds.indexOf(h), 1); return 'Tourniquet on: arterial bleed stopped'; }
+    if (id === 'splint') { const p = ['legL', 'legR', 'armL', 'armR'].find(p => B.hp[p] <= 0); if (!p) return null; B.hp[p] = 1; return 'Broken limb splinted'; }
+    if (id === 'analgin') { B.painOff = 300; return 'Pain dulled'; }
+    if (id === 'ai2') { if (!PARTS.some(p => B.hp[p] > 0 && B.hp[p] < MAXHP[p])) return null; B.heal += 60; return 'Wounds treated'; }
+    if (id === 'water') { B.stamina = Math.min(1, B.stamina + .35); return 'You drink'; }
+    if (id === 'tushonka') return 'You eat';
+    return null;
   };
   return B;
 }

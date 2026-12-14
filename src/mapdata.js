@@ -24,7 +24,8 @@ export const MAP = {
   // gravel loop round the lake and the yard, spurs to the areas
   roads: [
     [[-330, 145], [-150, 125], [10, -40], [250, -60], [340, 110], [360, 280], [210, 375], [-80, 375], [-290, 335], [-380, 230], [-330, 145]],
-    [[-380, 175], [-500, 205]], [[360, 280], [440, 310], [500, 322]],   // east through the checkpoint to the roadblock [[250, -60], [215, -208]],   // spur north to the village street
+    [[-380, 175], [-500, 205]], [[360, 280], [440, 310], [500, 322]],   // east through the checkpoint to the roadblock
+    [[250, -60], [215, -208]],   // spur north to the village street
   ],
   tracks: [   // logging tracks (dashed)
     [[-330, -330], [-260, -170], [-200, -40]], [[-440, -90], [-300, -20], [-200, 40]], [[-200, 40], [10, -20]],

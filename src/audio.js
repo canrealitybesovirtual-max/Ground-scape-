@@ -146,6 +146,19 @@ export function makeAudio() {
     else if (what === 'hit') { burst(out, t, 'bandpass', 600, 1.2, .5, .002, .06, brown); burst(out, t, 'highpass', 1800, .7, .25, .001, .03); }
     else if (what === 'cloth') burst(out, t, 'bandpass', 1800, .6, .2, .05, .25);
   };
+  // a running diesel generator at a place in the world (HRTF): a low firing thump plus mechanical noise
+  A.engine = (pos) => {
+    if (!A.on) return () => {}; const ctx = A.ctx, out = placed(pos, 0, 1e9);
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 25;   // 1500 rpm, 2 strokes: 25 Hz firing
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160; const og = ctx.createGain(); og.gain.value = .5;
+    const n = ctx.createBufferSource(); n.buffer = brown; n.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = .8; const ng = ctx.createGain(); ng.gain.value = .5;
+    o.connect(lp).connect(og).connect(out); n.connect(bp).connect(ng).connect(out); o.start(); n.start();
+    return () => { o.stop(); n.stop(); out.disconnect(); };
+  };
+  A.flare = (pos = null, extraDb = 0, delay = 0) => {   // the launch: a pop, then the hiss of the rising rocket
+    if (!A.on) return; const t = A.ctx.currentTime + .005 + delay, out = placed(pos, extraDb, (delay + 3) * 1000);
+    burst(out, t, 'bandpass', 900, 1, .7, .002, .08); burst(out, t + .05, 'highpass', 3000, .5, .3, .2, 1.6);
+  };
   A.beat = (loud) => {   // own pulse in the ears when it races
     if (!A.on || loud <= 0) return; const t = A.ctx.currentTime + .005;
     thump(master, t, 62, 40, .35 * loud, .12); thump(master, t + .14, 58, 38, .22 * loud, .12);

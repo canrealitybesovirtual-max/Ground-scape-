@@ -1,0 +1,93 @@
+// Items found in a raid (BRIEF 5, step 7): real objects of the late-Soviet logging region, real sizes and
+// weights. w x h = grid cells (one cell ~ a pocket), kg = mass, v = trade value (roubles), n = count for
+// stacks / rounds / charge. Loot pools are rolled from the raid seed, so every client rolls the same crates.
+
+export const ITEMS = {
+  // ammunition
+  mag9: { n: 'P38 magazine', s: 'P38 mag', w: 1, h: 2, kg: .12, v: 900, k: 'mag', cap: 8, per: .012 },
+  ammo9: { n: '9x19 rounds', s: '9x19', w: 1, h: 1, kg: 0, v: 40, k: 'ammo9', stack: 32, per: .012 },
+  clip762: { n: '7.62x54R stripper clip', s: '7.62 clip', w: 1, h: 1, kg: .02, v: 650, k: 'clip', cap: 5, per: .022 },
+  ammo762: { n: '7.62x54R rounds', s: '7.62x54R', w: 1, h: 1, kg: 0, v: 120, k: 'ammo762', stack: 20, per: .022 },
+  // light and signals
+  battery: { n: 'CR123 cells (pair)', s: 'CR123 cells', w: 1, h: 1, kg: .034, v: 1600, k: 'battery' },
+  flare: { n: 'Green signal flare', s: 'Green flare', w: 1, h: 2, kg: .25, v: 9000, k: 'flare' },
+  // medicine
+  dressing: { n: 'Field dressing', s: 'Dressing', w: 1, h: 1, kg: .05, v: 2200, k: 'med' },
+  tourniquet: { n: 'Tourniquet', s: 'Tourni- quet', w: 1, h: 1, kg: .09, v: 4500, k: 'med' },
+  splint: { n: 'Splint', s: 'Splint', w: 1, h: 2, kg: .15, v: 3800, k: 'med' },
+  analgin: { n: 'Analgin tablets', s: 'Analgin', w: 1, h: 1, kg: .02, v: 1900, k: 'med' },
+  ai2: { n: 'AI-2 first-aid kit', s: 'AI-2 kit', w: 1, h: 1, kg: .13, v: 8500, k: 'med' },
+  // keys and paper
+  keyGen: { n: 'Key: yard generator shed', s: 'Key gen shed', w: 1, h: 1, kg: .02, v: 15000, k: 'key' },
+  keySafe: { n: 'Key: office safe', s: 'Key office safe', w: 1, h: 1, kg: .02, v: 22000, k: 'key' },
+  keyBunkerE: { n: 'Key: bunker E', s: 'Key bunker E', w: 1, h: 1, kg: .03, v: 30000, k: 'key' },
+  keyGate: { n: 'Key: hilltop gate', s: 'Key hilltop gate', w: 1, h: 1, kg: .03, v: 18000, k: 'key' },
+  note: { n: 'Border crossing note', s: 'Border note', w: 1, h: 1, kg: .01, v: 25000, k: 'key' },
+  roubles: { n: 'Bundle of roubles', s: 'Roubles', w: 1, h: 1, kg: .1, v: 10000, k: 'money' },
+  // food and trade goods
+  tushonka: { n: 'Tushonka (canned beef)', s: 'Tushonka', w: 1, h: 1, kg: .45, v: 3200, k: 'food' },
+  water: { n: 'Water flask', s: 'Water flask', w: 1, h: 2, kg: .9, v: 2600, k: 'food' },
+  vodka: { n: 'Bottle of vodka', s: 'Vodka', w: 1, h: 2, kg: .9, v: 7800, k: 'loot' },
+  cigs: { n: 'Pack of papirosy', s: 'Papirosy', w: 1, h: 1, kg: .03, v: 1400, k: 'loot' },
+  matches: { n: 'Box of matches', s: 'Matches', w: 1, h: 1, kg: .01, v: 600, k: 'loot' },
+  watch: { n: 'Pocket watch', s: 'Pocket watch', w: 1, h: 1, kg: .09, v: 14000, k: 'loot' },
+  chain: { n: 'Gold chain', s: 'Gold chain', w: 1, h: 1, kg: .02, v: 32000, k: 'loot' },
+  medal: { n: 'Labour medal', s: 'Labour medal', w: 1, h: 1, kg: .03, v: 11000, k: 'loot' },
+  radio: { n: 'Radio valves and parts', w: 2, h: 1, kg: .6, v: 9500, k: 'loot' },
+  tools: { n: 'Pliers and screwdrivers', w: 2, h: 1, kg: .8, v: 4200, k: 'loot' },
+  docs: { n: 'Military documents', w: 2, h: 1, kg: .2, v: 38000, k: 'loot' },
+  binocs: { n: 'Binoculars (BPC 8x30)', w: 2, h: 1, kg: .7, v: 21000, k: 'loot' },
+  fuel: { n: 'Fuel can (10 l)', w: 2, h: 3, kg: 8.6, v: 6000, k: 'loot' },
+  saw: { n: 'Chainsaw chain', s: 'Saw chain', w: 1, h: 1, kg: .45, v: 5200, k: 'loot' },
+};
+
+// loot pools: [item id, weight]; containers draw 1-cap items from their pool
+export const POOLS = {
+  low: [['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1]],
+  mid: [['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keyGate', 1], ['keySafe', 1], ['note', .5]],
+  med: [['dressing', 6], ['tourniquet', 4], ['splint', 3], ['analgin', 5], ['ai2', 3], ['water', 2]],
+  mil: [['ammo762', 6], ['clip762', 5], ['mag9', 3], ['ammo9', 4], ['flare', 3], ['tourniquet', 2], ['ai2', 2], ['binocs', 2], ['docs', 2], ['keyBunkerE', 1], ['battery', 3]],
+  high: [['chain', 3], ['docs', 3], ['watch', 3], ['roubles', 4], ['keyBunkerE', 2], ['note', 1], ['flare', 2], ['binocs', 2], ['medal', 2]],
+};
+export const BOXES = {   // container kinds: grid size, pool, items, search seconds per item, the sound of searching
+  crate: { n: 'Wooden crate', w: 4, h: 3, pool: 'mid', min: 1, max: 4, s: .7 },
+  bag: { n: 'Duffel bag', w: 4, h: 2, pool: 'low', min: 1, max: 3, s: .5 },
+  cabinet: { n: 'Cabinet', w: 3, h: 4, pool: 'mid', min: 1, max: 4, s: .6 },
+  medbox: { n: 'Medicine cabinet', w: 3, h: 3, pool: 'med', min: 2, max: 4, s: .6 },
+  milbox: { n: 'Military crate', w: 5, h: 3, pool: 'mil', min: 2, max: 5, s: .8 },
+  safe: { n: 'Safe', w: 3, h: 3, pool: 'high', min: 2, max: 4, s: 1, key: 'keySafe' },
+  armory: { n: 'Armory rack', w: 5, h: 4, pool: 'mil', min: 3, max: 6, s: .8, key: 'keyBunkerE' },
+  pile: { n: 'Dropped items', w: 6, h: 6, s: .2 },
+  body: { n: 'Body', w: 6, h: 7, s: .9 },
+};
+
+export const itemKg = it => { const I = ITEMS[it.id]; return I.kg + (I.per || 0) * (it.n || 0); };
+export const itemV = it => { const I = ITEMS[it.id]; return I.stack ? Math.round(I.v * (it.n || 0) / I.stack) : I.v; };
+export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : I.n; };
+
+// seeded random (mulberry32)
+export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (pool, r) => { let s = 0; for (const [, w] of pool) s += w; let x = r() * s; for (const [id, w] of pool) if ((x -= w) <= 0) return id; return pool[0][0]; };
+export function rollBox(kind, r, pool = BOXES[kind].pool) {
+  const B = BOXES[kind], out = []; if (!pool) return out;
+  const n = B.min + Math.floor(r() * (B.max - B.min + 1));
+  for (let i = 0; i < n; i++) {
+    const id = pick(POOLS[pool], r), I = ITEMS[id];
+    out.push({ id, n: I.stack ? Math.ceil(I.stack * (.3 + .7 * r())) : I.cap ? Math.floor(r() * (I.cap + 1)) : I.k === 'battery' ? 60 + Math.round(r() * 40) : undefined });
+  }
+  return out;
+}
+
+// first-fit grid placement: items get x, y in a w x h grid (null = no room)
+export function place(items, w, h, it) {
+  const I = ITEMS[it.id], occ = new Uint8Array(w * h);
+  for (const o of items) { if (o === it || o.x == null) continue; const J = ITEMS[o.id]; for (let y = 0; y < J.h; y++) for (let x = 0; x < J.w; x++) occ[(o.y + y) * w + o.x + x] = 1; }
+  for (let y = 0; y + I.h <= h; y++) for (let x = 0; x + I.w <= w; x++) {
+    let ok = true; for (let yy = 0; yy < I.h && ok; yy++) for (let xx = 0; xx < I.w; xx++) if (occ[(y + yy) * w + x + xx]) { ok = false; break; }
+    if (ok) { it.x = x; it.y = y; return true; }
+  }
+  return false;
+}
+// the starting kit until the stash (step 8): a pistol magazine pair, a clip, light, two dressings, a flare
+export const KIT = () => [{ id: 'mag9', n: 8 }, { id: 'mag9', n: 8 }, { id: 'clip762', n: 5 }, { id: 'clip762', n: 5 }, { id: 'ammo762', n: 10 },
+  { id: 'dressing' }, { id: 'dressing' }, { id: 'battery', n: 100 }, { id: 'flare' }, { id: 'water' }];

@@ -57,7 +57,6 @@ export function makeWeapons(o) {
   const W = { cur: null, want: null, draw: 0, aim: 0, aiming: false, trig: false, trigV: 0, hold: false, busy: 0, task: null, guns: {}, inv: null };
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   W.reset = () => {
-    W.inv = { mags: [8, 8], rounds: 25 };
     for (const t of TYPES) Object.assign(W.guns[t] || (W.guns[t] = {}), { mag: GUNS[t].cap, magIn: true, chamber: 'live', lock: false, sup: false, slide: 0, bolt: 0, boltRot: 0, boltReady: false, rec: { p: 0, pv: 0, z: 0, zv: 0 } });
     W.cur = W.want = null; W.draw = 0; W.task = null;
   };
@@ -227,7 +226,7 @@ export function makeWeapons(o) {
     gn.bolt = travel;
     if (!wasBack && travel > .97) {   // fully back: extract and throw what is in the chamber
       if (type === 'rifle') audio.mech('boltBack');
-      if (gn.chamber) { eject(type, gn.chamber === 'live'); if (gn.chamber === 'live') { if (type === 'rifle') W.inv.rounds++; } gn.chamber = null; }
+      if (gn.chamber) { eject(type, gn.chamber === 'live'); if (gn.chamber === 'live' && type === 'rifle') o.inv.addRounds(1); gn.chamber = null; }
       gn.boltReady = false; gn.back = true;
     }
     if (gn.back && travel < .03 && (type === 'pistol' || rot < .5)) {   // home again: the next round is chambered
@@ -253,22 +252,22 @@ export function makeWeapons(o) {
     if (!W.ready()) return;
     const gn = g(), type = W.cur;
     if (type === 'pistol') {
-      const best = W.inv.mags.reduce((b, c, i) => c > W.inv.mags[b] ? i : b, 0);
-      if (!W.inv.mags.length || W.inv.mags[best] === 0) { o.msg('No loaded magazines'); return; }
-      if (gn.magIn && gn.mag >= W.inv.mags[best]) { o.msg('This magazine is the fullest'); return; }
+      const best = o.inv.bestMag();
+      if (best <= 0) { o.msg('No loaded magazines'); return; }
+      if (gn.magIn && gn.mag >= best) { o.msg('This magazine is the fullest'); return; }
       const mag = gn.holder.userData.parts.service_pistol_magazine_loaded;
-      task([[0, () => audio.mech('magOut')], [.45, () => { mag.visible = false; if (gn.magIn) W.inv.mags.push(gn.mag); gn.mag = 0; gn.magIn = false; audio.mech('cloth'); }],
-        [1.3, () => { mag.visible = true; gn.mag = W.inv.mags.splice(W.inv.mags.indexOf(Math.max(...W.inv.mags)), 1)[0]; gn.magIn = true; audio.mech('magIn'); }],
+      task([[0, () => audio.mech('magOut')], [.45, () => { mag.visible = false; if (gn.magIn) o.inv.putMag(gn.mag); gn.mag = 0; gn.magIn = false; audio.mech('cloth'); }],
+        [1.3, () => { mag.visible = true; gn.mag = Math.max(0, o.inv.takeMag()); gn.magIn = true; audio.mech('magIn'); }],
         [gn.lock ? 1.75 : 1.55, () => { if (gn.lock) { gn.lock = false; gn.slide = 0; gn.mag--; gn.chamber = 'live'; audio.mech('slide'); } }]]);
       W.task.anim = t => { mag.position.y = -.004 - (t < .45 ? t / .45 : t < 1.3 ? 1 : Math.max(0, 1 - (t - 1.3) / .25)) * .12; };
       W.task.end = () => { mag.position.y = -.004; };
     } else {
-      if (gn.mag >= 5 || !W.inv.rounds) { o.msg(gn.mag >= 5 ? 'Magazine full' : 'No rifle rounds'); return; }
-      const clip = gn.mag === 0 && W.inv.rounds >= 5, n = clip ? 1 : Math.min(5 - gn.mag, W.inv.rounds), steps = [];
+      if (gn.mag >= 5 || !o.inv.rounds()) { o.msg(gn.mag >= 5 ? 'Magazine full' : 'No rifle rounds'); return; }
+      const clip = gn.mag === 0 && o.inv.rounds() >= 5, n = clip ? 1 : Math.min(5 - gn.mag, o.inv.rounds()), steps = [];
       steps.push([0, () => {}], [.4, () => boltTo(gn, 'rifle', 1, 1)]);
       let t = .55;
-      if (clip) { steps.push([t + .9, () => { gn.mag = 5; W.inv.rounds -= 5; audio.mech('clip'); }]); t += 1.3; }
-      else for (let i = 0; i < n; i++) { steps.push([t + .45, () => { if (W.inv.rounds && gn.mag < 5) { gn.mag++; W.inv.rounds--; audio.mech('round'); } }]); t += .55; }
+      if (clip) { steps.push([t + .9, () => { gn.mag = o.inv.useRounds(5); audio.mech('clip'); }]); t += 1.3; }
+      else for (let i = 0; i < n; i++) { steps.push([t + .45, () => { if (gn.mag < 5 && o.inv.useRounds(1)) { gn.mag++; audio.mech('round'); } }]); t += .55; }
       steps.push([t + .4, () => boltTo(gn, 'rifle', 0, 0)]);
       task(steps);
       W.task.anim = tt => { if (tt < .4) boltTo(gn, 'rifle', Math.min(1, tt / .12), Math.max(0, (tt - .12) / .28)); else if (tt > t) { const u = Math.min(1, (tt - t) / .4); boltTo(gn, 'rifle', u > .7 ? 1 - (u - .7) / .3 : 1, Math.max(0, 1 - u / .7)); } };
@@ -280,11 +279,11 @@ export function makeWeapons(o) {
   };
   W.check = () => {   // feel the magazine / look in the action: an estimate, not a number
     if (!W.ready()) return; const gn = g(), cap = D().cap, f = gn.mag / cap;
-    o.msg(`${f === 0 ? 'Empty' : f < .3 ? 'Almost empty' : f < .7 ? 'About half' : f < 1 ? 'Nearly full' : 'Full'}${gn.chamber === 'live' ? ', one in the chamber' : ''} · ${W.cur === 'pistol' ? W.inv.mags.filter(c => c > 0).length + ' spare magazines' : W.inv.rounds + ' loose rounds'}`);
+    o.msg(`${f === 0 ? 'Empty' : f < .3 ? 'Almost empty' : f < .7 ? 'About half' : f < 1 ? 'Nearly full' : 'Full'}${gn.chamber === 'live' ? ', one in the chamber' : ''} · ${W.cur === 'pistol' ? o.inv.spareMags() + ' spare magazines' : o.inv.rounds() + ' rifle rounds'}`);
   };
   W.select = type => { if (W.task) return; W.want = W.cur === type ? null : type; };
   W.trigger = down => { if (down && !W.trig) pull(); if (!down && W.trig && W.cur === 'rifle' && W.guns.rifle.boltReady && !o.renderer.xr.isPresenting) cycleBolt(); W.trig = down; };
-  W.carried = () => W.inv.mags.length * .12 + W.inv.mags.reduce((a, c) => a + c, 0) * .012 + W.inv.rounds * .022 + .95 + 4.6;   // both guns, magazines, rounds (kg)
+  W.carried = () => .95 + 4.6;   // both guns (magazines and rounds weigh in the inventory)
   W.flags = () => (W.cur === 'pistol' ? 4 : W.cur === 'rifle' ? 8 : 0) | (W.aim > .5 ? 16 : 0);
 
   // ---- per frame
@@ -365,7 +364,7 @@ export function makeWeapons(o) {
       W.trigger(W.trigV > .85);
       if (W.cur === 'pistol') {
         if (gp.edge('right', 4) && gn.magIn) {   // A: magazine release, it goes into the dump pouch
-          W.inv.mags.push(gn.mag); gn.mag = 0; gn.magIn = false; h.userData.parts.service_pistol_magazine_loaded.visible = false; audio.mech('magOut');
+          o.inv.putMag(gn.mag); gn.mag = 0; gn.magIn = false; h.userData.parts.service_pistol_magazine_loaded.visible = false; audio.mech('magOut');
         }
         if (gp.edge('right', 5) && gn.lock && gn.mag > 0) { gn.lock = false; gn.mag--; gn.chamber = 'live'; audio.mech('slide'); }   // B: slide release
       }
@@ -377,11 +376,11 @@ export function makeWeapons(o) {
       if (W.cur === 'rifle' && h && _v.distanceTo(pt('rifle', h, GUNS.rifle.bolt)) < .1) { X.grab = 'bolt'; X.s0.copy(_v); X.t0 = gn.boltRot * .15 + gn.bolt * .85; }
       else if (W.cur === 'pistol' && h && _v.distanceTo(pt('pistol', h, GUNS.pistol.rack)) < .09) { X.grab = 'slide'; X.s0.copy(_v); W.grabSlide = true; }
       else if (h && _v.distanceTo(pt(W.cur, h, [D().muzzle + .03, D().bore])) < .09) { X.grab = 'can'; X.holdT = 0; audio.mech('can'); }
-      else if (low && W.cur === 'pistol' && h && W.inv.mags.some(c => c > 0)) {
-        X.pouch = W.inv.mags.splice(W.inv.mags.indexOf(Math.max(...W.inv.mags)), 1)[0];
+      else if (low && W.cur === 'pistol' && h && o.inv.bestMag() > 0) {
+        X.pouch = o.inv.takeMag();
         magMesh ??= h.userData.parts.service_pistol_magazine_loaded.clone();
         magMesh.visible = true; magMesh.position.set(0, -.01, -.04); magMesh.rotation.set(0, Math.PI / 2, 0); L.grip.add(magMesh); X.grab = 'mag'; audio.mech('cloth');
-      } else if (low && W.cur === 'rifle' && W.inv.rounds > 0) { clipMesh.position.set(0, 0, -.04); L.grip.add(clipMesh); X.grab = 'clip'; audio.mech('cloth'); }
+      } else if (low && W.cur === 'rifle' && o.inv.rounds() > 0) { clipMesh.position.set(0, 0, -.04); L.grip.add(clipMesh); X.grab = 'clip'; audio.mech('cloth'); }
     }
     if (X.grab && h) {
       h.getWorldQuaternion(_q); const fwd = _v3.set(0, 0, -1).applyQuaternion(_q), pull = _v2.copy(X.s0).sub(_v).dot(fwd);
@@ -391,13 +390,13 @@ export function makeWeapons(o) {
       else if (X.grab === 'mag' && !gn.magIn && _v.distanceTo(pt('pistol', h, GUNS.pistol.well)) < .07) {   // magazine top at the well: it seats
         gn.mag = X.pouch; gn.magIn = true; X.pouch = null; L.grip.remove(magMesh); X.grab = null; h.userData.parts.service_pistol_magazine_loaded.visible = true; audio.mech('magIn');
       } else if (X.grab === 'clip' && gn.bolt > .9 && _v.distanceTo(pt('rifle', h, GUNS.rifle.well)) < .08) {   // clip over the open action: rounds stripped into the magazine
-        const n = Math.min(5 - gn.mag, W.inv.rounds); gn.mag += n; W.inv.rounds -= n; L.grip.remove(clipMesh); X.grab = null; audio.mech(n === 5 ? 'clip' : 'round');
+        const n = o.inv.useRounds(5 - gn.mag); gn.mag += n; L.grip.remove(clipMesh); X.grab = null; audio.mech(n === 5 ? 'clip' : 'round');
       }
     }
     if (X.grab && gp.value('left', 1) < .5) {   // let go
       if (X.grab === 'slide') { W.grabSlide = false; boltTo(gn, 'pistol', 0, 0); }
       if (X.grab === 'bolt' && gn.bolt < .1) boltTo(gn, 'rifle', 0, 0);
-      if (X.grab === 'mag') { W.inv.mags.push(X.pouch); X.pouch = null; L.grip.remove(magMesh); }
+      if (X.grab === 'mag') { o.inv.putMag(X.pouch); X.pouch = null; L.grip.remove(magMesh); }
       if (X.grab === 'clip') L.grip.remove(clipMesh);
       X.grab = null;
     }

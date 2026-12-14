@@ -14,6 +14,9 @@ import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
 import { makeBody, PARTS, KIT_KG } from './body.js';
 import { makeWeapons } from './weapons.js';
+import { makeRaid } from './raid.js';
+import { makeInvUI } from './invui.js';
+import { ITEMS } from './items.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -61,7 +64,8 @@ const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d) });
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d),
+  onRaid: (m, from) => raid.onNet(m, from), onPeer: slot => { if (raid.state !== 'off') net.rsend(raid.snapshot(), slot); } });
 let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
@@ -120,7 +124,12 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleFlash();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (e.code === 'KeyM') toggleMap();
-  if (body.dead || e.repeat) return;
+  if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); if (!e.repeat) toggleGear(); }
+  if (e.code === 'Escape' && ui.open && ui.mode === 'inv') ui.hide();
+  if (body.dead || e.repeat || raid.state !== 'raid') return;
+  if (e.code === 'KeyE') { if (ui.open) ui.hide(); else interact(); }
+  if (e.code === 'KeyO') msg(`${clock()} left · extracts: ${raid.extractList().join(' · ')}`, 8);
+  if (e.code === 'KeyG') useFirst(['flare']);
   if (e.code === 'Digit1') W.select('pistol');
   if (e.code === 'Digit2') W.select('rifle');
   if (e.code === 'Digit3') W.select(null);
@@ -141,18 +150,48 @@ addEventListener('contextmenu', e => e.preventDefault());
 // --- body and guns (BRIEF step 6)
 const body = makeBody();
 const msgEl = document.getElementById('msg'); let msgT = 0;
-const msg = t => { msgEl.textContent = t; msgT = 2.5; };
-function dress() { if (body.dress()) { msg('Wound dressed'); audio.mech('cloth'); } else msg(body.bleeds.length ? 'No dressings left' : 'Not bleeding'); }
-const floorY = (x, z, y) => floorAt(x, z, y - STEP, nearSolids(x, z));
-const W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt, floorY, solids, treesNear, avatars, msg,
+const msg = (t, s = 2.5) => { msgEl.textContent = t; msgT = s; if (renderer.xr.isPresenting) vrMsg(t); };
+const floorY = (x, z, y = heightAt(x, z) + .2) => floorAt(x, z, y - STEP, nearSolids(x, z));
+// --- the raid (step 7): containers, gear, extracts, timer; the gear screen
+const raid = makeRaid({ scene, camera, audio, body, net, P, heightAt, floorY, msg, avatars, wind: WIND,
+  emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), dirty: () => { if (ui) ui.dirty = true; },
+  onStart: side => {   // every raid: healed, re-armed, at this side's spawn (team members a few metres apart)
+    const s = MAP.spawns.find(s => s.side === side), q = new URLSearchParams(location.search).get('at'), a = MAP.areas.find(a => a.id === +q);
+    body.reset(); W.reset(); ui?.hide(); deadEl.style.display = 'none';
+    P.x = a ? SPAWN[0] : s.x; P.z = (a ? SPAWN[1] : s.z) + net.slot * 2.5; P.y = heightAt(P.x, P.z); P.vy = 0; P.yaw = a ? SPAWN[2] : side === 'W' ? -Math.PI / 2 : Math.PI / 2; P.pitch = 0; ownX = P.x; ownZ = P.z; P.flash = true;
+    if (renderer.xr.isPresenting) { rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; }
+    msg(`Night falls. ${RAID_LEN} minutes until dawn. Your extracts: ${raid.extractList().join(' · ')}`, 9);
+  },
+  onEnd: end => ui.showEnd(end, net.role !== 'join', () => raid.newRaid(), renderer.xr.isPresenting) });
+const ui = makeInvUI({ raid, msg, audio, P, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
+scene.add(ui.sheet);
+const RAID_LEN = 30, clock = () => { const t = Math.max(0, raid.timeLeft()); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
+function toggleGear() { if (ui.open && ui.mode === 'inv') ui.hide(); else if (!ui.open && raid.state === 'raid' && !body.dead) { ui.show(null, renderer.xr.isPresenting); if (renderer.xr.isPresenting) ui.place(camera); } }
+function interact() {   // E / left grip: search the container in reach, or (held) start the generator
+  const t = raid.target(); if (!t || t.gen) return;
+  if (t.key && !raid.has(t.key)) { msg(`Locked (needs ${ITEMS[t.key].n})`); audio.mech('dry'); return; }
+  ui.show(t, renderer.xr.isPresenting); if (renderer.xr.isPresenting) ui.place(camera);
+}
+function useFirst(ids) { for (const id of ids) { const it = raid.inv.find(it => it.id === id); if (it) { raid.use(it); return true; } } return false; }
+function dress() {   // quick treatment: a tourniquet for an arterial limb bleed, else a dressing
+  const heavyLimb = body.bleeds.some(b => b.rate > 10 && /arm|leg/.test(b.part));
+  if (!body.bleeds.length) { msg('Not bleeding'); return; }
+  if (!useFirst(heavyLimb ? ['tourniquet', 'dressing'] : ['dressing'])) msg('No dressings');
+}
+// VR: the same messages on a small strip low in the view (head-locked text is the only way to read them in the headset)
+const vrMsgC = document.createElement('canvas'); vrMsgC.width = 1024; vrMsgC.height = 64;
+const vrMsgT = new THREE.CanvasTexture(vrMsgC), vrMsgM = new THREE.Mesh(new THREE.PlaneGeometry(.64, .04), new THREE.MeshBasicMaterial({ map: vrMsgT, transparent: true, depthTest: false, fog: false }));
+vrMsgM.position.set(0, -.2, -.7); vrMsgM.renderOrder = 11; vrMsgM.visible = false; camera.add(vrMsgM);
+function vrMsg(t) { const g = vrMsgC.getContext('2d'); g.clearRect(0, 0, 1024, 64); g.font = '26px ui-monospace,monospace'; g.fillStyle = '#c9c8d6'; g.textAlign = 'center'; g.fillText(t, 512, 40, 1000); vrMsgT.needsUpdate = true; vrMsgM.visible = true; }
+const W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt, floorY, solids, treesNear, avatars, msg, inv: raid.gunInv,
   onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); },
   onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
   kick: (dp, dy) => { if (!renderer.xr.isPresenting) { P.pitch = Math.min(1.45, P.pitch + dp); P.yaw += dy; } },
   haptic: (k, ms) => handOf.right?.src.gamepad?.hapticActuators?.[0]?.pulse(k, ms) });
-const load = () => KIT_KG + W.carried();
+const load = () => KIT_KG + W.carried() + raid.weight();
 const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
-const deadEl = document.getElementById('dead'); let deadT = 0;
-body.onDeath = () => { deadT = 6; W.trigger(false); W.aiming = false; deadEl.style.display = 'flex'; deadEl.style.opacity = 0; };
+const deadEl = document.getElementById('dead');
+body.onDeath = () => { W.trigger(false); W.aiming = false; deadEl.style.display = 'flex'; deadEl.style.opacity = 1; ui.hide(); raid.died(); };
 body.onBeat = hr => { if (hr > 115 || body.blood < 4400) audio.beat(Math.min(1, (hr - 100) / 60 + (5000 - body.blood) / 1500)); };
 function toggleFlash() {
   P.flash = !P.flash; adapt.flashT = 0; audio.click();
@@ -160,12 +199,12 @@ function toggleFlash() {
 }
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
-const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); };
+const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (raid.state === 'off' && net.role !== 'join') raid.newRaid(); };
 document.getElementById('play').onclick = enter;
-document.getElementById('hostBtn').onclick = () => { audio.start(); net.host(); };
+document.getElementById('hostBtn').onclick = () => { audio.start(); net.host(); if (raid.state === 'off') raid.newRaid(); };
 document.getElementById('joinBtn').onclick = () => { audio.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
-{ const q = new URLSearchParams(location.search); if (q.has('host')) net.host(); if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
-renderer.domElement.addEventListener('click', () => { audio.start(); if (!renderer.xr.isPresenting) renderer.domElement.requestPointerLock(); });
+{ const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => raid.state === 'off' && raid.newRaid()); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
+renderer.domElement.addEventListener('click', () => { audio.start(); if (!renderer.xr.isPresenting && !ui.open) renderer.domElement.requestPointerLock(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
 const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false };
@@ -178,13 +217,14 @@ turnBtn.onclick = () => { VR.turn = VR.turn === 'snap' ? 'smooth' : 'snap'; loca
 turnLbl(); start.appendChild(turnBtn);
 const hands = [0, 1].map(i => { const g = renderer.xr.getControllerGrip(i); rig.add(g); return g; });
 const rays = [0, 1].map(i => { const r = renderer.xr.getController(i); rig.add(r); return r; });   // pointing ray: the gun's barrel follows it
+const XRAY = { left: null, right: null };
 const handOf = { left: null, right: null };
 const handMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
 const torchMat = psx(new THREE.MeshLambertMaterial({ color: 0x1c1c1e }));
 hands.forEach((g, i) => {
   g.addEventListener('connected', e => {
     handOf[e.data.handedness] = { grip: g, src: e.data };
-    W.xrConnect(e.data.handedness, g, rays[i]);
+    W.xrConnect(e.data.handedness, g, rays[i]); XRAY[e.data.handedness] = rays[i];
     g.clear();
     const glove = new THREE.Mesh(new THREE.BoxGeometry(.085, .045, .11), handMat); glove.position.set(0, -.01, .03); g.add(glove);
     if (e.data.handedness === 'left') {   // flashlight in the left hand (the gun hand is the right), beam along the aim
@@ -235,7 +275,17 @@ function xrUpdate(dt) {
   if (pressed('left', 0)) toggleFlash();
   if (pressed('left', 4)) vrMapToggle();   // X: hold the map
   if (pressed('left', 5)) dress();
-  if (!body.dead) W.xrHands(dt, XGP);
+  if (ui.open) {   // the gear sheet: right ray points, trigger moves, A uses, B (or right stick click) closes
+    const R = handOf.right && rays.find(r => r === XRAY.right); const px = R ? ui.ray(R) : null;
+    if (px) { ui.hoverAt(...px); if (pressed('right', 0)) ui.click(...px, false); if (pressed('right', 4)) ui.click(...px, true); }
+    if (ui.mode === 'inv' && (pressed('right', 5) || pressed('right', 3))) ui.hide();
+  } else if (!body.dead && raid.state === 'raid') {
+    if (pressed('right', 3)) toggleGear();
+    const t = raid.target(), L = handOf.left;
+    if (t && !t.gen && L && pressed('left', 1)) { L.grip.getWorldPosition(_hp); if (Math.hypot(_hp.x - t.x, _hp.z - t.z) < .9) interact(); }
+    raid.useGen(dt, !!(t?.gen && (handOf.left?.src.gamepad?.buttons[1]?.pressed)));
+    W.xrHands(dt, XGP);
+  }
   // comfort vignette while the stick moves you or turns you smoothly
   const target = mag > .15 || (VR.turn === 'smooth' && Math.abs(rx) > .15) ? 1 : 0;
   VR.vig += (target - VR.vig) * Math.min(1, dt * 6); LOOK.uVig.value = VR.vig * .8;
@@ -372,10 +422,10 @@ function vrMapToggle() {
 }
 const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : null;
 const scopeEl = document.getElementById('scope');
-function respawn() {   // until the raid loop (step 7): back at the spawn, healed and re-armed
-  deadEl.style.display = 'none'; body.reset(); W.reset();
-  P.x = SPAWN[0]; P.z = SPAWN[1]; P.y = heightAt(P.x, P.z); P.vy = 0; P.yaw = SPAWN[2]; P.pitch = 0; ownX = P.x; ownZ = P.z;
-  if (renderer.xr.isPresenting) rig.position.set(P.x, P.y, P.z);
+const hintEl = document.getElementById('hint'); let hintTxt = '';
+function hint(t) {   // what E would do, for what is in reach
+  const s = !t ? '' : t.gen ? (raid.ev.gen ? 'generator running' : 'hold E · start the generator') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`;
+  if (s !== hintTxt) { hintTxt = s; hintEl.textContent = s; }
 }
 
 function frame(now) {
@@ -388,9 +438,14 @@ function frame(now) {
   audio.breathe(body.breathPh, body.dead ? 0 : body.breathDepth);
   W.update(dt, xr, P);
   if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
-  if ((msgT -= dt) <= 0) msgEl.textContent = '';
-  if (deadT > 0) { deadT -= dt; deadEl.style.opacity = Math.min(1, (6 - deadT) / 1.5); if (deadT <= 0) respawn(); }
-  flash.intensity = P.flash ? LIGHT_CD : 0; cone.visible = P.flash && !xr;
+  if ((msgT -= dt) <= 0) { msgEl.textContent = ''; vrMsgM.visible = false; }
+  // the raid: flares, the cells in the flashlight, extraction, the night running out; the gear screen
+  raid.update(dt, P.flash);
+  if (raid.battery <= 0 && P.flash) { P.flash = false; msg('The flashlight dies'); }
+  if (!xr && !ui.open && raid.state === 'raid') { const t = raid.target(); raid.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
+  ui.tick(dt);
+  const cell = raid.battery > 20 ? 1 : .15 + .85 * raid.battery / 20;   // the cells sag at the end: the beam yellows and dims
+  flash.intensity = P.flash ? LIGHT_CD * cell : 0; cone.visible = P.flash && !xr;
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
   const ht = net.hostTime();
@@ -409,4 +464,4 @@ function frame(now) {
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, body, W, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin };
+window.__gs = { P, adapt, body, W, raid, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin };
