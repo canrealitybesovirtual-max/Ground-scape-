@@ -318,6 +318,7 @@ export function buildWorld(scene) {
   mats.brick = psx(pbr('brick', { color: 0xb0a8a0, n: 1.4 }));
   mats.steel = psx(pbr('steel', { color: 0x8a8884, n: 1.2 }));   // structural steel, painted grey and rusting through
   mats.cladding = psx(pbr('cladding', { color: 0x9a9894, n: 1.5, side: THREE.DoubleSide }));   // ribbed steel wall and roof sheets
+  mats.hull = psx(pbr('steel', { color: 0x4e4c48, n: 1.1, side: THREE.DoubleSide }));   // aircraft skin, burnt: soot over bare aluminium
   mats.rubber = psx(new THREE.MeshStandardMaterial({ color: 0x161616, roughness: .92 }));   // tyres, chassis steel, dark glass
   mats.canvas = psx(pbr('canvas', { color: 0x6f7452, n: 1.2, side: THREE.DoubleSide }));   // army canvas
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
