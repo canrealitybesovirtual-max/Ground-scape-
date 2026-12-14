@@ -88,9 +88,12 @@ export function makeThings(o) {
 
   // ---- cables: a rubber lead sagging between plugs, resting on the ground where it reaches it
   const cableGroup = new THREE.Group(); o.scene.add(cableGroup);
-  function lead(a, b) {   // slack: a long run lies on the floor (a deck, or the ground)
-    const pts = [], L = a.distanceTo(b), s = .4 + .1 * L;
-    for (let i = 0; i <= 24; i++) { const t = i / 24, p = new THREE.Vector3().lerpVectors(a, b, t), fl = o.floorY(p.x, p.z, p.y + .3); p.y = Math.max(p.y - s * 4 * t * (1 - t), fl + .012); pts.push(p); }
+  function lead(a, b) {   // down from each plug to the floor, then lying along the floor (a deck, or the ground) between them
+    const fa = o.floorY(a.x, a.z, a.y + .05), fb = o.floorY(b.x, b.z, b.y + .05), pts = [a.clone()];
+    if (a.y - fa > .25) pts.push(new THREE.Vector3(a.x, fa + .3, a.z));
+    for (let i = 1; i < 24; i++) { const t = i / 24, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; pts.push(new THREE.Vector3(x, o.floorY(x, z, Math.max(fa, fb) + .3) + .012, z)); }
+    if (b.y - fb > .25) pts.push(new THREE.Vector3(b.x, fb + .3, b.z));
+    pts.push(b.clone());
     return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .006, 5, false);
   }
   function cables() {

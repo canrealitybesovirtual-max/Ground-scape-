@@ -358,7 +358,8 @@ export function buildWorld(scene) {
     let u = rnd(), k = 'spruce'; for (const [kk, w] of kinds) { if (u < w) { k = kk; break; } u -= w; }
     const vk = k + (rnd() < .5 ? 0 : 1), s = .55 + rnd() * .6;
     placed[vk].push([x, heightAt(x, z) - .2, z, s, rnd() * Math.PI * 2]);
-    addCollider({ x, z, r: variants[vk].h * .018 * s + .05 });
+    const h = variants[vk].h * s;   // trunk; crown radius and the height its lowest branches start (for building next to it)
+    addCollider({ x, z, r: h * .018 + .05, cr: k === 'spruce' ? h * .2 : k === 'pine' ? h * .13 : 0, cb: k === 'spruce' ? h * .14 : h * .66 });
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
   // Every tree, sapling, fern, grass tuft, twig and log is one instance of a BatchedMesh: one draw call per

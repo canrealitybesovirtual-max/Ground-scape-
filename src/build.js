@@ -297,7 +297,9 @@ export function makeBuild(o) {
       if (t === 'platform') { const [lo] = groundSpan(sh, q.x, q.z, q.r); if (q.y - lo > 9) no('Too high for posts'); }
       if (!high(t) && q.ok) {
         const R = AP[sh] + .2;
-        if (o.treesNear(q.x, q.z, R + 1, _tn).some(c => c.r && Math.hypot(c.x - q.x, c.z - q.z) < R + c.r) && q.y < o.heightAt(q.x, q.z) + 6) no('A tree is in the way');
+        const gy = o.heightAt(q.x, q.z), top = q.y + H + .5;   // trunks, and the branches of a tree that reach over the piece below its lowest whorl
+        const tr = o.treesNear(q.x, q.z, R + 6, _tn).find(c => c.r && (Math.hypot(c.x - q.x, c.z - q.z) < R + c.r && q.y < gy + 6 || c.cr && Math.hypot(c.x - q.x, c.z - q.z) < R + c.cr * .8 && gy + c.cb < top));
+        if (tr) no(Math.hypot(tr.x - q.x, tr.z - q.z) < R + tr.r ? 'A tree is in the way' : 'Tree branches are in the way');
         else if (o.solids.some(m => !m.userData.build && m.userData.c && Math.hypot(m.userData.c.x - q.x, m.userData.c.z - q.z) < m.userData.r + 1)) no('Too close to another building');
       }
       if (high(t) && B.list.some(b => b.t === 'stairs' && same(b, q.x, q.y - H, q.z, .3))) no('Stairs come up here: leave it open');
