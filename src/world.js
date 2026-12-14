@@ -290,8 +290,8 @@ function grassGeo() {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); return g;
 }
 function trunkGeo(kind, h) {
-  const r0 = kind === 'pine' ? h * .016 : h * .018;
-  const g = new THREE.CylinderGeometry(r0 * .35, r0, h, 9, 6, true); g.translate(0, h / 2, 0);
+  const r0 = kind === 'pine' ? h * .0085 : h * .0095;   // a 20 m spruce is ~0.35 m through at breast height
+  const g = new THREE.CylinderGeometry(r0 * .15, r0, h, 9, 6, true); g.translate(0, h / 2, 0);
   const uv = g.attributes.uv, p = g.attributes.position;
   for (let i = 0; i < uv.count; i++) {
     uv.setY(i, uv.getY(i) * h / 1.6);
@@ -359,7 +359,7 @@ export function buildWorld(scene) {
     const vk = k + (rnd() < .5 ? 0 : 1), s = .55 + rnd() * .6;
     placed[vk].push([x, heightAt(x, z) - .2, z, s, rnd() * Math.PI * 2]);
     const h = variants[vk].h * s;   // trunk; crown radius and the height its lowest branches start (for building next to it)
-    addCollider({ x, z, r: h * .018 + .05, cr: k === 'spruce' ? h * .2 : k === 'pine' ? h * .13 : 0, cb: k === 'spruce' ? h * .14 : h * .66 });
+    addCollider({ x, z, r: h * .0095 + .04, cr: k === 'spruce' ? h * .2 : k === 'pine' ? h * .13 : 0, cb: k === 'spruce' ? h * .14 : h * .66 });
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
   // Every tree, sapling, fern, grass tuft, twig and log is one instance of a BatchedMesh: one draw call per
@@ -392,7 +392,9 @@ export function buildWorld(scene) {
   const logs = batch([logG], mats.litter, 700, false), _e = new THREE.Euler();
   for (let n = 0; n < 700;) {
     const x = (rnd() - .5) * HALF * 1.96, z = (rnd() - .5) * HALF * 1.96; if (isClear(x, z) || slopeAt(x, z) > .5) continue;
-    q.setFromEuler(_e.set(0, rnd() * 6.28, (rnd() - .5) * .15)); m4.compose(pv.set(x, heightAt(x, z) + .15, z), q, sv.set(1, 1, 1));
+    const a = rnd() * 6.28, dx = Math.cos(a) * 3.5, dz = -Math.sin(a) * 3.5, h0 = heightAt(x - dx, z - dz), h1 = heightAt(x + dx, z + dz), hm = heightAt(x, z);
+    if (Math.abs(hm - (h0 + h1) / 2) > .35) continue;   // a hump or a hollow under the middle: it would hang or sink
+    q.setFromEuler(_e.set(0, a, Math.atan2(h1 - h0, 7), 'YXZ')); m4.compose(pv.set(x, (h0 + h1) / 2 + .2, z), q, sv.set(1, 1, 1));
     logs.bm.setMatrixAt(logs.bm.addInstance(logs.ids[0]), m4); n++;
   }
   // LOD and range: detailed crowns within 45 m, cards to the fog's end, nothing past it

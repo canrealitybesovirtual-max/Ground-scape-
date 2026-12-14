@@ -116,13 +116,14 @@ function school(it, r, add) {
     holedWall(add, 'concrete', 2 * ix, F - .25, .15, rooms.slice(0, -1).map(x => [x + 1, x + 2, 0, 2.1]), g => g.translate(0, y0, cz));
     for (const x of rooms) box(add, 'concrete', .15, F - .25, 2 * iz - cw, x, y0 + (F - .25) / 2, (cz + iz) / 2);
     for (let x = -ix + 4.5; x < ix - 4; x += 1.6) for (let z = cz + 1.6; z < iz - 1; z += 1.4) if (r() < .55) {   // desks, some knocked over
-      const g = slab(1.2, .04, .5); if (r() < .25) g.rotateZ(1.4); add('planks', g, x, y0 + .75, z);
+      const tip = r() < .25, put = g => { if (tip) { g.rotateZ(Math.PI / 2); g.translate(0, .6, 0); } add('planks', g, x, y0, z); };   // a desk on its legs, or knocked onto its side
+      put(slab(1.2, .04, .5).translate(0, .73, 0)); for (const [a, b] of [[-.55, -.2], [.55, -.2], [-.55, .2], [.55, .2]]) put(slab(.04, .71, .04).translate(a, .355, b));
     }
     for (const s of [-1, 1]) {   // stairs in the corridor ends, two flights each storey
       const x0 = s * (ix - 3);
-      flight(add, 'concrete', x0, s * 2.6, -iz + cw * .25, cw / 2 - .05, y0, y0 + F / 2, 10);
-      box(add, 'concrete', .4, .2, cw, x0 + s * 2.8, y0 + F / 2 - .1, -iz + cw / 2);
-      flight(add, 'concrete', x0 + s * 2.6, -s * 2.6, -iz + cw * .75, cw / 2 - .05, y0 + F / 2, y0 + F, 10);
+      flight(add, 'concrete', x0, s * 2.2, -iz + cw * .25, cw / 2 - .05, y0, y0 + F / 2, 10);
+      box(add, 'concrete', .8, .2, cw, x0 + s * 2.6, y0 + F / 2 - .1, -iz + cw / 2);   // half landing as deep as the hole allows
+      flight(add, 'concrete', x0 + s * 2.2, -s * 2.2, -iz + cw * .75, cw / 2 - .05, y0 + F / 2, y0 + F, 10);
     }
   }
   box(add, 'concrete', w + .4, .3, d + .4, 0, top + .15, 0); sideWall(add, 'brick', w + .4, d + .4, 'N', .7, .3, [], top + .3); sideWall(add, 'brick', w + .4, d + .4, 'S', .7, .3, [], top + .3);
@@ -180,7 +181,7 @@ function boiler(it, r, add, ground) {
   const cap = new THREE.CylinderGeometry(1.1, 1.1, .6, 24, 1, true); add('concrete', cap, cx, H2 - .3, 0);
   beam(add, 'steel', [-w / 2, 3.5, 0], [cx + 1.5, 3, 0], .7);   // flue duct from the house
   for (let y = .6; y < H2 - .5; y += .3) { const R = 1.9 - .95 * y / H2; box(add, 'steel', .03, .03, .45, cx - R - .18, y, 0); }
-  for (let y = 2.5; y < H2 - 1; y += .9) { const R = 1.9 - .95 * y / H2, g = new THREE.TorusGeometry(.38, .02, 4, 12, Math.PI); g.rotateY(Math.PI / 2); add('steel', g, cx - R - .05, y, 0); }
+  for (let y = 2.5; y < H2 - 1; y += .9) { const R = 1.9 - .95 * y / H2, g = new THREE.TorusGeometry(.38, .02, 4, 12, Math.PI); g.rotateX(Math.PI / 2); g.rotateY(-Math.PI / 2); add('steel', g, cx - R - .18, y, 0); }   // horizontal half hoops round the climber
 }
 
 function garages(it, r, add) {   // 8 bays along z, doors facing W
@@ -209,11 +210,11 @@ function engineShed(it, r, add) {   // brick shed, rails through the S door, a n
   }
   for (const sz of [-1, 1]) gableEnd((k, g) => { g.rotateY(Math.PI / 2); add(k, g, 0, 0, 0); }, 'brick', w, H, rise, sz * (d / 2 - t / 2), t);
   box(add, 'track', w - .8, .1, d - .8, 0, .03, 0);
-  for (const x of [-.375, .375]) box(add, 'steel', .07, .12, d + 6, x, .12, 3);   // 750 mm gauge rails out the door
+  for (const x of [-.41, .41]) box(add, 'steel', .07, .12, d + 6, x, .17, 3);   // 750 mm between the railheads, on the sleepers, out the door
   for (let z = -d / 2; z < d / 2 + 6; z += .7) box(add, 'planks', 1.5, .12, .2, 0, .05, z);
   // TU4-class loco: frame, hood, cab, two bogies
-  const lz = -2; box(add, 'steel', 1.6, .3, 8.5, 0, .75, lz);
-  for (const bz of [-2.5, 2.5]) { for (const dz of [-.6, .6]) for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(.32, .32, .1, 14); g.rotateZ(Math.PI / 2); add('steel', g, s * .45, .32, lz + bz + dz); } box(add, 'steel', 1.2, .35, 1.8, 0, .55, lz + bz); }
-  box(add, 'metal', 1.3, 1.4, 4.2, 0, 1.6, lz - 1.6); box(add, 'metal', 1.9, 2.2, 2.4, 0, 2, lz + 1.9);
-  box(add, 'metal', 2, .12, 2.6, 0, 3.15, lz + 1.9); box(add, 'steel', .2, .5, .2, 0, 2.5, lz - 2.8);
+  const lz = -2; box(add, 'steel', 1.6, .3, 8.5, 0, .98, lz);   // everything up on wheels that stand on the railheads (top .23)
+  for (const bz of [-2.5, 2.5]) { for (const dz of [-.6, .6]) for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(.32, .32, .1, 14); g.rotateZ(Math.PI / 2); add('steel', g, s * .41, .55, lz + bz + dz); } box(add, 'steel', 1.2, .35, 1.8, 0, .78, lz + bz); }
+  box(add, 'metal', 1.3, 1.4, 4.2, 0, 1.83, lz - 1.6); box(add, 'metal', 1.9, 2.2, 2.4, 0, 2.23, lz + 1.9);
+  box(add, 'metal', 2, .12, 2.6, 0, 3.38, lz + 1.9); box(add, 'steel', .2, .5, .2, 0, 2.73, lz - 2.8);
 }

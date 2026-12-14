@@ -138,7 +138,7 @@ function logHouse(it, r, add, door) {
 function shed(it, r, add, door) {
   // small ones (outhouse, booth, shed) have a single-pitch roof; bigger huts a gable roof along their long side
   const w = it.w, d = it.d, t = .04, big = w * d > 15, side = { E: 'xp', W: 'xn', S: 'zp', N: 'zn' }[door];
-  const H = big ? 2.6 : (it.h || 2.5) - .3, Hb = big ? H : H - .5, longX = w >= d, span = longX ? d : w, rise = big ? span / 2 * Math.tan(.6) : 0;
+  const H = big ? 2.6 : (it.h || 2.5) - .3, Hb = big ? H : H - .3, longX = w >= d, span = longX ? d : w, rise = big ? span / 2 * Math.tan(.6) : 0;
   const dw = Math.min(.45, w / 2 - .15, d / 2 - .15);   // door half width (narrow on an outhouse)
   const wall = (len, hOf, s, cx, cz, ry) => {   // vertical boards 15 cm wide with gaps, tops following the roof
     for (let u = -len / 2 + .08; u < len / 2; u += .155) {
@@ -151,7 +151,7 @@ function shed(it, r, add, door) {
   const gx = big && longX ? flat : big ? gable : null;   // walls facing z: run along x
   wall(w, gx || slope(1), 'zp', 0, d / 2, 0); wall(w, gx || slope(-1), 'zn', 0, -d / 2, Math.PI);
   wall(d, big && !longX ? flat : big ? gable : () => H, 'xn', -w / 2, 0, Math.PI / 2); wall(d, big && !longX ? flat : big ? gable : () => Hb, 'xp', w / 2, 0, -Math.PI / 2);
-  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) add('planks', slab(.1, H, .1), x * (w / 2 - .05), H / 2, z * (d / 2 - .05));
+  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const ph = !big && x > 0 ? Hb : H; add('planks', slab(.1, ph, .1), x * (w / 2 - .05), ph / 2, z * (d / 2 - .05)); }   // posts stop under the roof
   if (big) {   // two corrugated planes on the ridge, 0.4 m eaves
     const run = span / 2 + .4, pitch = Math.atan2(rise, span / 2), along = (longX ? w : d) + .5, yTop = H + rise + .08;
     for (const sg of [-1, 1]) {
@@ -181,7 +181,9 @@ function tower(it, r, add) {
     }
   }
   const S = T + .3;   // platform overhangs the legs
-  add('planks', slab(2 * S, .08, 2 * S), 0, P, 0);
+  const hz = T - .35;   // a 0.8 m hatch in the deck over the ladder (it comes up the +z face)
+  add('planks', slab(S - .4, .08, 2 * S), -(S + .4) / 2, P, 0); add('planks', slab(S - .4, .08, 2 * S), (S + .4) / 2, P, 0);
+  add('planks', slab(.8, .08, hz + S), 0, P, (hz - S) / 2);
   for (const [sx, sz] of C) add('planks', slab(.12, 2.2, .12), sx * (S - .06), P + 1.1, sz * (S - .06));
   for (let i = 0; i < 4; i++) {   // waist-high plank walls, one side open at the ladder hatch
     const g = slab(2 * S, 1.05, .04), ry = i * Math.PI / 2; g.translate(0, .55, S - .02); g.rotateY(ry);

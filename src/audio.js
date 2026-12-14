@@ -115,7 +115,7 @@ export function makeAudio() {
     } else {
       burst(out, t, 'bandpass', 950, 1.1, rifle ? .35 : .45, .002, .09);   // the gas out of the can
       burst(out, t + .012, 'bandpass', 2600, 4, .25, .001, .02);            // the action cycling
-      if (rifle) burst(out, t, 'highpass', 2500, .7, 1.1, .001, .02);       // 7.62x54R stays supersonic: its crack is not silenced
+      burst(out, t, 'highpass', 2500, .7, rifle ? 1.1 : .5, .001, .02);     // both rounds leave faster than sound (~338 m/s in this air): the can does not silence their crack
     }
     // forest reverb and echoes off the hills (less for a suppressed shot)
     const k = sup ? (rifle ? .35 : .08) : 1;
@@ -123,8 +123,8 @@ export function makeAudio() {
     for (const [d, a] of [[.38, .18], [.9, .11], [1.55, .07]]) burst(out, t + d, 'lowpass', 900, .5, a * k, .02, .5 + d * .3, brown);
     if (!pos && !sup) {   // own unsuppressed shot: ears ring, the world goes dull
       const n = ctx.currentTime;
-      deaf.frequency.cancelScheduledValues(n); deaf.frequency.setValueAtTime(rifle ? 1400 : 2600, n); deaf.frequency.exponentialRampToValueAtTime(20000, n + (rifle ? 5 : 3));
-      ringG.gain.cancelScheduledValues(n); ringG.gain.setValueAtTime(rifle ? .012 : .006, n); ringG.gain.exponentialRampToValueAtTime(.0001, n + (rifle ? 6 : 3.5));
+      deaf.frequency.cancelScheduledValues(n); deaf.frequency.setValueAtTime(rifle ? 1400 : 2600, n); deaf.frequency.exponentialRampToValueAtTime(20000, n + (rifle ? 25 : 14));   // temporary threshold shift: tens of seconds, not a blink
+      ringG.gain.cancelScheduledValues(n); ringG.gain.setValueAtTime(rifle ? .012 : .006, n); ringG.gain.exponentialRampToValueAtTime(.0001, n + (rifle ? 40 : 22));
     }
   };
   // gun mechanics, from the own hands or another player's

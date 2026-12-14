@@ -5,7 +5,7 @@
 //   wall lamp: 60 W bulkhead, goes on any wall; work light: 500 W halogen flood on a stand; both on a switch (E)
 //   cable: one 20 m extension cable per lamp, to the generator or to a lamp already on it (a daisy chain)
 //   over 2.8 kW on one generator trips its breaker: nothing on it lights until lamps are switched off
-//   lantern: kerosene, ~12 cd, lit with matches, 6 h on a filling (topped up from a fuel can)
+//   lantern: kerosene (a hurricane lantern takes 0.34 l, ~16 h at ~15 lm), lit with a match from the box, refilled from a kerosene bottle
 //   table, chair, shelf rack: built in building mode from boards, nails and iron sheet
 // Light: a fixed pool of spot lights, always in the scene (no shader recompiles), goes to the nearest lit lamps;
 // the rest show their lit glass. The host owns the things, burns the fuel, saves them and sends them to joiners.
@@ -17,13 +17,13 @@ export const THINGS = {
   gen: { n: 'Generator', glb: 'generator', item: 'generator', solid: true },
   work: { n: 'Work light', glb: 'worklight', item: 'worklight', w: 500, cd: 6000, ang: .55, col: 0xffdcae, glow: 6, solid: true },
   wall: { n: 'Wall lamp', glb: 'walllamp', item: 'walllamp', w: 60, cd: 120, ang: 1.25, col: 0xffc98a, glow: 3, wall: true },
-  lantern: { n: 'Lantern', glb: 'lantern', item: 'lantern', cd: 12, ang: 1.5, col: 0xffa050, glow: 1.6 },
+  lantern: { n: 'Lantern', glb: 'lantern', item: 'lantern', cd: 1.5, ang: 1.5, col: 0xffa050, glow: 1.2 },
   table: { n: 'Table', glb: 'table', cost: { boards: 3, nails: 1 }, solid: true },
   chair: { n: 'Chair', glb: 'chair', cost: { boards: 1, nails: 1 }, solid: true },
   rack: { n: 'Shelf rack', glb: 'rack', cost: { sheet: 1, nails: 1 }, solid: true },
 };
 const BY_ITEM = Object.fromEntries(Object.entries(THINGS).filter(([, d]) => d.item).map(([k, d]) => [d.item, k]));
-const CAP = 2800, TANK = 15, OIL = 6, CABLE = 20, KEY = 'gs.things.v1', REACH = 2.6;
+const CAP = 2800, TANK = 15, OIL = 16, FONT = .34, CABLE = 20, KEY = 'gs.things.v1', REACH = 2.6;
 const lamp = t => !!THINGS[t.k].w, N_MIN = .25;   // N_MIN: a closed globe's normals cancel: then it shines down
 
 export function makeThings(o) {
@@ -165,7 +165,11 @@ export function makeThings(o) {
     const k = BY_ITEM[it.id];
     if (k) { T.hold = it; T.rot = 0; o.msg(o.xr() ? `${THINGS[k].n}: right trigger place · right grip turn · B cancel` : `${THINGS[k].n}: click place · R turn · Esc cancel`, 4); return; }
     if (it.id === 'cable') { o.msg('Look at a lamp and press E to run a cable from it'); return; }
-    if (it.id === 'fuel') { const b = aimed(); if (b && (b.k === 'gen' || b.k === 'lantern')) pour(b, it); else o.msg('Look at a generator or a lantern to fill it'); return; }
+    if (it.id === 'fuel' || it.id === 'kerosene') { const b = aimed();
+      if (!b || (b.k !== 'gen' && b.k !== 'lantern')) { o.msg(`Look at a ${it.id === 'fuel' ? 'generator' : 'lantern'} to fill it`); return; }
+      if (b.k === 'lantern' && it.id === 'fuel') { o.msg('Petrol would flare up in a wick lantern: it takes kerosene'); return; }
+      if (b.k === 'gen' && it.id === 'kerosene') { o.msg('The generator runs on petrol'); return; }
+      pour(b, it); return; }
     o.msg('Nothing to do with it here');
   };
   T.placing = () => !!T.hold;
@@ -178,16 +182,16 @@ export function makeThings(o) {
     o.surv.remove(it); T.put(q, it); T.hold = null; T.preview(null);
   };
   function pour(b, can) {
-    const have = can.n ?? 10;
+    const have = can.n ?? (can.id === 'fuel' ? 10 : 1);
     if (b.k === 'gen') {
       const room = TANK - b.f; if (room < .2) { o.msg('The tank is full'); return; }
       const l = Math.min(room, have); can.n = +(have - l).toFixed(2); send({ op: 'tset', u: b.u, f: +(b.f + l).toFixed(2) });
       o.msg(`Poured ${l.toFixed(1)} l · tank ${(b.f).toFixed(1)} of ${TANK} l · can ${can.n.toFixed(1)} l`);
     } else {
-      const l = Math.min(.3 * (1 - b.f / OIL), have); if (l < .01) { o.msg('The lantern is full'); return; }
-      can.n = +(have - l).toFixed(2); send({ op: 'tset', u: b.u, f: OIL }); o.msg(`Lantern filled · can ${can.n.toFixed(1)} l`);
+      const l = Math.min(FONT * (1 - b.f / OIL), have); if (l < .01) { o.msg('The lantern is full'); return; }
+      can.n = +(have - l).toFixed(2); send({ op: 'tset', u: b.u, f: +(b.f + l / FONT * OIL).toFixed(2) }); o.msg(`Lantern filled · ${can.n.toFixed(2)} l left`);
     }
-    if (can.n < .05) { o.surv.remove(can); o.msg('The fuel can is empty'); }
+    if (can.n < .01 && can.id === 'kerosene') { o.surv.remove(can); o.msg('The kerosene bottle is empty'); }   // an empty can is kept (it weighs its own 1.6 kg)
     o.audio.mech('cloth', b); o.surv.touch();
   }
 
@@ -209,8 +213,9 @@ export function makeThings(o) {
     }
     if (b.k === 'lantern') {
       if (b.on) { send({ op: 'tset', u: b.u, on: false }); return true; }
-      if (b.f <= 0) { o.msg('No oil in the lantern. Use a fuel can on it'); return true; }
-      if (!o.surv.has('matches')) { o.msg('You need matches'); return true; }
+      if (b.f <= 0) { o.msg('No kerosene in the lantern'); return true; }
+      const box = o.surv.inv.find(i => i.id === 'matches' && (i.n ?? 1) > 0); if (!box) { o.msg('You need matches'); return true; }
+      box.n = (box.n ?? 50) - 1; if (box.n <= 0) { o.surv.remove(box); o.msg('That was the last match'); } o.surv.touch();
       send({ op: 'tset', u: b.u, on: true }); o.audio.mech('cloth', b); return true;
     }
     if (lamp(b)) {

@@ -54,12 +54,12 @@ function chapel(it, r, add0) {
   box(add, 'planks', .3, .05, along, 0, yTop + .03, z0);
   // drum and onion dome on the ridge, rusted tin, an iron cross
   const dz = d / 2 - 2.5 + z0, dy = yTop - .3;
-  const drum = new THREE.CylinderGeometry(.75, .8, 1.5, 16, 1, true); add('logs', drum, 0, dy + .75, dz);
+  const Ld = 1.5 + .8 * Math.tan(pitch) + .1, drum = new THREE.CylinderGeometry(.75, .8, Ld, 16, 1, true); add('logs', drum, 0, dy + 1.5 - Ld / 2, dz);   // down into both roof slopes
   const prof = [[0, 0], [.85, 0], [1.05, .35], [1.1, .7], [.95, 1.15], [.6, 1.55], [.22, 1.9], [.07, 2.15], [0, 2.25]].map(([x, y]) => new THREE.Vector2(x, y));
   const dome = new THREE.LatheGeometry(prof, 20); const uv = dome.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3.2, uv.getY(i) * 1.2);
   add('iron', dome, 0, dy + 1.5, dz);
   const cy = dy + 3.75; box(add, 'metal', .07, 1.8, .07, 0, cy + .9, dz); box(add, 'metal', .9, .06, .06, 0, cy + 1.3, dz); box(add, 'metal', .5, .06, .06, 0, cy + 1.6, dz);
-  box(add, 'metal', .6, .06, .06, 0, cy + .5, dz, .4);
+  add('metal', slab(.6, .06, .06).rotateZ(.4), 0, cy + .5, dz);   // the slanted foot bar, in the cross's plane
   // porch on the door: plank deck, two posts, a small gable roof
   const pz = -d / 2 + z0 - 1.1;
   box(add, 'planks', 3, .1, 2.2, 0, .25, pz); for (const x of [-1.3, 1.3]) box(add, 'logs', .2, 2.6, .2, x, 1.5, pz - .9);
@@ -109,7 +109,7 @@ function belltower(it, r, add) {
   const roof = new THREE.ConeGeometry(B * 1.5, 3.2, 4, 1, true); roof.rotateY(Math.PI / 4);
   const ru = roof.attributes.uv; for (let i = 0; i < ru.count; i++) ru.setXY(i, ru.getX(i) * 4, ru.getY(i) * 1.8);
   add('iron', roof, 0, top + 1.7, 0);
-  box(add, 'metal', .07, 1.5, .07, 0, top + 4, 0); box(add, 'metal', .7, .06, .06, 0, top + 4.3, 0); box(add, 'metal', .45, .06, .06, 0, top + 3.75, 0, .4);
+  box(add, 'metal', .07, 1.5, .07, 0, top + 4, 0); box(add, 'metal', .7, .06, .06, 0, top + 4.3, 0); add('metal', slab(.45, .06, .06).rotateZ(.4), 0, top + 3.75, 0);
 }
 
 function graves(it, r, add, ground) {
@@ -124,7 +124,9 @@ function graves(it, r, add, ground) {
     for (const p of parts) { p.rotateX(lean); p.rotateY(ry); add('logs', p, x, y - .25, z - .8); }
   }
   // low picket fence round it, gaps where pickets fell
-  for (let a = 0; a < 6.283; a += .09) { if (r() < .18) continue; const x = Math.cos(a) * R, z = Math.sin(a) * R; box(add, 'planks', .08, .9, .03, x, ground(x, z) + .4, z, -a); }
+  for (let a = 0; a < 6.283; a += .09) { if (r() < .18) continue; const x = Math.cos(a) * R, z = Math.sin(a) * R; box(add, 'planks', .08, .9, .03, x, ground(x, z) + .4, z, -a - Math.PI / 2); }   // face out
+  for (let a = 0; a < 6.283; a += .25) { const am = a + .125, x = Math.cos(am) * (R - .03), z = Math.sin(am) * (R - .03), L = 2 * R * Math.sin(.125) + .02;   // the rails they hang on, inside
+    for (const ry of [.2, .7]) box(add, 'logs', L, .07, .03, x, ground(x, z) + ry, z, -am - Math.PI / 2); }
 }
 
 function well(it, r, add) {

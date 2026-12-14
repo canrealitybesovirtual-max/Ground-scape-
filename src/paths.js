@@ -17,6 +17,11 @@ function member(add, k, a, b, sx, sz = sx) {   // a square member between two wo
   _d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _d.length(); if (L < .01) return;
   const g = slab(sx, L, sz); g.applyQuaternion(_q.setFromUnitVectors(_up, _d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); add(k, g);
 }
+function tube(add, k, a, b, r) {   // a round pipe between two world points
+  _d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _d.length(); if (L < .01) return;
+  const g = new THREE.CylinderGeometry(r, r, L + .02, 12, 1, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 * Math.PI * r / .6, uv.getY(i) * L / .6);
+  g.applyQuaternion(_q.setFromUnitVectors(_up, _d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); add(k, g);
+}
 const put = (add, k, g, x, y, z, ry = 0) => { if (ry) g.rotateY(ry); g.translate(x, y, z); add(k, g); };
 // walk a polyline in steps of ds: f(x, z, heading, distance)
 function walk(pts, ds, f) {
@@ -39,10 +44,10 @@ export function buildPaths(add) {
     else if (it.t === 'p' && it.k === 'wire' && /barbed/.test(it.n)) barbed(add, pts);
     else if (it.t === 'p' && it.k === 'sandbags') sandbags(add, pts, r);
     else if (it.t === 'p' && it.k === 'conveyor') /heating/.test(it.n) ? heating(add, pts) : conveyor(add, pts, it.n.match(/raised (\d+) m/)?.[1] || null);
-    else if (it.t === 'p' && it.k === 'rail') /crane/.test(it.n) || (it.n === '' && A.id === 1) ? craneRail(add, pts) : track(add, pts, .75, 'planks', .1);
+    else if (it.t === 'p' && it.k === 'rail') /crane/.test(it.n) || (it.n === '' && A.id === 1) ? craneRail(add, pts) : track(add, pts, .75, 'planks', -.03);
     else if (it.t === 'o' && it.k === 'mast' && /lattice/.test(it.n)) mast(add, A.x + it.x, A.z + it.z, (SITES[A.id].items.filter(q => q.k === 'wire' && /guy/.test(q.n) || (q.k === 'wire' && q.n === '' && A.id === 3))).map(q => [A.x + q.pts[1][0], A.z + q.pts[1][1]]));
   }
-  track(add, MAP.narrow, .75, 'planks', .1);
+  track(add, MAP.narrow, .75, 'planks', -.03);
   railway(add, MAP.rail);
   powerLine(add, MAP.power);
 }
@@ -70,6 +75,8 @@ function garden(add, pts, r) {   // grey pickets on two rails, leaning, some gon
       g.translate(0, ph / 2, 0); g.rotateX(lean); put(add, 'planks', g, x, y - .1, z, h + Math.PI / 2);
     }
     for (let t = 0; t < L; t += 2.5) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L; put(add, 'logs', slab(.1, 1.3, .1), x, H(x, z) + .5, z); }
+    for (let t = 0; t < L - .01; t += 2.5) { const t1 = Math.min(L, t + 2.5), a = [ax + (bx - ax) * t / L, 0, az + (bz - az) * t / L], b = [ax + (bx - ax) * t1 / L, 0, az + (bz - az) * t1 / L];   // the two rails the pickets are nailed to
+      for (const ry of [.25, .85]) member(add, 'logs', [a[0], H(a[0], a[2]) + ry, a[2]], [b[0], H(b[0], b[2]) + ry, b[2]], .05, .09); }
   });
 }
 function barbed(add, pts) {
@@ -112,14 +119,37 @@ function heating(add, pts) {   // two 0.4 m mains in aluminium cladding on T-sti
   for (let i = 0; i < top.length; i++) { let m = 0; for (let j = Math.max(0, i - 6); j <= Math.min(top.length - 1, i + 6); j++) m = Math.max(m, top[j][2] - Math.abs(i - j) * .7); top[i][3] = H(top[i][0], top[i][1]) + Math.max(top[i][2], m); }
   for (let i = 0; i < top.length - 1; i++) {
     const [x0, z0, , y0] = top[i], [x1, z1, , y1] = top[i + 1], nx = z1 - z0, nz = -(x1 - x0);
-    for (const s of [-.3, .3]) member(add, 'steel', [x0 + nx * s, y0, z0 + nz * s], [x1 + nx * s, y1, z1 + nz * s], .4);
+    for (const s of [-.3, .3]) tube(add, 'steel', [x0 + nx * s, y0, z0 + nz * s], [x1 + nx * s, y1, z1 + nz * s], .2);
     if (i % 5 === 0) { const g0 = H(x0, z0); member(add, 'concrete', [x0, g0 - .2, z0], [x0, y0 - .25, z0], .25); member(add, 'steel', [x0 + nx * .6, y0 - .25, z0 + nz * .6], [x0 - nx * .6, y0 - .25, z0 - nz * .6], .12); }
   }
 }
 function craneRail(add, pts) { segs(pts, ([ax, az], [bx, bz]) => { const ya = H(ax, az), yb = H(bx, bz); member(add, 'concrete', [ax, ya, az], [bx, yb, bz], .6, .4); member(add, 'steel', [ax, ya + .27, az], [bx, yb + .27, bz], .07, .12); }); }
+function ballast(add, pts, tw, bed, yOf) {   // the stone prism the sleepers lie in: flat top, 1:1.5 sides down to the ground
+  const S = []; walk(pts, 2, (x, z, h) => S.push(sec(x, z, h)));
+  function sec(x, z, h) {
+    const top = yOf(x, z) + bed, nx = Math.cos(h), nz = -Math.sin(h), o = []; if (top - bed - H(x, z) > 2.5) return null;   // a bridge spans it
+    for (const s of [-1, 1]) { const bw = tw + 1.5 * Math.max(.05, top - H(x + nx * s * tw, z + nz * s * tw)), bx = x + nx * s * bw, bz = z + nz * s * bw;
+      o.push([x + nx * s * tw, top, z + nz * s * tw, s * tw], [bx, H(bx, bz) - .15, bz, s * bw]); }
+    return o;   // left top, left toe, right top, right toe
+  }
+  const pos = [], uv = []; let run = 0;
+  const quad = (a, b, c, d, va, vb) => {   // a-b along this section, c-d the next one; wound to face up
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2], up = uz * wx - ux * wz;
+    const T = up >= 0 ? [a, b, c, b, d, c] : [a, c, b, b, c, d], U = { a: [a[3], va], b: [b[3], va], c: [c[3], vb], d: [d[3], vb] };
+    for (const p of T) { pos.push(p[0], p[1], p[2]); const k = p === a ? 'a' : p === b ? 'b' : p === c ? 'c' : 'd'; uv.push(U[k][0] / 1.5, U[k][1] / 1.5); }
+  };
+  for (let i = 0; i < S.length - 1; i++) {
+    if (!S[i] !== !S[i + 1]) { const [lt, lo, rt, ro] = S[i] || S[i + 1]; for (const T of [[lo, lt, rt], [lo, rt, ro], [lo, rt, lt], [lo, ro, rt]]) for (const p of T) { pos.push(p[0], p[1], p[2]); uv.push(p[3] / 1.5, p[1] / 1.5); } }   // the embankment's end at a bridge abutment
+    if (!S[i] || !S[i + 1]) continue;
+    const [lt, lo, rt, ro] = S[i], [lt2, lo2, rt2, ro2] = S[i + 1], v0 = run, v1 = run += Math.hypot(lt2[0] - lt[0], lt2[2] - lt[2]);
+    quad(lo, lt, lo2, lt2, v0, v1); quad(lt, rt, lt2, rt2, v0, v1); quad(rt, ro, rt2, ro2, v0, v1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); add('road', g);
+}
 // sleepers on a bed, two rails; heights follow the graded ground, or an override (bridges)
 function track(add, pts, gauge, sleeperK, bed, yOf = H) {
   const half = gauge / 2 + .035, len = gauge + .9;
+  if (bed > .2) ballast(add, pts, len / 2 + .35, bed, yOf);
   walk(pts, gauge > 1 ? .55 : .7, (x, z, h) => put(add, sleeperK, slab(len, .14, .2), x, yOf(x, z) + bed + .07, z, h + Math.PI / 2));
   segs(pts, ([ax, az], [bx, bz]) => {
     const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 4), nx = (bz - az) / L, nz = -(bx - ax) / L;
@@ -136,7 +166,7 @@ function railway(add, pts) {   // 1520 mm on concrete sleepers and ballast; plat
   track(add, pts, 1.52, 'concrete', .35, yAt);
   for (let i = 0; i < P.length; i++) {
     const [x, z, g] = P[i], y = Math.max(g, grade[i] - .05);
-    if (y - g > 1.2) {   // on a bridge: deck girders, piers every 16 m, railings
+    if (y - g > 2.5) {   // on a bridge (the river gorge): deck girders, piers every 16 m, railings; lower dips are filled by the embankment
       for (const s of [-1, 1]) put(add, 'steel', slab(2.05, 1.1, .03), x, y - .2, z + s * 1.4);
       if (i % 8 === 0) put(add, 'concrete', slab(4, y - g + 1, 1.4), x, g + (y - g) / 2 - .5, z);
       for (const s of [-1, 1]) put(add, 'steel', slab(2.05, .04, .04), x, y + 1.2, z + s * 1.9);

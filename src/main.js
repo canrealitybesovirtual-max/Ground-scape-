@@ -349,7 +349,8 @@ function xrUpdate(dt) {
   const mag = Math.hypot(lx, ly);
   if (mag > .15) {
     camera.getWorldDirection(_hp); _hp.y = 0; _hp.normalize();
-    const spd = (VR.run ? 3.5 : 1.4) * Math.min(1, mag);
+    if (VR.run && !body.canRun()) VR.run = false;   // out of breath, a bad leg, too little blood: no jog
+    const spd = (VR.run ? 3.5 : 1.4) * Math.min(1, mag) * body.speedK(load()) * (body.dead ? 0 : 1);   // the load and wounds slow you as on PC
     const fx = _hp.x, fz = _hp.z, sx = -fz, sz = fx;   // forward and right
     moveBody((fx * -ly + sx * lx) / mag * spd * dt, (fz * -ly + sz * lx) / mag * spd * dt, dt);
   } else { VR.run = false; moveBody(0, 0, dt); }

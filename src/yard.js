@@ -132,7 +132,9 @@ function debarker(it, r, add) {
   // debarking drum on four trunnion stands, chute at the outfeed
   const drum = new THREE.CylinderGeometry(1.4, 1.4, 10, 16, 1, true); drum.rotateZ(Math.PI / 2);
   const uv = drum.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4.4, uv.getY(i) * 5); add('steel', drum, 0, 1.9, 0);
-  for (const x of [-4.2, -1.4, 1.4, 4.2]) box(add, 'steel', .4, 1.2, 2.6, x, .6, 0);
+  for (const x of [-3, 3]) for (const z of [-.9, .9]) {   // trunnion rollers under each tyre, on low stands
+    box(add, 'steel', .5, .33, .45, x, .165, z); const g = new THREE.CylinderGeometry(.13, .13, .4, 12); g.rotateZ(Math.PI / 2); add('steel', g, x, .46, z);   // touching the tyre (r 1.57)
+  }
   for (const x of [-3, 3]) { const g = new THREE.TorusGeometry(1.45, .12, 6, 20); g.rotateY(Math.PI / 2); add('steel', g, x, 1.9, 0); }
   beam(add, 'steel', [5.2, 1.6, 0], [8.5, .4, 0], .9, .1);
 }
@@ -177,7 +179,7 @@ function canteen(it, r, add) {
   roofGable(add, 'iron', w, d, He, 1.6, .4, 2, i => i === 2 || i === 3);
   for (let x = -w / 2 + 2.5; x < w / 2 - 2; x += 3.2) {   // long tables with benches
     box(add, 'planks', 2.2, .05, .8, x, .76, 0); for (const z of [-.3, .3]) box(add, 'planks', .06, .74, .06, x - 1, .37, z), box(add, 'planks', .06, .74, .06, x + 1, .37, z);
-    for (const z of [-.7, .7]) box(add, 'planks', 2.2, .05, .3, x, .45, z);
+    for (const z of [-.7, .7]) { box(add, 'planks', 2.2, .05, .3, x, .45, z); for (const bx of [-.95, .95]) box(add, 'planks', .05, .43, .25, x + bx, .215, z); }   // benches on two trestle legs
   }
 }
 
@@ -188,8 +190,9 @@ function logDecks(it, r, add) {   // six rows of logs 6 m long, stacked in a pyr
     for (let x = -it.w / 2 + L / 2; x <= it.w / 2 - L / 2 + .01; x += L + .4) {
       if (r() < .12) continue;   // a gap where logs were taken
       const R = .27 + r() * .04, base = 4 - (r() < .3 ? 1 : 0);
+      for (const bx of [-L * .3, L * .3]) add('litter', logGeo(base * 2 * R + .5, .14, .13).rotateY(Math.PI / 2), x + bx, .14, zc);   // the bearers the stack rests on
       for (let k = 0; k < base; k++) for (let i = 0; i < base - k; i++) {
-        const rad = R * (.85 + r() * .3), z = zc + (i - (base - k - 1) / 2) * 2 * R, y = .25 + R + k * R * 1.73;
+        const rad = R * (.85 + r() * .3), z = zc + (i - (base - k - 1) / 2) * 2 * R, y = .28 + R + k * R * 1.73;
         add('litter', logGeo(L * (.9 + r() * .1), rad, rad * .88), x + (r() - .5) * .4, y, z);
       }
     }

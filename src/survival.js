@@ -241,7 +241,7 @@ export function makeSurvival(o) {
     if (I.k === 'med' || I.k === 'food') { const r = o.body.treat(it.id); if (!r) { o.msg('Not needed now'); return; } removeItem(it); o.msg(r); audio.mech('cloth'); }
     else if (I.k === 'battery') { const old = S.battery; S.battery = it.n ?? 100; it.n = old; o.msg('Flashlight cells changed'); audio.mech('round'); if (it.n < 2) removeItem(it); }
     else if (I.k === 'flare') { removeItem(it); const P = o.P; o.camera.getWorldDirection(_f); send({ op: 'ev', k: 'flare', x: P.x, y: P.y + 1.8, z: P.z, vx: _f.x * 6, vz: _f.z * 6 }); }
-    else if (I.k === 'tool' || I.k === 'place' || it.id === 'padlock' || it.id === 'fuel') o.onUse?.(it);   // the hammer and padlock work on the buildings (build.js); lamps, the generator, cables and fuel on things (things.js)
+    else if (I.k === 'tool' || I.k === 'place' || it.id === 'padlock' || it.id === 'fuel' || it.id === 'kerosene') o.onUse?.(it);   // the hammer and padlock work on the buildings (build.js); lamps, the generator, cables and fuel on things (things.js)
     else o.msg(I.k === 'key' ? 'Keys work by being carried' : 'Nothing to do with it here');
     o.dirty();
   };

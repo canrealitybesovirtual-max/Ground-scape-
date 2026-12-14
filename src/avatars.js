@@ -7,7 +7,8 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { psx } from './world.js';
 import { gunScene, wrapGun } from './weapons.js';
 
-const DELAY = 100, MAXP = 4, LIGHT_CD = 3000, _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+const DELAY = 100, MAXP = 4, _ax = new THREE.Vector3(), _ap = new THREE.Vector3(), _wq = new THREE.Quaternion(), _bq = new THREE.Quaternion(),
+  LIGHT_CD = 3000, _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 export function makeAvatars(scene) {
   const A = { list: new Map() };
   let tpl = null;
@@ -32,7 +33,12 @@ export function makeAvatars(scene) {
     if (a.model || !tpl) return;
     a.model = SkeletonUtils.clone(tpl.scene); a.root.add(a.model);
     // drawn only when in view (frustum culled); the bind-pose sphere is padded so a walking or crouching pose stays inside it
-    a.model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } if (o.name === 'scout:head') { a.head = o; a.headRest = o.quaternion.clone(); } });
+    a.model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } if (o.name === 'scouthead') { a.head = o; a.headRest = o.quaternion.clone(); } });
+    const b = n => a.model.getObjectByName('scout' + n.replace('.', '')), wp = o => o.getWorldPosition(new THREE.Vector3());   // bones for a real crouch (knees and hips bend)
+    a.model.updateMatrixWorld(true);
+    a.legs = ['L', 'R'].map(s => ({ thigh: b('upperleg01.' + s), shin: b('lowerleg01.' + s), foot: b('foot.' + s) })); a.spine = b('spine03');
+    a.rest = [...a.legs.map(L => L.foot), a.spine].filter(Boolean).map(o => [o, o.quaternion.clone()]);   // bones the clips do not move: reset each frame
+    a.legLen = wp(a.legs[0].thigh).distanceTo(wp(a.legs[0].shin)) + wp(a.legs[0].shin).distanceTo(wp(a.legs[0].foot));
     a.mixer = new THREE.AnimationMixer(a.model);
     a.acts = Object.fromEntries(['idle', 'walk', 'run'].map(n => { const c = tpl.animations.find(x => x.name === n); const act = a.mixer.clipAction(c); act.play(); act.weight = n === 'idle' ? 1 : 0; return [n, act]; }));
   }
@@ -67,8 +73,16 @@ export function makeAvatars(scene) {
         a.acts.idle.weight = 1 - w; a.acts.walk.weight = w * (1 - r); a.acts.run.weight = w * r;
         if (a.head) a.head.quaternion.copy(a.headRest);
         a.mixer.update(dt);
-        if (a.head) a.head.rotateX(-pitch * .7);   // head looks up / down
-        a.model.scale.setScalar(THREE.MathUtils.clamp(eye / 1.62, .55, 1.15)); // crouch / height from head height
+        // a taller player is drawn taller; a lower head is a crouch: hips drop as the knees bend, the torso leans over the knees
+        a.model.scale.setScalar(THREE.MathUtils.clamp(eye / 1.62, 1, 1.15));
+        for (const [o, r] of a.rest || []) o.quaternion.copy(r);
+        const drop = THREE.MathUtils.clamp(1.62 - eye, 0, .8), th = drop > .02 && a.legLen ? Math.acos(Math.max(-.2, 1 - drop / a.legLen)) : 0;
+        // bends about the body's sideways axis, in each bone's parent frame (the rig's own axes are not the hinges); a negative angle swings a bone's end forward
+        a.model.updateMatrixWorld(true); _ax.set(1, 0, 0).applyQuaternion(a.model.getWorldQuaternion(_wq));
+        const bend = (o, ang) => { o.parent.getWorldQuaternion(_wq).invert(); o.quaternion.premultiply(_bq.setFromAxisAngle(_ap.copy(_ax).applyQuaternion(_wq), ang)); };
+        if (th) { for (const L of a.legs) { bend(L.thigh, -th); bend(L.shin, 2 * th); bend(L.foot, -th); } if (a.spine) bend(a.spine, -th * .35); }   // knees forward, feet flat, a lean over the knees
+        if (a.head) bend(a.head, th * .35 - pitch * .7);   // the head stays level over the lean, then looks up or down
+        a.model.position.y = -a.legLen * (1 - Math.cos(th));
       }
       a.dead = !!(flags & 32); a.root.visible = !a.dead;
       // the gun in hand: shouldered / aimed along the look, else carried at the low ready (VR: in the right hand)

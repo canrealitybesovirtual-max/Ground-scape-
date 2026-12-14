@@ -174,7 +174,7 @@ export function makeWeapons(o) {
         _seg.copy(s.v).multiplyScalar(h); const len = _seg.length(), S = _v2.copy(_seg);
         if (!s.mine && !s.passed) {   // someone else's round going past: a supersonic crack within a few metres
           camera.getWorldPosition(_v3); _v3.sub(s.p); const tc = THREE.MathUtils.clamp(_v3.dot(S) / (len * len), 0, 1);
-          if (_v3.addScaledVector(S, -tc).length() < 5 && sp > 345) { s.passed = true; audio.mech('snap', s.p); }
+          if (_v3.addScaledVector(S, -tc).length() < 30 && sp > 338) { s.passed = true; audio.mech('snap', s.p); }   // the shock cone reaches well off the line
         }
         if (trace(s.p, S, len, s.mine)) {
           _hp.copy(s.p).addScaledVector(S, hit.t); const E = .5 * s.m * s.v.lengthSq();
@@ -278,7 +278,7 @@ export function makeWeapons(o) {
   };
   W.suppressor = () => {
     if (!W.ready()) return; const gn = g();
-    task([[0, () => audio.mech('can')], [2.2, () => { gn.sup = !gn.sup; gn.can.visible = gn.sup; o.msg(gn.sup ? 'Suppressor on' : 'Suppressor off'); }]]);
+    task([[0, () => audio.mech('can')], [6, () => { gn.sup = !gn.sup; gn.can.visible = gn.sup; o.msg(gn.sup ? 'Suppressor on' : 'Suppressor off'); }]]);
   };
   W.check = () => {   // feel the magazine / look in the action: an estimate, not a number
     if (!W.ready()) return; const gn = g(), cap = D().cap, f = gn.mag / cap;
@@ -393,7 +393,7 @@ export function makeWeapons(o) {
       h.getWorldQuaternion(_q); const fwd = _v3.set(0, 0, -1).applyQuaternion(_q), pull = _v2.copy(X.s0).sub(_v).dot(fwd);
       if (X.grab === 'bolt') { const u = THREE.MathUtils.clamp(X.t0 + pull / .11, 0, 1); boltTo(gn, 'rifle', Math.min(1, u / .15), Math.max(0, (u - .15) / .85)); }
       else if (X.grab === 'slide') { gn.slide = THREE.MathUtils.clamp(pull / GUNS.pistol.travel, 0, 1); boltTo(gn, 'pistol', 0, gn.slide); if (gn.slide > .97) gn.lock = false; }
-      else if (X.grab === 'can' && (X.holdT += dt) > 1.4) { gn.sup = !gn.sup; gn.can.visible = gn.sup; X.grab = null; }
+      else if (X.grab === 'can' && (X.holdT += dt) > 6) { gn.sup = !gn.sup; gn.can.visible = gn.sup; X.grab = null; }
       else if (X.grab === 'mag' && !gn.magIn && _v.distanceTo(pt('pistol', h, GUNS.pistol.well)) < .07) {   // magazine top at the well: it seats
         gn.mag = X.pouch; gn.magIn = true; X.pouch = null; L.grip.remove(magMesh); X.grab = null; h.userData.parts.service_pistol_magazine_loaded.visible = true; audio.mech('magIn');
       } else if (X.grab === 'clip' && gn.bolt > .9 && _v.distanceTo(pt('rifle', h, GUNS.rifle.well)) < .08) {   // clip over the open action: rounds stripped into the magazine

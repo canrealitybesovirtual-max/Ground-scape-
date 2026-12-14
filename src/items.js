@@ -27,7 +27,7 @@ export const ITEMS = {
   water: { n: 'Water flask', s: 'Water flask', w: 1, h: 2, kg: .9, v: 2600, k: 'food' },
   vodka: { n: 'Bottle of vodka', s: 'Vodka', w: 1, h: 2, kg: .9, v: 7800, k: 'loot' },
   cigs: { n: 'Pack of papirosy', s: 'Papirosy', w: 1, h: 1, kg: .03, v: 1400, k: 'loot' },
-  matches: { n: 'Box of matches', s: 'Matches', w: 1, h: 1, kg: .01, v: 600, k: 'loot' },
+  matches: { n: 'Box of matches', s: 'Matches', w: 1, h: 1, kg: .005, v: 600, k: 'loot', stack: 50, per: .0002 },
   watch: { n: 'Pocket watch', s: 'Pocket watch', w: 1, h: 1, kg: .09, v: 14000, k: 'loot' },
   chain: { n: 'Gold chain', s: 'Gold chain', w: 1, h: 1, kg: .02, v: 32000, k: 'loot' },
   medal: { n: 'Labour medal', s: 'Labour medal', w: 1, h: 1, kg: .03, v: 11000, k: 'loot' },
@@ -35,7 +35,8 @@ export const ITEMS = {
   tools: { n: 'Pliers and screwdrivers', w: 2, h: 1, kg: .8, v: 4200, k: 'loot' },
   docs: { n: 'Military documents', w: 2, h: 1, kg: .2, v: 38000, k: 'loot' },
   binocs: { n: 'Binoculars (BPC 8x30)', w: 2, h: 1, kg: .7, v: 21000, k: 'loot' },
-  fuel: { n: 'Fuel can (10 l)', w: 2, h: 3, kg: 8.6, v: 6000, k: 'loot' },
+  fuel: { n: 'Petrol can (10 l)', w: 2, h: 3, kg: 1.6, per: .74, full: 10, v: 6000, k: 'loot' },   // petrol is 0.74 kg a litre
+  kerosene: { n: 'Kerosene (1 l bottle)', s: 'Kerosene', w: 1, h: 2, kg: .1, per: .8, full: 1, v: 900, k: 'loot' },
   // building (src/build.js): a hammer to build with, boards and nails to build from, a padlock for a door
   hammer: { n: 'Claw hammer', s: 'Hammer', w: 1, h: 2, kg: .7, v: 3500, k: 'tool' },
   boards: { n: 'Boards (3 x 2 m, pine)', s: 'Boards', w: 1, h: 4, kg: 12, v: 2400, k: 'build' },
@@ -43,7 +44,7 @@ export const ITEMS = {
   sheet: { n: 'Corrugated iron sheet (1 x 2 m)', s: 'Iron sheet', w: 2, h: 3, kg: 8.5, v: 1800, k: 'build' },
   padlock: { n: 'Padlock with key', s: 'Padlock', w: 1, h: 1, kg: .3, v: 6000, k: 'build' },
   // things to place (src/things.js): a generator, lamps on cables, a lantern
-  generator: { n: 'Petrol generator (2.8 kW)', s: 'Generator', w: 3, h: 3, kg: 42, v: 48000, k: 'place' },
+  generator: { n: 'Petrol generator (2.8 kW)', s: 'Generator', w: 3, h: 3, kg: 38, per: .74, v: 48000, k: 'place' },
   worklight: { n: 'Halogen work light (500 W)', s: 'Work light', w: 2, h: 4, kg: 4.5, v: 7000, k: 'place' },
   walllamp: { n: 'Bulkhead wall lamp (60 W)', s: 'Wall lamp', w: 2, h: 2, kg: 1.3, v: 3500, k: 'place' },
   lantern: { n: 'Kerosene hurricane lantern', s: 'Lantern', w: 2, h: 2, kg: 1, v: 4000, k: 'place' },
@@ -53,7 +54,7 @@ export const ITEMS = {
 
 // loot pools: [item id, weight]; containers draw 1-cap items from their pool
 export const POOLS = {
-  low: [['boards', 4], ['nails', 4], ['sheet', 2], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1], ['walllamp', 2], ['lantern', 2], ['cable', 3]],
+  low: [['boards', 4], ['nails', 4], ['sheet', 2], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1], ['walllamp', 2], ['lantern', 2], ['cable', 3], ['kerosene', 3]],
   mid: [['boards', 2], ['nails', 3], ['sheet', 1], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1], ['generator', 1], ['worklight', 2], ['walllamp', 2], ['cable', 2], ['fuel', 2]],
   med: [['dressing', 6], ['tourniquet', 4], ['splint', 3], ['analgin', 5], ['ai2', 3], ['water', 2]],
   mil: [['ammo762', 6], ['clip762', 5], ['mag9', 3], ['ammo9', 4], ['flare', 3], ['tourniquet', 2], ['ai2', 2], ['binocs', 2], ['docs', 2], ['keyBunkerE', 1], ['battery', 3]],
@@ -71,9 +72,9 @@ export const BOXES = {   // container kinds: grid size, pool, items, search seco
   body: { n: 'Body', w: 6, h: 7, s: .9 },
 };
 
-export const itemKg = it => { const I = ITEMS[it.id]; return I.kg + (I.per || 0) * (it.n || 0); };
+export const itemKg = it => { const I = ITEMS[it.id]; return I.kg + (I.per || 0) * (it.n ?? I.full ?? 0); };   // what is in it weighs too
 export const itemV = it => { const I = ITEMS[it.id]; return I.stack ? Math.round(I.v * (it.n || 0) / I.stack) : I.v; };
-export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : it.id === 'fuel' ? `Fuel can (${(it.n ?? 10).toFixed(1)} l)` : it.id === 'generator' ? `${I.n}, ${(it.n ?? 0).toFixed(1)} l in the tank` : it.id === 'lantern' ? `${I.n}, ${(it.n ?? 6).toFixed(1)} h of oil` : I.n; };
+export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : it.id === 'fuel' || it.id === 'kerosene' ? `${I.s || 'Petrol can'} (${(it.n ?? I.full).toFixed(2)} l)` : it.id === 'generator' ? `${I.n}, ${(it.n ?? 0).toFixed(1)} l in the tank` : it.id === 'lantern' ? `${I.n}, ${(it.n ?? 16).toFixed(1)} h of kerosene` : I.n; };
 
 // seeded random (mulberry32)
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -82,7 +83,8 @@ export function rollBox(kind, r, pool = BOXES[kind].pool) {
   const B = BOXES[kind], out = []; if (!pool) return out;
   const n = B.min + Math.floor(r() * (B.max - B.min + 1));
   for (let i = 0; i < n; i++) {
-    const id = pick(POOLS[pool], r), I = ITEMS[id];
+    let id = pick(POOLS[pool], r); for (let k = 0; k < 8 && (ITEMS[id].w > B.w || ITEMS[id].h > B.h); k++) id = pick(POOLS[pool], r);   // only what fits in it
+    const I = ITEMS[id]; if (I.w > B.w || I.h > B.h) continue;
     out.push({ id, n: I.stack ? Math.ceil(I.stack * (.3 + .7 * r())) : I.cap ? Math.floor(r() * (I.cap + 1)) : I.k === 'battery' ? 60 + Math.round(r() * 40) : undefined });
   }
   return out;
