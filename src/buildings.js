@@ -7,10 +7,12 @@
 //  - Trailer: Soviet-style site wagon (bytovka) on a sledge chassis, corrugated-steel skin, door with steps, windows.
 import * as THREE from 'three';
 import { YARD, buildYard } from './yard.js';
+import { CHAPEL, buildChapel } from './chapel.js';
 
-const D = .24, STEP = .205;   // log diameter; course height (logs sit notched into the one below)
+const D = .24, STEP = .205;
+export const LOG = { D, STEP };   // log diameter; course height (logs sit notched into the one below)
 export const HOLLOW = it => /^(Log house|Shed|Tent|Command tent|Trailer|Outhouse|Guard booth|Generator shed|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n || '');   // enterable: loot stays inside
-export const BUILT = it => HOLLOW(it) || YARD.test(it.n || '') || /^(Watchtower|Ruined watchtower)/.test(it.n || '');
+export const BUILT = it => HOLLOW(it) || YARD.test(it.n || '') || CHAPEL.test(it.n || '') || /^(Watchtower|Ruined watchtower)/.test(it.n || '');
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -61,12 +63,13 @@ export function logGeo(len, r, r2) {
   g.rotateZ(Math.PI / 2); return g;
 }
 
-export function buildHollow(it, out) {
+export function buildHollow(it, out, ground = () => 0) {   // ground(x, z): terrain height in the item's frame, relative to its base
   const r = rng((it.x * 73856093) ^ (it.z * 19349663)), L = {};
   const add = (k, g, x, y, z, ry = 0) => { if (ry) g.rotateY(ry); g.translate(x, y, z); (L[k] ||= []).push(g); };
   const door = (it.door || 'S')[0];
   if (/^Log house/.test(it.n)) logHouse(it, r, add, door);
   else if (YARD.test(it.n)) buildYard(it, r, add);
+  else if (CHAPEL.test(it.n)) buildChapel(it, r, add, ground);
   else if (/^(Shed|Generator shed|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n)) shed(it, r, add, door);
   else if (/atchtower/.test(it.n)) tower(it, r, add);
   else if (/^(Command )?[Tt]ent/.test(it.n)) tent(it, r, add);
@@ -75,7 +78,7 @@ export function buildHollow(it, out) {
 }
 
 // openings per wall side: [side, u0, u1, y0, y1] in wall coordinates (u along the wall from its centre)
-function wallLogs(add, len, y, side, holes, r, alongX, off) {
+export function wallLogs(add, len, y, side, holes, r, alongX, off, sh = 0) {   // sh: shift along the wall
   // split one course at the openings it crosses; the part past the corners sticks out like a real notched corner
   const half = len / 2 + .28; let segs = [[-half, half]];
   for (const [s, u0, u1, y0, y1] of holes) {
@@ -84,7 +87,7 @@ function wallLogs(add, len, y, side, holes, r, alongX, off) {
   }
   for (const [a, b] of segs) {
     const rad = D / 2 * (.9 + r() * .2), g = logGeo(b - a, rad, rad * (.9 + r() * .08)), m = (a + b) / 2;
-    if (alongX) add('logs', g, m, y, off); else add('logs', g, off, y, m, Math.PI / 2);
+    if (alongX) add('logs', g, m, y, off); else add('logs', g, off, y, m + sh, Math.PI / 2);
   }
 }
 

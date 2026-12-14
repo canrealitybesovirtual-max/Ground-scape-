@@ -444,8 +444,9 @@ function builtStructures(scene, mats, solids) {   // the buildings and vehicles 
   for (const A of MAP.areas) {
     const hol = {};
     for (const it of SITES[A.id]?.items || []) {
-      if (it.t !== 'b' || !BUILT(it)) continue;
-      const cx = A.x + it.x, cz = A.z + it.z, y = yOf.get(it) ?? heightAt(cx, cz), loc = {}; buildHollow(it, loc);
+      if (!BUILT(it)) continue;
+      const cx = A.x + it.x, cz = A.z + it.z, y = yOf.get(it) ?? heightAt(cx, cz), loc = {}, c = Math.cos(it.r || 0), sn = Math.sin(it.r || 0);
+      buildHollow(it, loc, (x, z) => heightAt(cx + x * c - z * sn, cz + x * sn + z * c) - y);
       for (const k in loc) for (const g of loc[k]) {
         const p = g.attributes.position, h = new Float32Array(p.count); for (let i = 0; i < p.count; i++) h[i] = p.getY(i);
         g.setAttribute('aH', new THREE.BufferAttribute(h, 1)); g.rotateY(-(it.r || 0)); g.translate(cx, y, cz);

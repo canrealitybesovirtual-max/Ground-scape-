@@ -30,7 +30,7 @@ export const SITES = {
   ] },
   2: { ext: 240, items: [
     { t: 'p', k: 'track', n: 'village street (dirt)', pts: [[-15, 112], [-5, 40], [0, 0], [8, -60], [12, -110]] },
-    { t: 'b', n: 'Chapel', x: 28, z: -28, w: 10, d: 18, r: .1, h: 9, door: 'W' },
+    { t: 'b', n: 'Chapel', x: 28, z: -28, w: 18, d: 10, r: .1, h: 9, door: 'W', note: 'log chapel, nave W-E, altar E' },
     { t: 'b', n: 'Chapel tower (18 m, lookout)', x: 26, z: -42, w: 5, d: 5, r: .1, h: 18 },
     { t: 'o', k: 'lookout', n: 'belfry lookout', x: 26, z: -42 },
     { t: 'c', k: 'graves', n: 'graveyard', x: 58, z: -30, r: 14 },
