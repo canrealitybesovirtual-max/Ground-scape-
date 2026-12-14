@@ -4,10 +4,14 @@
 //    plank floor, one door, windows on the long walls.
 //  - Shed: vertical boards on a frame, one door, single-pitch iron roof.
 //  - Tent: army frame tent, canvas walls 1.5 m, ridge roof that sags between the poles, door at the front.
+//  - Trailer: Soviet-style site wagon (bytovka) on a sledge chassis, corrugated-steel skin, door with steps, windows.
+//  - Army truck: Ural-375 proportions (6x6, 1.1 m tyres, long bonnet, canvas tarp over the bed). Logging truck: same
+//    cab and chassis, longer, bunks with stakes and a load of logs.
 import * as THREE from 'three';
 
 const D = .24, STEP = .205;   // log diameter; course height (logs sit notched into the one below)
-export const HOLLOW = it => /^(Log house|Shed|Tent)/.test(it.n || '');
+export const HOLLOW = it => /^(Log house|Shed|Tent|Trailer)/.test(it.n || '');   // enterable: loot stays inside
+export const BUILT = it => HOLLOW(it) || /^(Army truck|Logging truck)/.test(it.n || '');
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -33,13 +37,15 @@ function logGeo(len, r, r2) {
 }
 
 export function buildHollow(it, out) {
-  const r = rng((it.x * 73856093) ^ (it.z * 19349663)), L = { logs: [], planks: [], iron: [], canvas: [] };
-  const add = (k, g, x, y, z, ry = 0) => { if (ry) g.rotateY(ry); g.translate(x, y, z); L[k].push(g); };
+  const r = rng((it.x * 73856093) ^ (it.z * 19349663)), L = {};
+  const add = (k, g, x, y, z, ry = 0) => { if (ry) g.rotateY(ry); g.translate(x, y, z); (L[k] ||= []).push(g); };
   const door = (it.door || 'S')[0];
   if (/^Log house/.test(it.n)) logHouse(it, r, add, door);
   else if (/^Shed/.test(it.n)) shed(it, r, add, door);
-  else tent(it, r, add);
-  for (const k in L) for (const g of L[k]) out[k].push(g.index ? g.toNonIndexed() : g);
+  else if (/^Tent/.test(it.n)) tent(it, r, add);
+  else if (/^Trailer/.test(it.n)) trailer(it, r, add);
+  else truck(it, r, add, /^Logging/.test(it.n));
+  for (const k in L) for (const g of L[k]) (out[k] ||= []).push(g.index ? g.toNonIndexed() : g);
 }
 
 // openings per wall side: [side, u0, u1, y0, y1] in wall coordinates (u along the wall from its centre)
@@ -136,4 +142,77 @@ function tent(it, r, add) {
   // wooden poles and a plank floor
   for (const x of [-w / 2 + .05, w / 2 - .05]) add('planks', slab(.06, Hr, .06), x, Hr / 2, 0);
   add('planks', slab(w - .2, .03, d - .2), 0, .015, 0);
+}
+
+// a wall of slabs along local x with rectangular openings [u0, u1, y0, y1]
+function holedWall(add, k, len, h, t, holes, place) {
+  const cuts = [-len / 2, ...holes.flatMap(o => [o[0], o[1]]), len / 2].sort((a, b) => a - b);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const a = cuts[i], b = cuts[i + 1]; if (b - a < .01) continue;
+    const m = (a + b) / 2, o = holes.find(q => m > q[0] && m < q[1]);
+    const spans = o ? [[0, o[2]], [o[3], h]] : [[0, h]];
+    for (const [y0, y1] of spans) if (y1 - y0 > .01) { const g = slab(b - a, y1 - y0, t); g.translate(m, (y0 + y1) / 2, 0); place(g); add(k, g, 0, 0, 0); }
+  }
+}
+
+function trailer(it, r, add) {
+  const w = it.w, d = it.d, F = .6, H = 2.4, t = .05;   // floor height on the sledge, wall height
+  for (const z of [-d / 2 + .3, d / 2 - .3]) add('rubber', slab(w, .22, .14), 0, .11, z);   // sledge runners (steel channel)
+  for (let x = -w / 2 + .5; x < w / 2; x += 1.2) add('rubber', slab(.1, .12, d - .2), x, .28, 0);
+  add('planks', slab(w - .1, .06, d - .1), 0, F - .03, 0);
+  const dx = -w / 4, holes = [[dx - .45, dx + .45, 0, 1.95], [w / 8, w / 8 + 1, 1, 1.8], [w / 3, w / 3 + 1, 1, 1.8]];
+  holedWall(add, 'iron', w, H, t, holes, g => g.translate(0, F, d / 2 - t / 2));
+  holedWall(add, 'iron', w, H, t, [[-w / 3 - .5, -w / 3 + .5, 1, 1.8], [w / 4 - .5, w / 4 + .5, 1, 1.8]], g => { g.rotateY(Math.PI); g.translate(0, F, -d / 2 + t / 2); });
+  for (const sx of [-1, 1]) { const g = slab(t, H, d); add('iron', g, sx * (w / 2 - t / 2), F + H / 2, 0); }
+  const roof = slab(w + .2, .05, d + .2); add('iron', roof, 0, F + H + .03, 0);
+  // two steps up to the door and the door hanging open outward
+  add('planks', slab(1, .05, .35), dx, .2, d / 2 + .45); add('planks', slab(1, .05, .35), dx, .4, d / 2 + .2);
+  const dg = slab(.88, 1.9, .04); dg.translate(-.44, .95, 0); dg.rotateY(-1.2 - r() * .5); add('iron', dg, dx + .45, F, d / 2 + .02);
+}
+
+function wheel(add, x, z, R = .55, W = .4) {
+  const g = new THREE.CylinderGeometry(R, R, W, 16); g.rotateX(Math.PI / 2); add('rubber', g, x, R, z);
+  const h = new THREE.CylinderGeometry(R * .45, R * .45, W + .02, 10); h.rotateX(Math.PI / 2); add('metal', h, x, R, z);
+}
+
+function truck(it, r, add, logs) {
+  const L = it.w, f = L / 2, Wt = 2.5, sink = .06 + r() * .1;   // sunk a little into the ground after years standing
+  const y = v => v - sink;
+  // chassis rails, axles, 6x6 wheels (front, rear tandem), all-terrain tyres 1.1 m
+  for (const z of [-.45, .45]) add('rubber', slab(L - .4, .22, .12), -.1, y(.95), z);
+  const xf = f - 1.5, xr = [-f + 1.5, -f + 2.85];
+  for (const x of [xf, ...xr]) { for (const z of [-1, 1]) wheel(add, x, z, .55, .4); const ax = slab(.16, .16, 2); add('rubber', ax, x, y(.55), 0); }
+  // long bonnet, front wings over the wheels, grille, bumper
+  const xb = f - .35;
+  add('metal', slab(1.6, .55, 1.05), xb - .8, y(1.55), 0);
+  for (const z of [-.95, .95]) add('metal', slab(1.3, .06, .55), xf, y(1.22), z);
+  add('metal', slab(.08, .7, 1.0), xb + .02, y(1.45), 0); add('rubber', slab(.02, .5, .8), xb + .07, y(1.45), 0);
+  add('metal', slab(.18, .2, 2.3), f - .1, y(.95), 0);
+  // cab with dark windows
+  const xc0 = xb - 1.6 - 1.4, xc1 = xb - 1.6;
+  add('metal', slab(1.4, 1.35, 2.2), (xc0 + xc1) / 2, y(1.95), 0);
+  add('rubber', slab(.03, .6, 1.9), xc1 + .015, y(2.2), 0);
+  for (const z of [-1.1, 1.1]) add('rubber', slab(.7, .5, .02), (xc0 + xc1) / 2 + .2, y(2.2), z * 1.005);
+  add('metal', slab(1.5, .05, 2.3), (xc0 + xc1) / 2, y(2.65), 0);
+  const bed0 = -f + .1, bed1 = xc0 - .15, bl = bed1 - bed0, bm = (bed0 + bed1) / 2;
+  add('planks', slab(bl, .08, Wt), bm, y(1.3), 0);
+  if (!logs) {
+    // wooden drop sides, then the canvas tarp on its bows; the rear flap is rolled up
+    for (const z of [-1, 1]) add('planks', slab(bl, .6, .05), bm, y(1.64), z * Wt / 2);
+    add('planks', slab(.05, .6, Wt), bed1, y(1.64), 0);
+    for (const z of [-1, 1]) add('canvas', slab(bl, 1.2, .03), bm, y(2.5), z * (Wt / 2 + .02));
+    add('canvas', slab(.03, 1.2, Wt), bed1 + .02, y(2.5), 0);
+    const top = slab(bl + .05, .03, Wt + .08), p = top.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - .06 * (1 - (2 * p.getZ(i) / Wt) ** 2));
+    add('canvas', top, bm, y(3.1), 0);
+    add('canvas', slab(.12, .2, Wt), bed0 + .05, y(2.95), 0);   // the rolled flap
+  } else {
+    // log bunks with stakes, and a load of pine logs
+    for (const x of [bed0 + .6, bm, bed1 - .6]) { add('rubber', slab(.15, .15, Wt), x, y(1.42), 0); for (const z of [-1.15, 1.15]) add('rubber', slab(.1, 1.3, .1), x, y(2.1), z); }
+    for (let row = 0; row < 3; row++) for (let j = 0; j < 5 - row; j++) {
+      const R = .14 + r() * .05, len = bl + .6 + r() * .8, g = new THREE.CylinderGeometry(R, R * 1.08, len, 9);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.2, uv.getY(i) * len / 2.5);
+      g.rotateZ(Math.PI / 2); add('litter', g, bm - .2 + (r() - .5) * .4, y(1.65 + row * .32), (j - (4 - row) / 2) * .4);
+    }
+  }
 }

@@ -11,6 +11,7 @@
 | assets/tex/planks_{d,n,r}.jpg | Poly Haven "Wood Planks Grey" (Rob Tuytel) | CC0 | PBR set: log walls, boards, floors (src/buildings.js) |
 | assets/tex/iron_{d,n,r}.jpg | Poly Haven "Rusty Corrugated Iron" (Charlotte Baglioni) | CC0 | PBR set: roofs, ribs run down the slope |
 | assets/tex/canvas_{d,n,r}.jpg | Poly Haven "Hessian 380" (colormass, Rico Cilliers) | CC0 | PBR set, tinted olive drab: army tents |
+| assets/tex/metal_{d,n,r}.jpg | Poly Haven "Rusty Painted Metal" (Amal Kumar) | CC0 | PBR set, tinted olive: army and logging trucks |
 | assets/models/container.glb | Grab3D "Shipping Container" | CC0 | 20 ft ISO container, 4.2k tris, 512 px; container yard |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; meshopt-simplified 58k -> 1.7k tris; textures 512 px desaturated |
