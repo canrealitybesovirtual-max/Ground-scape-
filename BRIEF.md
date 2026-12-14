@@ -286,3 +286,5 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, loot zones
 - Realism first, from the researched numbers in 2b and 4b (light, sound, body, guns, predator behaviour); research any new system before building it. The look comes from the shader (grade, grain, lens), never from crude geometry.
 - Keep code logical and efficient: no per-frame allocations, no dead code.
 - Short reports to the owner. Ask only for in-game tests.
+
+- Flashlight (user, Dec 14): a scanned plastic torch held in a gloved left hand (rigged WebXR hand, fingers wrapped round the body by solving each joint onto the grip, thumb on the switch, wrist bent). PC: low left in view; VR: in the left controller grip. The light comes from the lens; a faint bezel spill lights the hand.

@@ -69,6 +69,7 @@ function tex(url, srgb = true) {
 }
 // a scanned PBR surface (tools/prep_textures.py): colour, normal relief, roughness. Under a flashlight at a
 // low angle the relief and the wet / dry sheen are what make ground, bark and concrete read as real.
+export const pbrMat = (name, o = {}) => psx(pbr(name, o));   // a scanned PBR set as the game's material
 const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/tex/${name}_d.jpg`), normalMap: tex(`assets/tex/${name}_n.jpg`, false),
   roughnessMap: tex(`assets/tex/${name}_r.jpg`, false), metalness: 0, normalScale: new THREE.Vector2(o.n ?? 1, o.n ?? 1), color: o.color ?? 0xffffff, side: o.side ?? THREE.FrontSide });
 // forest floor: rock shows through where the ground is steep (cliffs, the quarry, cuttings); a low-frequency

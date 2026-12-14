@@ -11,6 +11,9 @@
 | assets/tex/iron_{d,n,r}.jpg | Poly Haven "Rusty Corrugated Iron" (Charlotte Baglioni) | CC0 | PBR set: roofs, ribs run down the slope |
 | assets/tex/canvas_{d,n,r}.jpg | Poly Haven "Hessian 380" (colormass, Rico Cilliers) | CC0 | PBR set, tinted olive drab: army tents |
 | assets/tex/metal_{d,n,r}.jpg | Poly Haven "Rusty Painted Metal" (Amal Kumar) | CC0 | PBR set, tinted olive: army and logging trucks |
+| assets/models/hand_left.glb | WebXR Input Profiles "generic-hand" left (immersive-web/webxr-input-profiles, @webxr-input-profiles/assets 1.0) | MIT | rigged hand; fingers curled round the torch in code (src/hands.js), gloved |
+| assets/models/torch.glb | Poly Haven "Small Plastic Torch" (Abiyyu Panggalih) | CC0 | 3.3k tris, 512 px desaturated, normal + roughness kept; the flashlight, light at its lens |
+| assets/tex/leather_{d,n,r}.jpg | Poly Haven "Fabric Leather 02" (Rob Tuytel) | CC0 | PBR set, tinted dark: gloves |
 | assets/models/container.glb | Grab3D "Shipping Container" | CC0 | 20 ft ISO container, 4.2k tris, 512 px; container yard |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; meshopt-simplified 58k -> 1.7k tris; textures 512 px desaturated |

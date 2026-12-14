@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
-import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY } from './world.js';
+import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat } from './world.js';
+import { torchHand } from './hands.js';
 import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
@@ -49,15 +50,18 @@ renderer.setClearColor(FOG_RAD);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 12), psx(new THREE.MeshBasicMaterial({ color: FOG_RAD, side: THREE.BackSide, depthWrite: false, depthTest: false })));
 sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 
-// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot. On PC it is held low right of the eye;
-// in VR it is in the right hand.
+// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot, held in the gloved left hand (the gun hand is the right).
+// PC: hand and torch low left in view; VR: in the left controller's grip. The light sits at the lens.
 const LIGHT_CD = 3000;
 const flash = new THREE.SpotLight(0xfff2dc, LIGHT_CD, 0, THREE.MathUtils.degToRad(24), .95, 2);
 const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.target.position.set(0, 0, -6);
 const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -6, 0); coneG.rotateX(-Math.PI / 2);
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
-function lampOnHead() { camera.add(lamp); lamp.position.set(.18, -.22, 0); lamp.rotation.set(.02, -.02, 0); }
+const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // the lens (hands.js)
+const spill = new THREE.PointLight(0xfff2dc, 0, .6, 2); spill.position.set(.02, .03, -.13); torchVM.add(spill);   // side spill from the bezel: lights the hand holding it
+torchHand(pbrMat('leather', { color: 0x4a4440, n: 1.2 }), m => gltfMat(m)).then(t => { torchVM.add(t.group); t.group.traverse(o => { o.castShadow = false; }); });
+function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.31); torchVM.rotation.set(.04, .1, -.06); }
 lampOnHead();
 
 const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
@@ -222,23 +226,20 @@ const rays = [0, 1].map(i => { const r = renderer.xr.getController(i); rig.add(r
 const XRAY = { left: null, right: null };
 const handOf = { left: null, right: null };
 const handMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
-const torchMat = psx(new THREE.MeshLambertMaterial({ color: 0x1c1c1e }));
 hands.forEach((g, i) => {
   g.addEventListener('connected', e => {
     handOf[e.data.handedness] = { grip: g, src: e.data };
     W.xrConnect(e.data.handedness, g, rays[i]); XRAY[e.data.handedness] = rays[i];
     g.clear();
-    const glove = new THREE.Mesh(new THREE.BoxGeometry(.085, .045, .11), handMat); glove.position.set(0, -.01, .03); g.add(glove);
-    if (e.data.handedness === 'left') {   // flashlight in the left hand (the gun hand is the right), beam along the aim
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(.017, .02, .16, 10), torchMat); body.rotation.x = Math.PI / 2; body.position.set(0, .01, -.05); g.add(body);
-      if (renderer.xr.isPresenting) { g.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
-    }
+    if (e.data.handedness === 'left') { if (renderer.xr.isPresenting) torchInGrip(g); }   // the gloved hand holding the torch
+    else { const glove = new THREE.Mesh(new THREE.BoxGeometry(.085, .045, .11), handMat); glove.position.set(0, -.01, .03); g.add(glove); }
   });
   g.addEventListener('disconnected', e => { if (handOf[e.data.handedness]?.grip === g) handOf[e.data.handedness] = null; });
 });
+function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, -.005, .015); torchVM.rotation.set(-.6, 0, 0); }   // grip space: palm at the origin, the beam out past the index finger
 renderer.xr.addEventListener('sessionstart', () => {
   start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false;
-  const l = handOf.left; if (l) { l.grip.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
+  const l = handOf.left; if (l) torchInGrip(l.grip);
   rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
 });
 renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; lampOnHead(); rig.rotation.set(0, 0, 0); W.xrEnd(); });
@@ -450,7 +451,7 @@ function frame(now) {
   if (!xr && !ui.open && surv.on) { const t = surv.target(); surv.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
   ui.tick(dt);
   const cell = surv.battery > 20 ? 1 : .15 + .85 * surv.battery / 20;   // the cells sag at the end: the beam yellows and dims
-  flash.intensity = P.flash ? LIGHT_CD * cell : 0; cone.visible = P.flash && !xr;
+  flash.intensity = P.flash ? LIGHT_CD * cell : 0; spill.intensity = P.flash ? .03 * cell : 0; cone.visible = P.flash && !xr;
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
   const ht = net.hostTime();
