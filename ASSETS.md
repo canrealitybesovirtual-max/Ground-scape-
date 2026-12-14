@@ -2,9 +2,12 @@
 
 | File | Source | Licence | Restyle |
 |---|---|---|---|
-| assets/tex/bark.jpg | Poly Haven "Fir Tree 01" bark (Rob Tuytel, Rico Cilliers) | CC0 | 256 px, 60 % saturation (tools/prep_textures.py) |
-| assets/tex/ground.jpg | Poly Haven "Forest Ground 04" | CC0 | 256 px, 60 % saturation |
-| assets/tex/ground2.jpg | Poly Haven "Brown Mud Leaves 01" | CC0 | 256 px, 60 % saturation (not used yet) |
+| assets/tex/ground_{d,n,r}.jpg | Poly Haven "Forest Ground 04" | CC0 | PBR set: colour 1024 px at 60 % saturation, normal 1024, roughness 512 (tools/prep_textures.py) |
+| assets/tex/rock_{d,n,r}.jpg | Poly Haven "Rock Face 03" | CC0 | PBR set, blended onto slopes |
+| assets/tex/gravel_{d,n,r}.jpg | Poly Haven "Gravel Road" | CC0 | PBR set, roads |
+| assets/tex/mud_{d,n,r}.jpg | Poly Haven "Muddy Tracks" | CC0 | PBR set, forest tracks |
+| assets/tex/concrete_{d,n,r}.jpg | Poly Haven "Concrete Wall 007" | CC0 | PBR set, grey-box buildings (world-space UVs) |
+| assets/tex/bark_{d,n,r}.jpg | Poly Haven "Pine Bark" | CC0 | PBR set, trunks and logs |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; meshopt-simplified 58k -> 1.7k tris; textures 512 px desaturated |
 | assets/models/survivor.glb | 3dassets.dev "Gorgehold Scout" (AI-made, 74-joint rig, idle / walk / run / grasp clips) | CC0 | other players' body; simplified 98k -> 25k tris, textures 512 px desaturated |

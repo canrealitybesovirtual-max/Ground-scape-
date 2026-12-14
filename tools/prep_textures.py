@@ -1,15 +1,16 @@
-# Restyles CC0 Poly Haven scans for Ground-scape: 256 px (PSX texel density), slight desaturation.
-# Usage: python3 tools/prep_textures.py <download dir>
+# Restyles CC0 Poly Haven PBR scans for Ground-scape: colour 1024 px, 40 % desaturated (the night palette);
+# normal (OpenGL) 1024 px; roughness 512 px. Output assets/tex/<name>_d / _n / _r.jpg.
+# Usage: python3 tools/prep_textures.py <dir with the Poly Haven 1k jpg downloads>
 import sys, os
 from PIL import Image, ImageEnhance
 src = sys.argv[1]; out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'tex')
-jobs = {  # source file -> output name, size
-  'fir_tree_01_bark_diff_1k.jpg': ('bark.jpg', 256),
-  'forest_ground_04_diff_1k.jpg': ('ground.jpg', 256),
-  'brown_mud_leaves_01_diff_1k.jpg': ('ground2.jpg', 256),
+SETS = {   # Poly Haven id -> game name
+  'forest_ground_04': 'ground', 'rock_face_03': 'rock', 'gravel_road': 'gravel', 'muddy_tracks': 'mud',
+  'concrete_wall_007': 'concrete', 'pine_bark': 'bark',
 }
-for f, (o, s) in jobs.items():
-    im = Image.open(os.path.join(src, f)).convert('RGB').resize((s, s), Image.LANCZOS)
-    im = ImageEnhance.Color(im).enhance(0.6)
-    im.save(os.path.join(out, o), quality=88)
-    print(o)
+for pid, name in SETS.items():
+    d = Image.open(os.path.join(src, f'{pid}_diff_1k.jpg')).convert('RGB').resize((1024, 1024), Image.LANCZOS)
+    ImageEnhance.Color(d).enhance(0.6).save(os.path.join(out, f'{name}_d.jpg'), quality=86)
+    Image.open(os.path.join(src, f'{pid}_nor_gl_1k.jpg')).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(out, f'{name}_n.jpg'), quality=90)
+    Image.open(os.path.join(src, f'{pid}_rough_1k.jpg')).convert('L').resize((512, 512), Image.LANCZOS).save(os.path.join(out, f'{name}_r.jpg'), quality=88)
+    print(name)

@@ -30,8 +30,9 @@ export { psx };
 // Wind sway: world wind (x, z, speed in m/s) and time, shared by every swaying material. Bending
 // grows with height above the plant's base (cantilever), so a trunk and its crown move together.
 export const SWAY = { uWind: { value: new THREE.Vector3() }, uTime: { value: 0 } };
-function psx(mat, sway = 0, flutter = 0) {
+function psx(mat, sway = 0, flutter = 0, extra = null, key = '') {
   mat.onBeforeCompile = sh => {
+    extra?.(sh);
     sh.uniforms.uSnap = SNAP; Object.assign(sh.uniforms, LOOK, SWAY);
     sh.fragmentShader = LOOK_GLSL + '\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + LOOK_XR_TAIL);
     let vs = 'uniform vec2 uSnap; uniform float uXR; uniform vec3 uWind; uniform float uTime;\n' + sh.vertexShader;
@@ -55,16 +56,33 @@ function psx(mat, sway = 0, flutter = 0) {
     sh.vertexShader = vs.replace('#include <project_vertex>',
       '#include <project_vertex>\n if (uXR < .5) gl_Position.xy = floor(gl_Position.xy / gl_Position.w * uSnap + .5) / uSnap * gl_Position.w;');
   };
-  mat.customProgramCacheKey = () => 'psx' + sway + '_' + flutter;
+  mat.customProgramCacheKey = () => 'psx' + sway + '_' + flutter + key;
   return mat;
 }
 
 // ---------- textures ----------
 const loader = new THREE.TextureLoader();
-function tex(url, rep) {
-  const t = loader.load(url); t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  if (rep) t.repeat.set(rep, rep); return t;
+function tex(url, srgb = true) {
+  const t = loader.load(url); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+// a scanned PBR surface (tools/prep_textures.py): colour, normal relief, roughness. Under a flashlight at a
+// low angle the relief and the wet / dry sheen are what make ground, bark and concrete read as real.
+const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/tex/${name}_d.jpg`), normalMap: tex(`assets/tex/${name}_n.jpg`, false),
+  roughnessMap: tex(`assets/tex/${name}_r.jpg`, false), metalness: 0, normalScale: new THREE.Vector2(o.n ?? 1, o.n ?? 1), color: o.color ?? 0xffffff, side: o.side ?? THREE.FrontSide });
+// forest floor: rock shows through where the ground is steep (cliffs, the quarry, cuttings); a low-frequency
+// tint from the same scan breaks up its 3 m repeat
+const ROCK = { d: null, n: null, r: null };
+function groundBlend(sh) {
+  sh.uniforms.rockD = { value: ROCK.d }; sh.uniforms.rockN = { value: ROCK.n }; sh.uniforms.rockR = { value: ROCK.r };
+  sh.vertexShader = 'varying vec3 vWN;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal);');
+  sh.fragmentShader = 'varying vec3 vWN; uniform sampler2D rockD, rockN, rockR;\n' + sh.fragmentShader
+    .replace('#include <map_fragment>', `float rk = smoothstep(.8, .6, normalize(vWN).y);
+ vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(rockD, vMapUv * .5), rk);
+ sampledDiffuseColor.rgb *= .78 + .44 * texture2D(map, vMapUv * .061 + .37).g;
+ diffuseColor *= sampledDiffuseColor;`)
+    .replace('texture2D( normalMap, vNormalMapUv ).xyz', 'mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(rockN, vNormalMapUv * .5).xyz, rk)')
+    .replace('texture2D( roughnessMap, vRoughnessMapUv )', 'mix(texture2D(roughnessMap, vRoughnessMapUv), texture2D(rockR, vRoughnessMapUv * .5), rk)');
 }
 // Alpha cards drawn at high resolution (the scan's twig sheet has no alpha). Fine strokes so a spray
 // held up to the face still reads as hundreds of needles, not blocks.
@@ -260,15 +278,26 @@ function trunkGeo(kind, h) {
   return g;
 }
 
+// texture coordinates in world metres on each face's own plane (boxes of any size get the same texel size)
+function worldUV(g, m) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    if (ay >= ax && ay >= az) uv.setXY(i, p.getX(i) / m, p.getZ(i) / m);
+    else if (ax >= az) uv.setXY(i, p.getZ(i) / m, p.getY(i) / m); else uv.setXY(i, p.getX(i) / m, p.getY(i) / m);
+  }
+}
+
 export function buildWorld(scene) {
   const mats = {};
-  mats.ground = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground.jpg'), color: 0x8a8a8a }));
-  mats.road = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground2.jpg'), color: 0x8c8880 }));
-  mats.track = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/ground2.jpg'), color: 0x6c6860 }));
-  mats.water = psx(new THREE.MeshLambertMaterial({ color: 0x0a0e14, side: THREE.DoubleSide }));
-  mats.grey = psx(new THREE.MeshLambertMaterial({ color: 0x8a8a86 }));   // grey-box: replaced by restyled models in step 11
-  mats.bark = psx(new THREE.MeshLambertMaterial({ map: tex('assets/tex/bark.jpg') }), .0011);
-  mats.litter = psx(new THREE.MeshLambertMaterial({ map: mats.bark.map }));   // twigs and logs on the ground: no sway
+  Object.assign(ROCK, { d: tex('assets/tex/rock_d.jpg'), n: tex('assets/tex/rock_n.jpg', false), r: tex('assets/tex/rock_r.jpg', false) });
+  mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
+  mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
+  mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
+  mats.water = psx(new THREE.MeshStandardMaterial({ color: 0x0a0e14, roughness: .08, metalness: 0, side: THREE.DoubleSide }));   // still black water: only reflections of lights
+  mats.grey = psx(pbr('concrete', { color: 0x9a9a96 }));   // grey-box concrete until each building gets its restyled model
+  mats.bark = psx(pbr('bark', { n: 1.4 }), .0011);
+  mats.litter = psx(pbr('bark', { n: 1.4 }));   // twigs and logs on the ground: no sway
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
   mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .012, .02);
   mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03);
@@ -408,7 +437,8 @@ function greybox(scene, mats, solids) {
       }
     }
     if (!geos.length) continue;
-    const mesh = new THREE.Mesh(mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)), mats.grey);
+    const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)); worldUV(merged, 2.5);
+    const mesh = new THREE.Mesh(merged, mats.grey);
     mesh.geometry.computeBoundingSphere(); const bs = mesh.geometry.boundingSphere;
     mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = 'greybox ' + A.name;
     scene.add(mesh); solids.push(mesh);
@@ -429,7 +459,8 @@ function loadModels(scene, solids) {
         if (!o.isMesh) return;
         const m = o.material, map = m.map || null;
         if (map) map.anisotropy = 8;
-        o.material = psx(new THREE.MeshLambertMaterial({ map, color: m.color, side: THREE.DoubleSide, alphaTest: map && m.transparent ? .5 : 0 }));
+        o.material = psx(new THREE.MeshStandardMaterial({ map, color: m.color, normalMap: m.normalMap, roughnessMap: m.roughnessMap, roughness: m.roughness ?? 1,
+          metalness: m.metalnessMap ? 0 : Math.min(m.metalness ?? 0, .3), side: THREE.DoubleSide, alphaTest: map && m.transparent ? .5 : 0 }));   // the model's own PBR maps
         solids.push(o);
       });
       root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);

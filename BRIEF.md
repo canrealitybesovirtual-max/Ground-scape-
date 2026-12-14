@@ -19,7 +19,7 @@ Ground-scape is a first-person survival horror sandbox for PC (mouse and keyboar
 - **PSX feel:**
   - vertex snapping to a low-res grid (subtle, scaled with distance)
   - affine-looking texture wobble on large surfaces
-  - textures at most 256 px with nearest filtering
+  - PBR surfaces (user, Dec 14): scanned colour + normal + roughness maps on the ground, rock slopes, roads, tracks, bark and buildings; the palette ramp, grain and vertex snap keep the PSX feel
   - no anti-aliasing
   - slight colour banding
 - **Night only:**
@@ -126,9 +126,9 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
 - Every asset gets a credit line and its licence in `ASSETS.md`. CC0 first; CC-BY only with a credit. No unclear licences.
 - **Restyle pipeline** (`tools/`, Node + gltf-transform):
   - Decimate to a PSX budget: props 300-2k triangles, trees 1-3k, the creature 8-15k, viewmodel weapon 6-12k.
-  - Shrink textures to 128-256 px with nearest filtering.
+  - Textures 512-1024 px; keep normal and roughness maps (PBR).
   - Bake a darker, desaturated albedo.
-  - Keep the normal map only on the viewmodel.
+  - Search the asset libraries for a GLB every time something is designed (user rule).
   - Meshopt-compress.
   - The in-game shader does the rest (palette grade, grain, vertex snap), so source assets keep real proportions and real-world scale in metres.
 - Every building is a found GLB (never hand-made boxes), restyled with tools/restyle_glb.mjs: doors and glass removed so it can be entered, walls and floors used for collision.
