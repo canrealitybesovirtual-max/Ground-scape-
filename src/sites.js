@@ -131,14 +131,16 @@ export const SITES = {
   ] },
   10: { ext: 140, items: [
     { t: 'c', k: 'scar', n: 'burn scar', x: 0, z: 0, r: 30 },
-    { t: 'b', n: 'Nose section', x: -24, z: -16, w: 12, d: 5, r: .55, h: 5, k: 'steel' },
-    { t: 'b', n: 'Mid fuselage (cargo hold)', x: 0, z: 0, w: 16, d: 5, r: .5, h: 5, k: 'steel', door: 'S' },
-    { t: 'b', n: 'Tail section', x: 24, z: 16, w: 12, d: 5, r: .75, h: 9, k: 'steel' },
-    { t: 'b', n: 'Wing (attached)', x: -10, z: 12, w: 4, d: 22, r: .5, h: 1, k: 'steel' },
-    { t: 'b', n: 'Wing (torn off)', x: 32, z: -22, w: 4, d: 18, r: 1.1, h: 1, k: 'steel' },
-    { t: 'o', k: 'loot', n: 'marked military crate', x: 6, z: 8 },
+    // the burnt An-12 (a model in five pieces, tools/make_an12_wreck.mjs) strewn along its path from the SW: tail torn
+    // off first, the right wing ripped away, the hold with the left wing beside it, the cockpit slid on furthest
+    { t: 'b', n: 'Tail section', x: -13, z: -9, w: 11.6, d: 11.7, r: 3.47, h: 8.4, k: 'steel', glb: 'an12_tail' },
+    { t: 'b', n: 'Wing (torn off)', x: -10, z: 18, w: 7.7, d: 12.9, r: 4.97, h: 4.5, k: 'steel', glb: 'an12_wingR' },
+    { t: 'b', n: 'Mid fuselage (cargo hold)', x: 2, z: 2, w: 15.3, d: 6.3, r: 3.77, h: 4.6, k: 'steel', glb: 'an12_mid' },
+    { t: 'b', n: 'Wing (attached)', x: 8.8, z: -7.4, w: 7.7, d: 16.7, r: 3.77, h: 4.2, k: 'steel', glb: 'an12_wingL' },
+    { t: 'b', n: 'Nose section', x: 17, z: 13, w: 8.9, d: 3.9, r: 4.12, h: 4.3, k: 'steel', glb: 'an12_nose' },
+    { t: 'o', k: 'loot', n: 'marked military crate (thrown out of the hold)', x: -5.5, z: -3.3 },
     { t: 'p', k: 'track', n: 'snapped trees (approach path of the crash)', pts: [[-60, -40], [-30, -18]] },
-    ...[[14, -10], [-14, 22], [36, 0], [-36, -2]].map(([x, z]) => ({ t: 'o', k: 'debris', n: 'debris', x, z })),
+    ...[[24, -2], [-24, 26], [36, 10], [-34, -4]].map(([x, z]) => ({ t: 'o', k: 'debris', n: 'debris', x, z })),
   ] },
   11: { ext: 230, items: [
     // the gravel loop is the main street (from the north-west bend south to the checkpoint)

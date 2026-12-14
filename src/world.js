@@ -507,7 +507,7 @@ function loadModels(scene, solids) {
       const root = g.scene.clone(true);
       root.traverse(o => {
         if (!o.isMesh) return;
-        o.material = gltfMat(o.material, THREE.DoubleSide);
+        o.material = gltfMat(o.material, THREE.DoubleSide); o.material.vertexColors = !!o.geometry.attributes.color;   // the wreck's soot is in its vertex colours
         solids.push(o);
       });
       root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
