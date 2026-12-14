@@ -44,6 +44,12 @@ Rejected: 3dassets.dev "Abandoned Telephone Exchange" (CC0, AI-generated flat bo
 - assets/models/excavator.glb: "Excavator caterpillar 323d" by Hamid Bairouk (BlenderKit, Royalty Free, free tier). 1.37M triangles cut to ~90k: tools/restyle_glb.mjs --ratio .03 --err .05 --tex 256, tools/sloppy_glb.mjs .1 20000 (track chains), tools/join_glb.mjs, tools/sloppy_glb.mjs .15 20000, tools/quantize_glb.mjs. 64 draws, 3.7 MB.
 - assets/models/plankwall.glb: "Wooden Door" by REAL SCANS (BlenderKit, Royalty Free, free tier), a photo-scanned weathered plank panel with battens; restyle_glb.mjs --ratio .05 --tex 512 (2.5k triangles). Player-built walls, doorways and doors are cut from it in src/build.js.
 - assets/models/padlock.glb: "Rusty Old Vintage Metal Padlock" by Robert Restu Pambudi (BlenderKit, Royalty Free, free tier), real size (4 x 6 cm); restyle_glb.mjs --ratio .4 --tex 256.
+- assets/models/worklight.glb: "Flood Lights" (standing_single only), Poly Haven, CC0; restyle_glb.mjs --ratio .25 --tex 512 (2.8k triangles). Placed work light (src/things.js).
+- assets/models/walllamp.glb: "Industrial Wall Lamp", Poly Haven, CC0; restyle_glb.mjs --ratio .5 --tex 512 (2.8k triangles), mount face at z 0. Placed wall lamp.
+- assets/models/lantern.glb: "Lantern 01", Poly Haven, CC0; restyle_glb.mjs --ratio .15 --tex 512 (6.5k triangles). Placed kerosene lantern.
+- assets/models/table.glb: "Painted Wooden Table", Poly Haven, CC0; --tex 512 (600 triangles). Furniture built in building mode.
+- assets/models/chair.glb: "Painted Wooden Chair 02", Poly Haven, CC0; --tex 512 (1.2k triangles).
+- assets/models/rack.glb: "Worn Metal Rack", Poly Haven, CC0; restyle_glb.mjs --ratio .6 --tex 512 (3.8k triangles).
 Building tools: tools/restyle_glb.mjs, sloppy_glb.mjs, join_glb.mjs, quantize_glb.mjs (gltf-transform, meshoptimizer, sharp, draco3dgltf).
 Rejected for players: BlenderKit "Special Sniper Soldier" (royalty-free, Auto-Rig Pro rig of 367 bones with constraints that do not export, too hard to drive).
 Suppressors, stripper clip strip, muzzle flash, bullet holes: drawn in code (src/weapons.js). All gun and body sounds are synthesised (src/audio.js).

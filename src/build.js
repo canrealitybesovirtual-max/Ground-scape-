@@ -8,6 +8,7 @@
 //   door: plank door cut from the same scan, hinged in a doorway; a scanned padlock (assets/models/padlock.glb) locks it
 //   stairs: a straight flight from a deck up one storey; ceiling / triangle ceiling: the next storey's floor
 //   roof: a corrugated iron lean-to roof on purlins
+//   table, chair, shelf rack: furniture, placed by things.js on any level place
 // Every piece has health in joules of bullet energy (raiding); a piece that falls takes down what stood on it.
 // The host owns the buildings, saves them with the world and sends them to whoever joins.
 import * as THREE from 'three';
@@ -32,9 +33,12 @@ export const PIECES = {
   ceiling: { n: 'Ceiling', cost: { boards: 3, nails: 1 }, hp: 70000, deck: 'sq' },
   ceilTri: { n: 'Triangle ceiling', cost: { boards: 2, nails: 1 }, hp: 50000, deck: 'tri' },
   roof: { n: 'Iron roof', cost: { boards: 1, sheet: 2, nails: 1 }, hp: 40000 },
+  table: { n: 'Table', cost: { boards: 3, nails: 1 }, thing: true },   // furniture: placed by things.js on any level place
+  chair: { n: 'Chair', cost: { boards: 1, nails: 1 }, thing: true },
+  rack: { n: 'Shelf rack', cost: { sheet: 1, nails: 1 }, thing: true },
 };
 const ORDER = Object.keys(PIECES), KEY = 'gs.build.v2';
-const PID = (() => { let p = +localStorage.getItem('gs.pid'); if (!p) { p = (Math.random() * 2 ** 31) | 0 || 1; localStorage.setItem('gs.pid', p); } return p; })();   // you, across sessions
+export const PID = (() => { let p = +localStorage.getItem('gs.pid'); if (!p) { p = (Math.random() * 2 ** 31) | 0 || 1; localStorage.setItem('gs.pid', p); } return p; })();   // you, across sessions
 const isDeck = t => !!PIECES[t].deck, isEdge = t => !!PIECES[t].edge, high = t => t === 'ceiling' || t === 'ceilTri' || t === 'roof';
 // a deck's edges in its own frame: [midpoint x, z, outward normal angle]; direction of angle a is (sin a, cos a)
 const R3 = S / Math.sqrt(3);
@@ -87,7 +91,7 @@ const beam = (a, c, w, h) => {   // a timber from point a to point c (w across, 
 };
 
 export function makeBuild(o) {
-  // o: { scene, solids, heightAt, treesNear, surv, net, msg, audio, P, aimFrom(origin, dir), xr() }
+  // o: { scene, solids, heightAt, treesNear, surv, net, msg, audio, P, aimFrom(origin, dir), xr(), things }
   const B = { on: false, piece: 0, rot: 0, list: [], byU: new Map(), seed: 0, sol: [], doors: [] };   // sol / doors: the pieces' meshes, for aiming
   const mats = { planks: pbrMat('planks', { color: 0x8c867e, n: 1.3 }), logs: pbrMat('bark', { color: 0x6e6a62, n: 1.2 }), block: pbrMat('concrete', { color: 0x7e7c78, n: 1.2 }),
     iron: pbrMat('cladding', { color: 0x8a8884, n: 1.4, side: THREE.DoubleSide }), metal: pbrMat('iron', { color: 0x5a5652, n: 1 }) };
@@ -325,6 +329,12 @@ export function makeBuild(o) {
   B.select = i => { if (i >= 0 && i < ORDER.length) { B.piece = i; B.rot = 0; drawBar(); } };
   B.turn = () => { B.rot++; };
   B.place = () => {
+    if (PIECES[ORDER[B.piece]].thing) {   // furniture goes to things.js
+      const q = o.things.preview(ORDER[B.piece], B.rot); if (!q) return;
+      if (!q.ok) { o.msg(q.why); o.audio.mech('dry'); return; }
+      if (!o.surv.consume(PIECES[q.k].cost)) { o.msg(`Not enough: ${costText(q.k)}`); o.audio.mech('dry'); return; }
+      o.things.put(q); drawBar(); return;
+    }
     const q = plan(ORDER[B.piece]); if (!q) return;
     if (!q.ok) { o.msg(q.why); o.audio.mech('dry'); return; }
     const t = q.t; if (!o.surv.consume(PIECES[t].cost)) { o.msg(`Not enough: ${costText(t)}`); o.audio.mech('dry'); return; }
@@ -333,17 +343,20 @@ export function makeBuild(o) {
   };
   B.demolish = () => {   // your own piece, aimed at: down again, the materials back in your gear (what stood on it falls)
     o.aimFrom(_o, _d); ray.set(_o, _d); ray.far = 6; _hits.length = 0; ray.intersectObjects(B.sol, false, _hits);
-    const b = _hits[0]?.object.userData.build; if (!b) return;
-    if (b.own !== PID) { o.msg('Not yours to take down'); return; }
+    const b = _hits[0]?.object.userData.build; if (!b) return o.things.takeAt();   // or a placed thing
+    if (b.own !== PID) { o.msg('Not yours to take down'); return true; }
     o.surv.give(Object.entries(PIECES[b.t].cost).flatMap(([id, n]) => Array(n).fill(id)));
     if (b.lock) o.surv.give(['padlock']);
-    send({ op: 'bdel', u: b.u }); o.msg(`${PIECES[b.t].n} taken down`); drawBar();
+    send({ op: 'bdel', u: b.u }); o.msg(`${PIECES[b.t].n} taken down`); drawBar(); return true;
   };
-  let ghost = {}, ghostKey = '';
+  let ghost = {}, ghostKey = '', furn = false;
   function ghostTick() {
-    if (!B.on) { if (B.ghost) B.ghost.visible = false; return; }
+    if (!B.on) { if (B.ghost) B.ghost.visible = false; if (furn) { furn = false; o.things.preview(null); } return; }
     if (!o.surv.has('hammer')) { B.toggle(); return; }
-    const t = ORDER[B.piece], q = plan(t);
+    const t = ORDER[B.piece];
+    if (PIECES[t].thing) { if (B.ghost) B.ghost.visible = false; furn = true; o.things.preview(t, B.rot); return; }
+    if (furn) { furn = false; o.things.preview(null); }
+    const q = plan(t);
     if (ghostKey !== t) { if (B.ghost) o.scene.remove(B.ghost); B.ghost = ghost[t] ??= makeGhost(t); o.scene.add(B.ghost); ghostKey = t; }
     if (!q) { B.ghost.visible = false; return; }
     B.ghost.visible = true; B.ghost.position.set(q.x, q.y, q.z); B.ghost.rotation.y = q.r;
@@ -401,7 +414,7 @@ export function makeBuild(o) {
   }
   function remove(b) {
     if (!B.byU.has(b.u)) return;
-    o.scene.remove(b.mesh); unsolid(b); B.list.splice(B.list.indexOf(b), 1); B.byU.delete(b.u); B.dirty = true;
+    o.scene.remove(b.mesh); unsolid(b); B.list.splice(B.list.indexOf(b), 1); B.byU.delete(b.u); B.dirty = true; o.things.gone(b.u);   // what stood or hung on it falls
     o.audio.mech('drop', b.mesh.position);
   }
   B.onNet = (m, from) => {

@@ -42,13 +42,19 @@ export const ITEMS = {
   nails: { n: 'Box of nails (1 kg)', s: 'Nails', w: 1, h: 1, kg: 1, v: 900, k: 'build' },
   sheet: { n: 'Corrugated iron sheet (1 x 2 m)', s: 'Iron sheet', w: 2, h: 3, kg: 8.5, v: 1800, k: 'build' },
   padlock: { n: 'Padlock with key', s: 'Padlock', w: 1, h: 1, kg: .3, v: 6000, k: 'build' },
+  // things to place (src/things.js): a generator, lamps on cables, a lantern
+  generator: { n: 'Petrol generator (2.8 kW)', s: 'Generator', w: 3, h: 3, kg: 42, v: 48000, k: 'place' },
+  worklight: { n: 'Halogen work light (500 W)', s: 'Work light', w: 2, h: 4, kg: 4.5, v: 7000, k: 'place' },
+  walllamp: { n: 'Bulkhead wall lamp (60 W)', s: 'Wall lamp', w: 2, h: 2, kg: 1.3, v: 3500, k: 'place' },
+  lantern: { n: 'Kerosene hurricane lantern', s: 'Lantern', w: 2, h: 2, kg: 1, v: 4000, k: 'place' },
+  cable: { n: 'Extension cable (20 m)', s: 'Cable', w: 2, h: 2, kg: 2.4, v: 2600, k: 'place' },
   saw: { n: 'Chainsaw chain', s: 'Saw chain', w: 1, h: 1, kg: .45, v: 5200, k: 'loot' },
 };
 
 // loot pools: [item id, weight]; containers draw 1-cap items from their pool
 export const POOLS = {
-  low: [['boards', 4], ['nails', 4], ['sheet', 2], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1]],
-  mid: [['boards', 2], ['nails', 3], ['sheet', 1], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1]],
+  low: [['boards', 4], ['nails', 4], ['sheet', 2], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1], ['walllamp', 2], ['lantern', 2], ['cable', 3]],
+  mid: [['boards', 2], ['nails', 3], ['sheet', 1], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1], ['generator', 1], ['worklight', 2], ['walllamp', 2], ['cable', 2], ['fuel', 2]],
   med: [['dressing', 6], ['tourniquet', 4], ['splint', 3], ['analgin', 5], ['ai2', 3], ['water', 2]],
   mil: [['ammo762', 6], ['clip762', 5], ['mag9', 3], ['ammo9', 4], ['flare', 3], ['tourniquet', 2], ['ai2', 2], ['binocs', 2], ['docs', 2], ['keyBunkerE', 1], ['battery', 3]],
   high: [['chain', 3], ['docs', 3], ['watch', 3], ['roubles', 4], ['keyBunkerE', 2], ['flare', 2], ['binocs', 2], ['medal', 2]],
@@ -67,7 +73,7 @@ export const BOXES = {   // container kinds: grid size, pool, items, search seco
 
 export const itemKg = it => { const I = ITEMS[it.id]; return I.kg + (I.per || 0) * (it.n || 0); };
 export const itemV = it => { const I = ITEMS[it.id]; return I.stack ? Math.round(I.v * (it.n || 0) / I.stack) : I.v; };
-export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : I.n; };
+export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : it.id === 'fuel' ? `Fuel can (${(it.n ?? 10).toFixed(1)} l)` : it.id === 'generator' ? `${I.n}, ${(it.n ?? 0).toFixed(1)} l in the tank` : it.id === 'lantern' ? `${I.n}, ${(it.n ?? 6).toFixed(1)} h of oil` : I.n; };
 
 // seeded random (mulberry32)
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

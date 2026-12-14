@@ -19,7 +19,8 @@ import { makeWeapons } from './weapons.js';
 import { makeSurvival } from './survival.js';
 import { makeInvUI } from './invui.js';
 import { ITEMS } from './items.js';
-import { makeBuild } from './build.js';
+import { makeBuild, PID } from './build.js';
+import { makeThings } from './things.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -82,8 +83,8 @@ const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
 const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d),
-  onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); } } });
-const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']);
+  onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : THING_OPS.has(m.op) ? things : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); net.rsend(things.snapshot(), slot); } } });
+const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']), THING_OPS = new Set(['tput', 'tset', 'tdel', 'tworld']);
 let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
@@ -151,15 +152,17 @@ addEventListener('keydown', e => {
     navigator.clipboard?.writeText(line).catch(() => {}); console.log(line); msg('Copied for crates.js: ' + line, 8);
   }
   if (body.dead || e.repeat || !surv.on) return;
-  if (e.code === 'KeyE') { if (ui.open) ui.hide(); else if (!torchPickPC()) { const d = build.doorAt(); if (d) build.useDoor(d); else interact(); } }
+  if (e.code === 'Escape' && things.cancel()) return;
+  if (things.placing() && e.code === 'KeyR') { things.turn(); return; }
+  if (e.code === 'KeyE') { if (ui.open) ui.hide(); else if (!torchPickPC()) { const d = build.doorAt(); if (d) build.useDoor(d); else if (!things.useAt()) interact(); } }
   if (e.code === 'KeyH') { if (!build.on) W.select(null); build.toggle(); }
   if (e.code === 'KeyQ' && build.on) build.next(1);
   if (build.on) {   // building: number keys pick the piece, R turns it, X takes your piece down
     if (/^Digit[1-9]$/.test(e.code)) { build.select(+e.code.slice(5) - 1); return; }
     if (e.code === 'KeyR') { build.turn(); return; }
-    if (e.code === 'KeyX') { build.demolish(); return; }
+    if (e.code === 'KeyX') { build.demolish(); return; }   // a building piece, or a placed thing
   }
-  if (e.code === 'KeyX' && !body.dead) { if (TORCH.at === 'ground') torchPickPC(); else torchDrop(.45); }
+  if (e.code === 'KeyX' && !body.dead && !things.takeAt()) { if (TORCH.at === 'ground') torchPickPC(); else torchDrop(.45); }
   if (e.code === 'KeyG') useFirst(['flare']);
   if (e.code === 'Digit1') W.select('pistol');
   if (e.code === 'Digit2') W.select('rifle');
@@ -176,7 +179,7 @@ addEventListener('mousemove', e => {
   P.yaw -= e.movementX * k; P.pitch = THREE.MathUtils.clamp(P.pitch - e.movementY * k, -1.45, 1.45);
 });
 addEventListener('wheel', e => { if (build.on && document.pointerLockElement === renderer.domElement) build.next(Math.sign(e.deltaY)); });
-addEventListener('mousedown', e => { if (document.pointerLockElement !== renderer.domElement || body.dead) return; if (e.button === 0 && build.on) { build.place(); return; } if (e.button === 0) W.trigger(true); if (e.button === 2) W.aiming = true; });
+addEventListener('mousedown', e => { if (document.pointerLockElement !== renderer.domElement || body.dead) return; if (things.placing()) { if (e.button === 0) things.place(); if (e.button === 2) things.cancel(); return; } if (e.button === 0 && build.on) { build.place(); return; } if (e.button === 0) W.trigger(true); if (e.button === 2) W.aiming = true; });
 addEventListener('mouseup', e => { if (e.button === 0) W.trigger(false); if (e.button === 2) W.aiming = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 // --- body and guns (BRIEF step 6)
@@ -192,7 +195,7 @@ const survOpt = { scene, camera, audio, body, net, P, heightAt, floorY, msg, ava
     if (renderer.xr.isPresenting) { rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; }
     if (fresh) msg('You wake up in the cold. Find light, ammunition, something to eat.', 6);
   } };
-survOpt.onUse = it => build.useItem(it);
+survOpt.onUse = it => it.id === 'hammer' || it.id === 'padlock' ? build.useItem(it) : things.useItem(it);
 const surv = makeSurvival(survOpt);
 const ui = makeInvUI({ world: surv, msg, audio, P, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
 scene.add(ui.sheet);
@@ -221,8 +224,10 @@ const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, h
   haptic: (k, ms) => handOf.right?.src.gamepad?.hapticActuators?.[0]?.pulse(k, ms) });
 // building with a hammer (build.js): aimed with the view, in VR with the right hand's ray
 const _ao = new THREE.Vector3();
-const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio, P, xr: () => renderer.xr.isPresenting,
-  aimFrom: (p, d) => { const r = renderer.xr.isPresenting && XRAY.right; if (r) { r.getWorldPosition(p); r.getWorldDirection(_ao); d.copy(_ao).negate(); } else { camera.getWorldPosition(p); camera.getWorldDirection(d); } } });
+const aimFrom = (p, d) => { const r = renderer.xr.isPresenting && XRAY.right; if (r) { r.getWorldPosition(p); r.getWorldDirection(_ao); d.copy(_ao).negate(); } else { camera.getWorldPosition(p); camera.getWorldDirection(d); } };
+// placed things (things.js): the generator, lamps on cables, the lantern, furniture
+const things = makeThings({ scene, solids, heightAt, floorY, surv, net, msg, audio, P, pid: PID, aimFrom, xr: () => renderer.xr.isPresenting, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
+const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio, P, xr: () => renderer.xr.isPresenting, aimFrom, things });
 const load = () => KIT_KG + W.carried() + surv.weight();
 const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
 const deadEl = document.getElementById('dead');
@@ -296,11 +301,11 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
 }
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
-const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); } };
+const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('play').onclick = enter;
-document.getElementById('hostBtn').onclick = () => { audio.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); } };
+document.getElementById('hostBtn').onclick = () => { audio.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('joinBtn').onclick = () => { audio.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
-{ const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
+{ const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
 renderer.domElement.addEventListener('click', () => { audio.start(); if (!renderer.xr.isPresenting && !ui.open) renderer.domElement.requestPointerLock(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
@@ -375,10 +380,11 @@ function xrUpdate(dt) {
   } else if (!body.dead && surv.on) {
     if (pressed('right', 3)) { if (build.on) build.demolish(); else toggleGear(); }
     const t = surv.target(), L = handOf.left;
-    if (L && XE.left) { L.grip.getWorldPosition(_hp); const d = build.doorNear(_hp, .9); if (d) { XE.left = false; build.useDoor(d); } }   // left grip at a door: open or close it
+    if (L && XE.left) { L.grip.getWorldPosition(_hp); const d = build.doorNear(_hp, .9); if (d) { XE.left = false; build.useDoor(d); } else if (things.useNear(_hp)) XE.left = false; }   // left grip at a door: open or close it; at a thing: use it
     if (t && !t.gen && L && XE.left) { L.grip.getWorldPosition(_hp); if (Math.hypot(_hp.x - t.x, _hp.z - t.z) < .9) { XE.left = false; interact(); } }
     surv.useGen(dt, !!(t?.gen && (handOf.left?.src.gamepad?.buttons[1]?.pressed)));
-    if (build.on) { if (pressed('right', 0)) build.place(); if (pressed('right', 4)) build.next(1); if (pressed('right', 5)) build.toggle(); if (XE.right) { XE.right = false; build.turn(); } }   // building: right trigger builds, A next piece, right grip turns, right stick click takes down, B done
+    if (things.placing()) { if (pressed('right', 0)) things.place(); if (pressed('right', 5)) things.cancel(); if (XE.right) { XE.right = false; things.turn(); } }   // a thing in hand: right trigger places, grip turns, B cancels
+    else if (build.on) { if (pressed('right', 0)) build.place(); if (pressed('right', 4)) build.next(1); if (pressed('right', 5)) build.toggle(); if (XE.right) { XE.right = false; build.turn(); } }   // building: right trigger builds, A next piece, right grip turns, right stick click takes down, B done
     else W.xrHands(dt, XGP, { left: TORCH.at === 'left', right: TORCH.at === 'right' });
   }
   // comfort vignette while the stick moves you or turns you smoothly
@@ -522,7 +528,7 @@ const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : 
 const scopeEl = document.getElementById('scope');
 const hintEl = document.getElementById('hint'); let hintTxt = '';
 function hint(t) {   // what E would do, for what is in reach
-  const s = build.on ? '' : build.hint() || (torchNearPC() ? 'E · pick up the flashlight' : !t ? '' : t.gen ? (surv.gen ? 'generator running' : 'hold E · start the generator') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`);
+  const s = build.on ? '' : things.hint() || build.hint() || (torchNearPC() ? 'E · pick up the flashlight' : !t ? '' : t.gen ? (surv.gen ? 'generator running' : 'hold E · start the generator') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`);
   if (s !== hintTxt) { hintTxt = s; hintEl.textContent = s; }
 }
 
@@ -541,7 +547,7 @@ function frame(now) {
   if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
   if ((msgT -= dt) <= 0) { msgEl.textContent = ''; vrMsgM.visible = false; }
   // the world: flares, the cells in the flashlight, upkeep and saving; the gear screen
-  surv.update(dt, P.flash); if (surv.on) build.update(dt);
+  surv.update(dt, P.flash); if (surv.on) { build.update(dt); things.update(dt); }
   if (surv.battery <= 0 && P.flash) { P.flash = false; msg('The flashlight dies'); }
   if (!xr && !ui.open && surv.on) { const t = surv.target(); surv.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
   ui.tick(dt);
@@ -565,4 +571,4 @@ function frame(now) {
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, body, W, surv, build, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };
+window.__gs = { P, adapt, body, W, surv, build, things, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };
