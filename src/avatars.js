@@ -31,7 +31,8 @@ export function makeAvatars(scene) {
   function dress(a) {   // attach the model once it has loaded
     if (a.model || !tpl) return;
     a.model = SkeletonUtils.clone(tpl.scene); a.root.add(a.model);
-    a.model.traverse(o => { if (o.isMesh) o.frustumCulled = false; if (o.name === 'scout:head') { a.head = o; a.headRest = o.quaternion.clone(); } });
+    // drawn only when in view (frustum culled); the bind-pose sphere is padded so a walking or crouching pose stays inside it
+    a.model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } if (o.name === 'scout:head') { a.head = o; a.headRest = o.quaternion.clone(); } });
     a.mixer = new THREE.AnimationMixer(a.model);
     a.acts = Object.fromEntries(['idle', 'walk', 'run'].map(n => { const c = tpl.animations.find(x => x.name === n); const act = a.mixer.clipAction(c); act.play(); act.weight = n === 'idle' ? 1 : 0; return [n, act]; }));
   }

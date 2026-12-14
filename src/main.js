@@ -60,7 +60,7 @@ const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
 const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // origin = the grip point, lens 16 cm ahead
-const spill = new THREE.PointLight(0xfff2dc, 0, .6, 2); spill.position.set(0, 0, -.19); torchVM.add(spill);   // a little spill out of the bezel: the hand holding it shows
+const spill = new THREE.SpotLight(0xfff2dc, 0, .6, 1.4, 1, 2); spill.position.set(0, 0, -.19); spill.target.position.set(0, 0, -1.2); torchVM.add(spill, spill.target);   // a little spill out of the bezel, forward only: lights the fingers round the head, nothing behind the lens
 let torchMesh = null; torchModel(m => gltfMat(m)).then(t => { torchMesh = t; torchVM.add(t); });
 const glove = pbrMat('leather', { color: 0x4a4440, n: 1.2 });
 const HAND = {}; for (const side of ['left', 'right']) makeHand(side, glove).then(h => { HAND[side] = h; if (side === 'right') W.hand = h; });

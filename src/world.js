@@ -448,10 +448,11 @@ function builtStructures(scene, mats, solids) {   // the buildings and vehicles 
       const cx = A.x + it.x, cz = A.z + it.z, y = yOf.get(it) ?? heightAt(cx, cz), loc = {}; buildHollow(it, loc);
       for (const k in loc) for (const g of loc[k]) {
         const p = g.attributes.position, h = new Float32Array(p.count); for (let i = 0; i < p.count; i++) h[i] = p.getY(i);
-        g.setAttribute('aH', new THREE.BufferAttribute(h, 1)); g.rotateY(-(it.r || 0)); g.translate(cx, y, cz); (hol[k] ||= []).push(g);
+        g.setAttribute('aH', new THREE.BufferAttribute(h, 1)); g.rotateY(-(it.r || 0)); g.translate(cx, y, cz);
+        (hol[k + '|' + Math.floor(cx / 48) + ',' + Math.floor(cz / 48)] ||= []).push(g);   // 48 m cells: what is out of view is culled
       }
     }
-    for (const k in hol) addSolid(scene, solids, mergeGeometries(hol[k]), weathered(mats, k), A.name + ' ' + k);
+    for (const key in hol) { const k = key.split('|')[0]; addSolid(scene, solids, mergeGeometries(hol[key]), weathered(mats, k), A.name + ' ' + key); }
   }
 }
 
