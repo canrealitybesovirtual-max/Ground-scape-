@@ -13,14 +13,14 @@ import * as THREE from 'three';
 import { slab, holedWall, logGeo } from './buildings.js';
 
 const _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3(), _q = new THREE.Quaternion();
-function beam(add, k, a, b, sx, sz = sx) {   // a square-section member between two points
+export function beam(add, k, a, b, sx, sz = sx) {   // a square-section member between two points
   _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _dir.length(), g = slab(sx, L, sz);
   g.applyQuaternion(_q.setFromUnitVectors(_up, _dir.normalize())); add(k, g, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
 }
-const box = (add, k, w, h, d, x, y, z) => add(k, slab(w, h, d), x, y, z);   // y is the centre
+export const box = (add, k, w, h, d, x, y, z) => add(k, slab(w, h, d), x, y, z);   // y is the centre
 
 // one wall of a w x d rectangle; holes [u0, u1, y0, y1] along the wall (E / W walls run along z, between the long walls)
-function sideWall(add, k, w, d, side, h, t, holes = [], y0 = 0) {
+export function sideWall(add, k, w, d, side, h, t, holes = [], y0 = 0) {
   const len = side === 'N' || side === 'S' ? w : d - 2 * t;
   holedWall(add, k, len, h, t, holes, g => {
     if (side === 'S') g.translate(0, y0, d / 2 - t / 2);
@@ -30,7 +30,7 @@ function sideWall(add, k, w, d, side, h, t, holes = [], y0 = 0) {
   });
 }
 // gable triangle (both faces) on an end wall at x, spanning z +-span/2 from y0 up by rise
-function gableEnd(add, k, span, y0, rise, x, t) {
+export function gableEnd(add, k, span, y0, rise, x, t) {
   const p = [], uv = [], tri = (o, s) => {
     const v = [[-span / 2, y0], [span / 2, y0], [0, y0 + rise]]; if (s < 0) v.reverse();
     for (const [z, y] of v) { p.push(x + o, y, z); uv.push(z / 2, y / 2); }
@@ -40,7 +40,7 @@ function gableEnd(add, k, span, y0, rise, x, t) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); add(k, g, 0, 0, 0);
 }
 // gable roof along x: sheets ribbed down the slope in bays of `seg` m; `gone` says which bays have lost their sheets
-function roofGable(add, k, w, d, He, rise, over, seg, gone = () => false) {
+export function roofGable(add, k, w, d, He, rise, over, seg, gone = () => false) {
   const run = d / 2 + over, pitch = Math.atan2(rise, d / 2), L = run / Math.cos(pitch), n = Math.round((w + 2 * over) / seg), s = (w + 2 * over) / n;
   for (const sg of [-1, 1]) for (let i = 0; i < n; i++) {
     if (gone(i, sg)) continue;
@@ -49,7 +49,7 @@ function roofGable(add, k, w, d, He, rise, over, seg, gone = () => false) {
   }
 }
 // straight flight along +x from (x0, y0) up to y1: open steel treads on two stringers, or solid concrete steps
-function stairs(add, k, x0, z, y0, y1, width, solid) {
+export function stairs(add, k, x0, z, y0, y1, width, solid) {
   const n = Math.round((y1 - y0) / .18), rise = (y1 - y0) / n, tread = .28;
   for (let i = 0; i < n; i++) {
     const top = y0 + rise * (i + 1), x = x0 + tread * (i + .5);
@@ -58,7 +58,7 @@ function stairs(add, k, x0, z, y0, y1, width, solid) {
   }
   if (!solid) for (const s of [-1, 1]) beam(add, k, [x0, y0, z + s * width / 2], [x0 + tread * n, y1, z + s * width / 2], .06, .25);
 }
-function railing(add, k, a, b, y) {   // posts every 1.5 m, top and mid rails at 1.1 / 0.55 m
+export function railing(add, k, a, b, y) {   // posts every 1.5 m, top and mid rails at 1.1 / 0.55 m
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.5));
   for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; beam(add, k, [x, y, z], [x, y + 1.1, z], .05); }
   for (const h of [.55, 1.1]) beam(add, k, [a[0], y + h, a[1]], [b[0], y + h, b[1]], .04);
