@@ -14,11 +14,11 @@ const G = 9.81, RHO = 1.24;   // cool night air
 // gun-space points (m): muzzle +x, up +y, right side +z (as the scans are built)
 export const GUNS = {
   pistol: { url: 'assets/models/pistol.glb', kg: .95, v0: 350, m: .008, d: .009, cd: .3, zero: 25, cap: 8,
-    grip: [-.03, -.012, 0], bore: .062, sight: .081, rear: -.03, muzzle: .175, eject: [.02, .07, .016], well: [-.028, -.052, 0],
-    rack: [-.03, .065, 0], hip: [.17, -.21, -.36], ads: .5, kick: 5.5, back: .045, cyc: .09, travel: .042, can: [.15, .0155] },
+    grip: [-.02, -.016, 0], bore: .062, sight: .081, rear: -.03, muzzle: .175, eject: [.02, .07, .016], well: [-.028, -.052, 0],
+    rack: [-.03, .065, 0], hip: [.17, -.214, -.37], ads: .5, kick: 5.5, back: .045, cyc: .09, travel: .042, can: [.15, .0155] },
   rifle: { url: 'assets/models/rifle.glb', kg: 4.6, v0: 830, m: .0096, d: .0079, cd: .29, zero: 100, cap: 5,
-    grip: [-.345, -.035, 0], bore: .01, sight: .07, eye: -.335, muzzle: .597, eject: [-.21, .06, .022], well: [-.2, .085, 0],
-    bolt: [-.18, .03, .035], hip: [.16, -.24, -.3], kick: 9, back: .06, cyc: .85, travel: .095, can: [.2, .018], zoom: 3.5 },
+    grip: [-.375, -.005, 0], bore: .01, sight: .07, eye: -.335, muzzle: .597, eject: [-.21, .06, .022], well: [-.2, .085, 0],
+    bolt: [-.18, .03, .035], hip: [.16, -.21, -.27], kick: 9, back: .06, cyc: .85, travel: .095, can: [.2, .018], zoom: 3.5 },
 };
 const TYPES = ['pistol', 'rifle'];
 export const gunIndex = t => TYPES.indexOf(t);
@@ -307,6 +307,7 @@ export function makeWeapons(o) {
     if (!W.cur) return;
     const gn = g(), Dd = D(), h = gn.holder; if (!h) return;
     h.visible = true;
+    if (W.hand) { if (W.hand.obj.parent !== h) h.add(W.hand.obj); if (W.hand.pose !== W.cur) W.hand.set(W.cur); W.hand.trigger(Math.max(W.trigV, W.trig ? 1 : 0)); }
     // slide returns under its spring, unless locked open
     if (W.cur === 'pistol' && !W.grabSlide) { if (gn.lock) gn.slide = Math.min(1, gn.slide + dt * 20); else if (gn.slide > 0) { gn.slide = Math.max(0, gn.slide - dt / Dd.cyc * 2); } }
     const parts = h.userData.parts;
@@ -338,20 +339,21 @@ export function makeWeapons(o) {
   // ---- VR: holsters, hands, magazines, clips, bolt and slide by hand
   const X = { hand: {}, pouch: null, holdT: 0, grab: null, s0: new THREE.Vector3(), t0: 0 };   // VR hand state
   W.xrConnect = (side, grip, ray) => { X.hand[side] = { grip, ray }; };
+  W.leftBusy = () => !!X.grab;   // the left hand is working the gun or holds a magazine / clip
   const clipMesh = (() => { const grp = new THREE.Group(); gunScene('rifle').then(sc => { let b; sc.traverse(o2 => { if (o2.name === 'bolt_action_rifle_7_62_bullet_54mm') b = o2; });
     for (let i = 0; i < 5; i++) { const m = b.clone(); m.rotation.set(0, 0, Math.PI / 2); m.position.set(0, 0, (i - 2) * .0125); grp.add(m); }
     const strip = new THREE.Mesh(new THREE.BoxGeometry(.012, .004, .065), canMat); strip.position.y = -.04; grp.add(strip); }); return grp; })();
   let magMesh = null;
   const _r = new THREE.Vector3(), _hip = new THREE.Vector3(), _back = new THREE.Vector3(), _pt = new THREE.Vector3();
   const pt = (type, h, p) => toH(type, p[0], p[1], p[2] || 0, _pt).applyMatrix4(h.matrixWorld);
-  W.xrHands = (dt, gp) => {
+  W.xrHands = (dt, gp, full = {}) => {   // full.right / full.left: that hand holds something else (the flashlight)
     const R = X.hand.right, L = X.hand.left; if (!R) return;
     R.grip.getWorldPosition(_v); camera.getWorldPosition(_v2); camera.getWorldDirection(_v3); _v3.y = 0; _v3.normalize();
     _r.set(-_v3.z, 0, _v3.x);
     _hip.copy(_v2).addScaledVector(_r, .22); _hip.y -= .78;                               // right hip holster
     _back.copy(_v2).addScaledVector(_r, .12).addScaledVector(_v3, -.18); _back.y -= .08;   // rifle slung on the back, reached over the right shoulder
     // right grip: draw from / return to the holster or the back
-    if (gp.edge('right', 1)) {
+    if (gp.edge('right', 1) && !full.right) {
       if (W.cur) { if (_v.distanceTo(W.cur === 'pistol' ? _hip : _back) < .28) { if (g().holder) g().holder.visible = false; W.cur = W.want = null; W.draw = 0; audio.mech('cloth'); } }
       else if (_v.distanceTo(_hip) < .25) { W.cur = W.want = 'pistol'; W.draw = 1; audio.mech('cloth'); }
       else if (_v.distanceTo(_back) < .3) { W.cur = W.want = 'rifle'; W.draw = 1; audio.mech('cloth'); }
@@ -373,7 +375,7 @@ export function makeWeapons(o) {
     }
     if (!L) return;
     L.grip.getWorldPosition(_v);
-    if (gp.edge('left', 1)) {   // left grip: bolt, slide, suppressor, or a magazine / clip from the belt
+    if (gp.edge('left', 1) && !full.left) {   // left grip: bolt, slide, suppressor, or a magazine / clip from the belt
       const low = _v.y < _v2.y - .35;
       if (W.cur === 'rifle' && h && _v.distanceTo(pt('rifle', h, GUNS.rifle.bolt)) < .1) { X.grab = 'bolt'; X.s0.copy(_v); X.t0 = gn.boltRot * .15 + gn.bolt * .85; }
       else if (W.cur === 'pistol' && h && _v.distanceTo(pt('pistol', h, GUNS.pistol.rack)) < .09) { X.grab = 'slide'; X.s0.copy(_v); W.grabSlide = true; }

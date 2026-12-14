@@ -29,6 +29,8 @@ Ground-scape is a first-person survival horror sandbox for PC (mouse and keyboar
   - The sky is a flat, overcast moonlit gradient.
 - **Scene content:** tall dark conifers, undergrowth, mud paths, distant ruined concrete buildings fading into fog, fallen logs, rusted vehicles, power lines.
 - **Viewmodel:** a detailed first-person gun and gloved hands, large in frame (pistol bottom centre as in the photo). Weapon sway, breathing and a reload with real mechanics (magazine out and in, slide).
+- **Hands (built, src/hands.js):** both hands are the rigged WebXR generic hands, gloved, posed in code for what they hold (user: real rigged hands, the grip kept whenever the flashlight is picked up). Poses: flashlight (fingers wrapped round the body, thumb over), pistol and rifle (fingers round the grip, index finger placed on each gun's measured trigger and curling with the trigger pull), and a loose fist on the VR controller. The right hand rides the gun (PC viewmodel and VR), the left holds the flashlight.
+- **The flashlight is a real object (built):** held in either hand, passed between hands, clipped to the chest strap (VR: grip at the chest), or put down where it falls and lies on its side, still shining. PC: X puts it down / picks it up, E picks it up in reach. VR: a grip press puts it down (or clips it on at the chest), a free hand near it grabs it, the trigger of the hand holding it switches it. Picked up, it is always held in the flashlight grip. The right hand cannot draw a gun while holding it; the left cannot work the gun (clip it on first). On the ground it does not light your way or count as your light.
 - **Post stack, in this order** (src/look.js + src/post.js):
   1. scene render at full resolution, 4x MSAA
   2. fog (in the scene)

@@ -144,6 +144,7 @@ export function makeAudio() {
     else if (what === 'tink') { for (let i = 0; i < 3; i++) burst(out, t + i * .09 + Math.random() * .03, 'bandpass', 4200 + Math.random() * 800, 12, .2 / (i + 1), .001, .12); }
     else if (what === 'snap') burst(out, t, 'highpass', 2600, .7, 1, .0008, .012);   // a supersonic round passing close
     else if (what === 'hit') { burst(out, t, 'bandpass', 600, 1.2, .5, .002, .06, brown); burst(out, t, 'highpass', 1800, .7, .25, .001, .03); }
+    else if (what === 'drop') { burst(out, t, 'lowpass', 500, .7, .35, .002, .08, brown); clack(.01, 1100, .25); clack(.1, 1300, .12); }   // a plastic flashlight landing
     else if (what === 'cloth') burst(out, t, 'bandpass', 1800, .6, .2, .05, .25);
   };
   // a running diesel generator at a place in the world (HRTF): a low firing thump plus mechanical noise

@@ -5,7 +5,7 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
 import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat } from './world.js';
-import { torchHand } from './hands.js';
+import { makeHand, torchModel } from './hands.js';
 import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
@@ -50,18 +50,27 @@ renderer.setClearColor(FOG_RAD);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 12), psx(new THREE.MeshBasicMaterial({ color: FOG_RAD, side: THREE.BackSide, depthWrite: false, depthTest: false })));
 sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 
-// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot, held in the gloved left hand (the gun hand is the right).
-// PC: hand and torch low left in view; VR: in the left controller's grip. The light sits at the lens.
+// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot. A real object: held in either hand (the gun hand is
+// the right), clipped to the chest strap (VR), or put down on the ground, still shining. The light sits at the lens.
+// Hands: both gloved hands are rigged models (hands.js) posed for what they hold (flashlight, gun, or the controller).
 const LIGHT_CD = 3000;
 const flash = new THREE.SpotLight(0xfff2dc, LIGHT_CD, 0, THREE.MathUtils.degToRad(24), .95, 2);
 const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.target.position.set(0, 0, -6);
 const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -6, 0); coneG.rotateX(-Math.PI / 2);
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
-const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // the lens (hands.js)
+const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // origin = the grip point, lens 16 cm ahead
 const spill = new THREE.PointLight(0xfff2dc, 0, .6, 2); spill.position.set(.02, .03, -.13); torchVM.add(spill);   // side spill from the bezel: lights the hand holding it
-torchHand(pbrMat('leather', { color: 0x4a4440, n: 1.2 }), m => gltfMat(m)).then(t => { torchVM.add(t.group); t.group.traverse(o => { o.castShadow = false; }); });
-function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.31); torchVM.rotation.set(.04, .1, -.06); }
+torchModel(m => gltfMat(m)).then(t => torchVM.add(t));
+const glove = pbrMat('leather', { color: 0x4a4440, n: 1.2 });
+const HAND = {}; for (const side of ['left', 'right']) makeHand(side, glove).then(h => { HAND[side] = h; if (side === 'right') W.hand = h; });
+// where the flashlight is: 'left' / 'right' hand, 'chest' (VR strap clip), 'ground'; on the ground it rests where it fell
+const TORCH = { at: 'left', vy: 0, rest: false, yaw: 0 };
+const torchHeld = () => TORCH.at === 'left' || TORCH.at === 'right' || TORCH.at === 'chest';
+function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.31); torchVM.rotation.set(.04, .1, -.06); }   // PC: low left in view
+// VR grip space (WebXR: -z from the little finger to the thumb, the left palm faces +x): the torch frame turned half
+// round its axis (its pose has the left palm at -x) and tipped down so the beam goes ahead, not up the controller's line
+function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(-.6, 0, Math.PI); }
 lampOnHead();
 
 const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
@@ -136,7 +145,8 @@ addEventListener('keydown', e => {
     navigator.clipboard?.writeText(line).catch(() => {}); console.log(line); msg('Copied for crates.js: ' + line, 8);
   }
   if (body.dead || e.repeat || !surv.on) return;
-  if (e.code === 'KeyE') { if (ui.open) ui.hide(); else interact(); }
+  if (e.code === 'KeyE') { if (ui.open) ui.hide(); else if (!torchPickPC()) interact(); }
+  if (e.code === 'KeyX' && !body.dead) { if (TORCH.at === 'ground') torchPickPC(); else torchDrop(.45); }
   if (e.code === 'KeyG') useFirst(['flare']);
   if (e.code === 'Digit1') W.select('pistol');
   if (e.code === 'Digit2') W.select('rifle');
@@ -164,7 +174,7 @@ const floorY = (x, z, y = heightAt(x, z) + .2) => floorAt(x, z, y - STEP, nearSo
 const survOpt = { scene, camera, audio, body, net, P, heightAt, floorY, msg, avatars, wind: WIND,
   emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), dirty: () => { if (ui) ui.dirty = true; },
   onSpawn: fresh => {   // placed in the world: freshly woken, or back where you left
-    ui?.hide(); deadEl.style.display = 'none'; ownX = P.x; ownZ = P.z; P.flash = true;
+    ui?.hide(); deadEl.style.display = 'none'; ownX = P.x; ownZ = P.z; P.flash = true; TORCH.at = 'left';
     if (renderer.xr.isPresenting) { rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; }
     if (fresh) msg('You wake up in the cold. Find light, ammunition, something to eat.', 6);
   } };
@@ -200,8 +210,68 @@ body.onDeath = () => { W.trigger(false); W.aiming = false; deadEl.style.display 
   setTimeout(() => ui.showDead([...avatars.list.values()].some(a => !a.dead && a.buf.length), where => surv.respawn(where), renderer.xr.isPresenting), 2500); };
 body.onBeat = hr => { if (hr > 115 || body.blood < 4400) audio.beat(Math.min(1, (hr - 100) / 60 + (5000 - body.blood) / 1500)); };
 function toggleFlash() {
+  if (!torchHeld()) { msg('The flashlight is on the ground'); return; }
   P.flash = !P.flash; adapt.flashT = 0; audio.click();
   emit('click', P.x, P.y + 1.2, P.z, net.hostTime(), net.slot); net.noise(KINDS.indexOf('click'), P.x, P.y + 1.2, P.z);
+}
+// --- the flashlight as a thing: put down, picked up, passed between hands, clipped to the chest strap (VR)
+const _tp = new THREE.Vector3(), _tp2 = new THREE.Vector3(), _tq = new THREE.Quaternion(), _te = new THREE.Euler();
+torchVM.rotation.order = 'YXZ';
+let dropTold = false;
+function torchDrop(ahead = 0) {   // let go: it falls to the floor and lies on its side, still shining where it points
+  torchVM.getWorldPosition(_tp); torchVM.getWorldQuaternion(_tq); _te.setFromQuaternion(_tq, 'YXZ');
+  if (ahead) { camera.getWorldDirection(_tp2); _tp2.y = 0; _tp2.normalize(); camera.getWorldPosition(_tp).addScaledVector(_tp2, ahead); _tp.y -= .5; }
+  scene.add(torchVM); torchVM.position.copy(_tp); torchVM.rotation.set(0, _te.y, 1.2);
+  TORCH.at = 'ground'; TORCH.vy = 0; TORCH.rest = false; audio.mech('cloth');
+  if (!dropTold && renderer.xr.isPresenting) { dropTold = true; msg('Flashlight put down. Grip at your chest to clip it on instead', 4); }
+}
+function torchReach(p, r) { torchVM.getWorldPosition(_tp2); return p.distanceTo(_tp2) < r; }
+function torchTake(side) { TORCH.at = side; TORCH.rest = false; audio.mech('cloth'); }
+function chestPoint(out) {   // the strap clip, left of the sternum
+  camera.getWorldPosition(out); camera.getWorldDirection(_tp2); _tp2.y = 0; _tp2.normalize();
+  return out.set(out.x + _tp2.x * .13 + _tp2.z * .1, out.y - .34, out.z + _tp2.z * .13 - _tp2.x * .1);
+}
+function torchGrip(side) {   // a grip press: the flashlight in this hand clips on (at the chest) or is put down; a free hand takes it in reach
+  const g = handOf[side]?.grip; if (!g) return false;
+  g.getWorldPosition(_tp);
+  if (TORCH.at === side) {
+    if (_tp.distanceTo(chestPoint(_tp2)) < .22) { TORCH.at = 'chest'; audio.mech('cloth'); } else torchDrop();
+    return true;
+  }
+  const free = side === 'right' ? !W.cur : !W.leftBusy();
+  if (free && torchReach(_tp, .16)) { torchTake(side); return true; }
+  return false;
+}
+function torchNearPC() {   // on the ground within 1.7 m in front of you
+  if (TORCH.at !== 'ground') return false;
+  camera.getWorldPosition(_tp); torchVM.getWorldPosition(_tp2); const d = _tp2.sub(_tp), r = Math.hypot(d.x, d.z);
+  camera.getWorldDirection(_tp); return r < 1.7 && (r < .6 || (d.x * _tp.x + d.z * _tp.z) / r > .55);
+}
+function torchPickPC() { if (!torchNearPC()) return false; torchTake('left'); return true; }
+function torchTick(dt, xr) {   // where the flashlight and both hands are this frame
+  if (TORCH.at === 'ground') {
+    if (torchVM.parent !== scene) scene.add(torchVM);
+    if (!TORCH.rest) {
+      TORCH.vy -= 9.81 * dt; const p = torchVM.position; p.y += TORCH.vy * dt;
+      const f = floorY(p.x, p.z, p.y + .3) + .022;   // lying on its side: the body's radius above the floor
+      if (p.y <= f) { p.y = f; TORCH.rest = true; audio.mech('drop', p); }
+    }
+  } else if (xr) {
+    const g = handOf[TORCH.at]?.grip;
+    if (g) { if (torchVM.parent !== g) torchInGrip(g); }
+    else {   // on the strap (or that hand's controller is gone): beam ahead, tipped a little down
+      if (TORCH.at !== 'chest') TORCH.at = 'chest';
+      if (torchVM.parent !== scene) scene.add(torchVM);
+      chestPoint(torchVM.position); camera.getWorldDirection(_tp2); torchVM.rotation.set(-.12, Math.atan2(-_tp2.x, -_tp2.z), 0);
+    }
+  } else { if (TORCH.at !== 'left') TORCH.at = 'left'; if (torchVM.parent !== camera) lampOnHead(); }
+  for (const side of ['left', 'right']) {
+    const H = HAND[side]; if (!H) continue;
+    if (side === 'right' && W.cur && W.guns[W.cur].holder?.visible) continue;   // on the gun (weapons.js poses it)
+    if (TORCH.at === side) { if (H.obj.parent !== torchVM) torchVM.add(H.obj); if (H.pose !== 'torch') H.set('torch'); }
+    else if (xr && handOf[side]) { const g = handOf[side].grip; if (H.obj.parent !== g) g.add(H.obj); if (H.pose !== 'rest') H.set('rest'); }
+    else if (H.obj.parent) H.obj.removeFromParent();
+  }
 }
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
@@ -225,27 +295,22 @@ const hands = [0, 1].map(i => { const g = renderer.xr.getControllerGrip(i); rig.
 const rays = [0, 1].map(i => { const r = renderer.xr.getController(i); rig.add(r); return r; });   // pointing ray: the gun's barrel follows it
 const XRAY = { left: null, right: null };
 const handOf = { left: null, right: null };
-const handMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
 hands.forEach((g, i) => {
   g.addEventListener('connected', e => {
     handOf[e.data.handedness] = { grip: g, src: e.data };
     W.xrConnect(e.data.handedness, g, rays[i]); XRAY[e.data.handedness] = rays[i];
-    g.clear();
-    if (e.data.handedness === 'left') { if (renderer.xr.isPresenting) torchInGrip(g); }   // the gloved hand holding the torch
-    else { const glove = new THREE.Mesh(new THREE.BoxGeometry(.085, .045, .11), handMat); glove.position.set(0, -.01, .03); g.add(glove); }
   });
   g.addEventListener('disconnected', e => { if (handOf[e.data.handedness]?.grip === g) handOf[e.data.handedness] = null; });
 });
-function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, -.005, .015); torchVM.rotation.set(-.6, 0, 0); }   // grip space: palm at the origin, the beam out past the index finger
 renderer.xr.addEventListener('sessionstart', () => {
   start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false;
-  const l = handOf.left; if (l) torchInGrip(l.grip);
   rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
 });
-renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; lampOnHead(); rig.rotation.set(0, 0, 0); W.xrEnd(); });
+renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; if (TORCH.at !== 'ground') TORCH.at = 'left'; rig.rotation.set(0, 0, 0); W.xrEnd(); });
 const _hw = new THREE.Vector3(), _hp = new THREE.Vector3(), _q = new THREE.Quaternion();
 const btnPrev = { right: [], left: [] };
-const XGP = { edge: (h, i) => pressed(h, i), value: (h, i) => handOf[h]?.src.gamepad?.buttons[i]?.value || 0 };
+const XE = { left: false, right: false };   // grip presses this frame, taken by whoever uses them
+const XGP = { edge: (h, i) => i === 1 ? XE[h] : pressed(h, i), value: (h, i) => handOf[h]?.src.gamepad?.buttons[i]?.value || 0 };
 function pressed(hand, i) { const gp = handOf[hand]?.src.gamepad, b = !!gp?.buttons[i]?.pressed, was = btnPrev[hand][i]; btnPrev[hand][i] = b; return b && !was; }
 function xrUpdate(dt) {
   const L = handOf.left?.src.gamepad, R = handOf.right?.src.gamepad;
@@ -275,7 +340,11 @@ function xrUpdate(dt) {
   rig.position.x += P.x - _hw.x; rig.position.z += P.z - _hw.z; rig.position.y = P.y;
   P.yaw = rig.rotation.y;
   // 5) buttons: left trigger flashlight, X map, Y dress a wound; the right hand and left grip work the gun
-  if (pressed('left', 0)) toggleFlash();
+  // grips: each grip's press this frame goes to the flashlight first, then a container (left), then the gun
+  XE.left = pressed('left', 1); XE.right = pressed('right', 1);
+  if (!body.dead) for (const side of ['left', 'right']) if (XE[side] && torchGrip(side)) XE[side] = false;
+  const ts = TORCH.at === 'chest' ? 'left' : TORCH.at;   // the trigger of the hand holding it switches it (on the strap: the left)
+  if (!ui.open && (ts === 'left' || ts === 'right') && pressed(ts, 0)) toggleFlash();
   if (pressed('left', 4)) vrMapToggle();   // X: hold the map
   if (pressed('left', 5)) dress();
   if (ui.open) {   // the gear sheet: right ray points, trigger moves, A uses, B (or right stick click) closes
@@ -285,9 +354,9 @@ function xrUpdate(dt) {
   } else if (!body.dead && surv.on) {
     if (pressed('right', 3)) toggleGear();
     const t = surv.target(), L = handOf.left;
-    if (t && !t.gen && L && pressed('left', 1)) { L.grip.getWorldPosition(_hp); if (Math.hypot(_hp.x - t.x, _hp.z - t.z) < .9) interact(); }
+    if (t && !t.gen && L && XE.left) { L.grip.getWorldPosition(_hp); if (Math.hypot(_hp.x - t.x, _hp.z - t.z) < .9) { XE.left = false; interact(); } }
     surv.useGen(dt, !!(t?.gen && (handOf.left?.src.gamepad?.buttons[1]?.pressed)));
-    W.xrHands(dt, XGP);
+    W.xrHands(dt, XGP, { left: TORCH.at === 'left', right: TORCH.at === 'right' });
   }
   // comfort vignette while the stick moves you or turns you smoothly
   const target = mag > .15 || (VR.turn === 'smooth' && Math.abs(rx) > .15) ? 1 : 0;
@@ -317,7 +386,7 @@ function beamDistance() {
 function updateExposure(dt) {
   adapt.flashT += dt;
   let target;
-  if (P.flash) { const d = beamDistance(), L = LIGHT_CD / (d * d) * .25 / Math.PI; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }
+  if (P.flash && torchHeld()) { const d = beamDistance(), L = LIGHT_CD / (d * d) * .25 / Math.PI; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }
   else { const c = Math.min(1, adapt.flashT / T_CONE); target = EXP_BEAM + (EXP_DARK0 - EXP_BEAM) * c + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - T_CONE) / T_ROD); }
   const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * .5); // light-adapting is fast, dark-adapting slow
   adapt.exp += (target - adapt.exp) * k;
@@ -354,7 +423,7 @@ function localPose(dt, xr) {
   speed += (Math.hypot(P.x - lastPx, P.z - lastPz) / Math.max(dt, 1e-3) - speed) * Math.min(1, dt * 8); lastPx = P.x; lastPz = P.z;
   camera.getWorldPosition(_cw); _cq.setFromQuaternion(camera.getWorldQuaternion(_q), 'YXZ');
   const a = poseArr; a.length = 8;
-  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash ? 2 : 0) | W.flags() | (body.dead ? 32 : 0); a[7] = speed;
+  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash && torchHeld() ? 2 : 0) | W.flags() | (body.dead ? 32 : 0); a[7] = speed;
   if (xr && handOf.left && handOf.right) for (const g of [handOf.left.grip, handOf.right.grip]) { g.getWorldPosition(_cw); a.push(_cw.x - P.x, _cw.y - P.y, _cw.z - P.z); }
   return a;
 }
@@ -430,7 +499,7 @@ const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : 
 const scopeEl = document.getElementById('scope');
 const hintEl = document.getElementById('hint'); let hintTxt = '';
 function hint(t) {   // what E would do, for what is in reach
-  const s = !t ? '' : t.gen ? (surv.gen ? 'generator running' : 'hold E · start the generator') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`;
+  const s = torchNearPC() ? 'E · pick up the flashlight' : !t ? '' : t.gen ? (surv.gen ? 'generator running' : 'hold E · start the generator') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`;
   if (s !== hintTxt) { hintTxt = s; hintEl.textContent = s; }
 }
 
@@ -443,6 +512,7 @@ function frame(now) {
   body.tick(dt, { gait, load: load(), aiming: W.cur ? (xr ? .4 : .25 + .75 * W.aim) : 0, gunKg: W.cur === 'rifle' ? 4.6 : W.cur ? .95 : 0, hold: !xr && keys.Space && W.aim > .5 });
   audio.breathe(body.breathPh, body.dead ? 0 : body.breathDepth);
   W.update(dt, xr, P);
+  torchTick(dt, xr);
   if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
   if ((msgT -= dt) <= 0) { msgEl.textContent = ''; vrMsgM.visible = false; }
   // the world: flares, the cells in the flashlight, upkeep and saving; the gear screen
@@ -470,4 +540,4 @@ function frame(now) {
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, body, W, surv, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin };
+window.__gs = { P, adapt, body, W, surv, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };

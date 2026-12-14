@@ -11,7 +11,8 @@
 | assets/tex/iron_{d,n,r}.jpg | Poly Haven "Rusty Corrugated Iron" (Charlotte Baglioni) | CC0 | PBR set: roofs, ribs run down the slope |
 | assets/tex/canvas_{d,n,r}.jpg | Poly Haven "Hessian 380" (colormass, Rico Cilliers) | CC0 | PBR set, tinted olive drab: army tents |
 | assets/tex/metal_{d,n,r}.jpg | Poly Haven "Rusty Painted Metal" (Amal Kumar) | CC0 | PBR set, tinted olive: army and logging trucks |
-| assets/models/hand_left.glb | WebXR Input Profiles "generic-hand" left (immersive-web/webxr-input-profiles, @webxr-input-profiles/assets 1.0) | MIT | rigged hand; fingers curled round the torch in code (src/hands.js), gloved |
+| assets/models/hand_left.glb | WebXR Input Profiles "generic-hand" left (immersive-web/webxr-input-profiles, @webxr-input-profiles/assets 1.0) | MIT | rigged hand, gloved; posed in code (src/hands.js): flashlight grip, controller fist |
+| assets/models/hand_right.glb | WebXR Input Profiles "generic-hand" right (same package) | MIT | rigged hand, gloved; posed in code: pistol / rifle grip with the index on the trigger, flashlight grip, controller fist |
 | assets/models/torch.glb | Poly Haven "Small Plastic Torch" (Abiyyu Panggalih) | CC0 | 3.3k tris, 512 px desaturated, normal + roughness kept; the flashlight, light at its lens |
 | assets/tex/leather_{d,n,r}.jpg | Poly Haven "Fabric Leather 02" (Rob Tuytel) | CC0 | PBR set, tinted dark: gloves |
 | assets/models/container.glb | Grab3D "Shipping Container" | CC0 | 20 ft ISO container, 4.2k tris, 512 px; container yard |
