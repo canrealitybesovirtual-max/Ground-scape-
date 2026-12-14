@@ -8,7 +8,7 @@ import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY } from './world.js';
 import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
-import { drawMap, bearing } from './map.js';
+import { drawMap, drawYou, bearing } from './map.js';
 import { makeNet } from './net.js';
 import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
@@ -400,14 +400,17 @@ function remoteNoise(d) {
 // read it by. VR: held in the left hand as a real sheet, lit by the moon and your flashlight.
 let mapCanvas = null, mapTex = null, mapSheet = null;
 const mapView = document.getElementById('mapView'), mapCompass = document.getElementById('mapCompass');
-const getMap = () => mapCanvas ??= drawMap();
+let mapBase = null, mapYouT = 0;
+const getMap = () => { if (!mapCanvas) { mapBase = drawMap(); mapCanvas = document.createElement('canvas'); mapCanvas.width = mapBase.width; mapCanvas.height = mapBase.height; drawYou(mapCanvas, mapBase, P.x, P.z, P.yaw); } return mapCanvas; };
 function toggleMap() {
   const on = mapView.style.display !== 'flex';
   if (on && !mapView.querySelector('canvas')) mapView.prepend(getMap());
   mapView.style.display = on ? 'flex' : 'none';
 }
-function mapTick() {
-  if (mapView.style.display === 'flex') {
+function mapTick(dt) {
+  const open = mapView.style.display === 'flex', held = mapSheet?.parent;
+  if ((open || held) && (mapYouT -= dt) <= 0) { mapYouT = .25; drawYou(mapCanvas, mapBase, P.x, P.z, P.yaw); if (mapTex) mapTex.needsUpdate = true; }   // you-are-here, 4 times a second
+  if (open) {
     const dark = Math.max(0, (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM));
     mapCanvas.style.filter = `brightness(${P.flash ? .95 : (.12 + .2 * dark).toFixed(2)})`;
     mapCompass.textContent = `compass ${bearing(P.yaw)}`;
@@ -460,7 +463,7 @@ function frame(now) {
   avatars.update(dt, net.hostTime());
   camera.getWorldPosition(sky.position);
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
-  mapTick();
+  mapTick(dt);
   if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, VIS, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;

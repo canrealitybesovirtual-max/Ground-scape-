@@ -1,7 +1,7 @@
 // The paper map item: a printed topographic sheet of Blackpine (BRIEF 5b) with pencil and red-marker
 // notes, drawn once from mapdata.js onto a canvas. PC: M opens it full screen (dim unless the
 // flashlight is on). VR: X on the left controller holds it in the left hand, lit by the real lights.
-// No "you are here": you find yourself by landmarks and the compass, like the brief asks.
+// Your position is marked live (user): a red arrow pointing the way you face.
 import { MAP, mapHeight, smoothPath } from './mapdata.js';
 import { SITES } from './sites.js';
 
@@ -22,6 +22,17 @@ export function wear(g) {   // fold creases and darkened edges
   g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
   const eg = g.createRadialGradient(W / 2, H / 2, H * .55, W / 2, H / 2, W * .62); eg.addColorStop(0, 'rgba(60,40,15,0)'); eg.addColorStop(1, 'rgba(60,40,15,.45)'); g.fillStyle = eg; g.fillRect(0, 0, W, H);
 }
+// the base sheet plus a "you are here" arrow (x, z in metres, yaw: 0 = facing north / -z), drawn into out
+export function drawYou(out, base, x, z, yaw) {
+  const g = out.getContext('2d'); g.drawImage(base, 0, 0);
+  const px = X(x), py = Y(z), a = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+  g.save(); g.translate(px, py); g.rotate(a);
+  g.fillStyle = 'rgba(163,39,29,.25)'; g.beginPath(); g.arc(0, 0, 26, 0, 7); g.fill();
+  g.fillStyle = RED; g.strokeStyle = '#f4ead8'; g.lineWidth = 3; g.beginPath(); g.moveTo(22, 0); g.lineTo(-12, 12); g.lineTo(-5, 0); g.lineTo(-12, -12); g.closePath(); g.stroke(); g.fill();
+  g.restore();
+  g.font = `bold 26px ${HAND}`; g.fillStyle = RED; g.fillText('you', px + 22, py - 18);
+}
+
 export function drawMap() {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), r = rng(77);

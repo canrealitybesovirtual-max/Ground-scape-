@@ -232,7 +232,7 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, loot zones
 - Block the whole layout out first in grey (heightmap, roads, POI footprints, extracts).
 - Walk it in game for timing: crossing west to east is 8-12 min walking.
 - Then dress it with the restyled GLBs.
-- The paper map item is drawn from the same data (src/mapdata.js -> src/map.js): printed topo sheet with contours, forest, water, roads, power line, railway, grid, numbered areas, extracts, legend, and pencil / red-marker notes. PC: M, dim unless the flashlight is on, compass heading under it. VR: X holds it in the left hand, lit by real light. No "you are here".
+- The paper map item is drawn from the same data (src/mapdata.js -> src/map.js): printed topo sheet with contours, forest, water, roads, power line, railway, grid, numbered areas, extracts, legend, and pencil / red-marker notes. PC: M, dim unless the flashlight is on, compass heading under it. VR: X holds it in the left hand, lit by real light. A red arrow marks where you are and which way you face (user).
 
 ## 6. Multiplayer
 - 1-4 players co-op first, PC and VR in the same session. One protocol for every device; never send device-specific data.
