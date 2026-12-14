@@ -41,7 +41,8 @@ spruce / Scots pine proportions with its bark texture.
 Three.js r170 (MIT) from jsdelivr.
 
 Rejected: 3dassets.dev "Abandoned Telephone Exchange" (CC0, AI-generated flat boxes, not realistic); Gazebo "House 1-3" (American suburban, wrong setting).
-Building tools: tools/restyle_glb.mjs (gltf-transform, meshoptimizer, sharp, draco3dgltf).
+- assets/models/excavator.glb: "Excavator caterpillar 323d" by Hamid Bairouk (BlenderKit, Royalty Free, free tier). 1.37M triangles cut to ~90k: tools/restyle_glb.mjs --ratio .03 --err .05 --tex 256, tools/sloppy_glb.mjs .1 20000 (track chains), tools/join_glb.mjs, tools/sloppy_glb.mjs .15 20000, tools/quantize_glb.mjs. 64 draws, 3.7 MB.
+Building tools: tools/restyle_glb.mjs, sloppy_glb.mjs, join_glb.mjs, quantize_glb.mjs (gltf-transform, meshoptimizer, sharp, draco3dgltf).
 Rejected for players: BlenderKit "Special Sniper Soldier" (royalty-free, Auto-Rig Pro rig of 367 bones with constraints that do not export, too hard to drive).
 Suppressors, stripper clip strip, muzzle flash, bullet holes: drawn in code (src/weapons.js). All gun and body sounds are synthesised (src/audio.js).
 Multiplayer: PeerJS 1.5.4 (MIT) from esm.sh, loaded only when hosting or joining.

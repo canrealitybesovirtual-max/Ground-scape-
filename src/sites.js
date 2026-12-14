@@ -88,7 +88,7 @@ export const SITES = {
     { t: 'o', k: 'cave', n: 'LAIR cave (40 m deep, the creature rests here)', x: -84, z: 8 },
     { t: 'p', k: 'under', n: 'lair cave passage', pts: [[-84, 8], [-110, 0], [-124, 18]] },
     { t: 'o', k: 'cave', n: 'small cave', x: -55, z: -64 }, { t: 'o', k: 'cave', n: 'small cave', x: -30, z: 84 },
-    { t: 'b', n: 'Rusted excavator', x: 8, z: 22, w: 10, d: 4, r: .6, h: 4, k: 'steel' },
+    { t: 'b', n: 'Rusted excavator', x: 8, z: 22, w: 3.1, d: 9, r: .6, h: 5, k: 'steel', glb: 'excavator', note: 'abandoned tracked excavator, CAT 323D (model in game)' },
     { t: 'b', n: 'Crusher hut', x: 28, z: -34, w: 8, d: 6, h: 6, door: 'S' },
     { t: 'p', k: 'conveyor', n: 'conveyor up to the rim', pts: [[28, -38], [52, -76]] },
     { t: 'b', n: 'Blast shelter (concrete)', x: -22, z: -52, w: 4, d: 3, h: 2.5, k: 'concrete', door: 'S' },
