@@ -15,10 +15,10 @@ const G = 9.81, RHO = 1.24;   // cool night air
 export const GUNS = {
   pistol: { url: 'assets/models/pistol.glb', kg: .95, v0: 350, m: .008, d: .009, cd: .3, zero: 25, cap: 8,
     grip: [-.02, -.016, 0], bore: .062, sight: .081, rear: -.03, muzzle: .175, eject: [.02, .07, .016], well: [-.028, -.052, 0],
-    rack: [-.03, .065, 0], hip: [.17, -.214, -.37], ads: .5, kick: 5.5, back: .045, cyc: .09, travel: .042, can: [.15, .0155] },
+    rack: [-.03, .065, 0], hip: [.17, -.165, -.37], ads: .5, kick: 5.5, back: .045, cyc: .09, travel: .042, can: [.15, .0155] },
   rifle: { url: 'assets/models/rifle.glb', kg: 4.6, v0: 830, m: .0096, d: .0079, cd: .29, zero: 100, cap: 5,
-    grip: [-.375, -.005, 0], bore: .01, sight: .07, eye: -.335, muzzle: .597, eject: [-.21, .06, .022], well: [-.2, .085, 0],
-    bolt: [-.18, .03, .035], hip: [.16, -.21, -.27], kick: 9, back: .06, cyc: .85, travel: .095, can: [.2, .018], zoom: 3.5 },
+    grip: [-.355, .003, 0], bore: .01, sight: .07, eye: -.335, muzzle: .597, eject: [-.21, .06, .022], well: [-.2, .085, 0],
+    bolt: [-.18, .03, .035], hip: [.16, -.165, -.29], kick: 9, back: .06, cyc: .85, travel: .095, can: [.2, .018], zoom: 3.5 },
 };
 const TYPES = ['pistol', 'rifle'];
 export const gunIndex = t => TYPES.indexOf(t);
@@ -307,7 +307,7 @@ export function makeWeapons(o) {
     if (!W.cur) return;
     const gn = g(), Dd = D(), h = gn.holder; if (!h) return;
     h.visible = true;
-    if (W.hand) { if (W.hand.obj.parent !== h) h.add(W.hand.obj); if (W.hand.pose !== W.cur) W.hand.set(W.cur); W.hand.trigger(Math.max(W.trigV, W.trig ? 1 : 0)); }
+    if (W.hand) { W.hand.mount(h, W.cur); W.hand.trigger(Math.max(W.trigV, W.trig ? 1 : 0)); }   // the right hand on its grip, index on the trigger
     // slide returns under its spring, unless locked open
     if (W.cur === 'pistol' && !W.grabSlide) { if (gn.lock) gn.slide = Math.min(1, gn.slide + dt * 20); else if (gn.slide > 0) { gn.slide = Math.max(0, gn.slide - dt / Dd.cyc * 2); } }
     const parts = h.userData.parts;
@@ -362,7 +362,9 @@ export function makeWeapons(o) {
     const gn = W.cur && g(), h = gn?.holder;
     if (h) {
       if (h.parent !== scene) scene.add(h);
-      // the barrel follows the pointing ray, the grip sits in the palm; recoil rotates it up and back in the hand
+      // the barrel follows the controller's pointing ray (aim exactly where you point), the gun's grip centre sits in the
+      // middle of the fist (grip space origin) and the gloved hand is mounted on the grip (hands.js); recoil rotates
+      // it up and back in the hand
       R.ray.getWorldQuaternion(h.quaternion); R.grip.getWorldPosition(h.position);
       h.rotateX(gn.rec.p * .02); h.translateZ(gn.rec.z); h.updateMatrixWorld();
       W.trigger(W.trigV > .85);

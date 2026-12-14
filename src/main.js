@@ -60,17 +60,18 @@ const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
 const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // origin = the grip point, lens 16 cm ahead
-const spill = new THREE.PointLight(0xfff2dc, 0, .6, 2); spill.position.set(.02, .03, -.13); torchVM.add(spill);   // side spill from the bezel: lights the hand holding it
-torchModel(m => gltfMat(m)).then(t => torchVM.add(t));
+const spill = new THREE.PointLight(0xfff2dc, 0, .6, 2); spill.position.set(0, 0, -.19); torchVM.add(spill);   // a little spill out of the bezel: the hand holding it shows
+let torchMesh = null; torchModel(m => gltfMat(m)).then(t => { torchMesh = t; torchVM.add(t); });
 const glove = pbrMat('leather', { color: 0x4a4440, n: 1.2 });
 const HAND = {}; for (const side of ['left', 'right']) makeHand(side, glove).then(h => { HAND[side] = h; if (side === 'right') W.hand = h; });
 // where the flashlight is: 'left' / 'right' hand, 'chest' (VR strap clip), 'ground'; on the ground it rests where it fell
 const TORCH = { at: 'left', vy: 0, rest: false, yaw: 0 };
 const torchHeld = () => TORCH.at === 'left' || TORCH.at === 'right' || TORCH.at === 'chest';
-function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.31); torchVM.rotation.set(.04, .1, -.06); }   // PC: low left in view
-// VR grip space (WebXR: -z from the little finger to the thumb, the left palm faces +x): the torch frame turned half
-// round its axis (its pose has the left palm at -x) and tipped down so the beam goes ahead, not up the controller's line
-function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(-.6, 0, Math.PI); }
+// The flashlight's frame IS the hand's grip frame (hands.js): beam along the fist from the little finger to the thumb.
+// PC: low left in view, the hand turned palm-up (forearm supinated) so the arm comes in from the left
+function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.31); torchVM.rotation.set(.04, .1, 1.4); }
+// VR: exactly the controller's grip space, so the gloved hand is where the real hand is and the beam goes where the fist points
+function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(0, 0, 0); }
 lampOnHead();
 
 const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
@@ -265,12 +266,13 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
       chestPoint(torchVM.position); camera.getWorldDirection(_tp2); torchVM.rotation.set(-.12, Math.atan2(-_tp2.x, -_tp2.z), 0);
     }
   } else { if (TORCH.at !== 'left') TORCH.at = 'left'; if (torchVM.parent !== camera) lampOnHead(); }
+  if (torchMesh && (TORCH.at === 'left' || TORCH.at === 'right')) torchMesh.rotation.z = TORCH.at === 'left' ? Math.PI / 2 : -Math.PI / 2;   // its switch under the thumb
   for (const side of ['left', 'right']) {
     const H = HAND[side]; if (!H) continue;
-    if (side === 'right' && W.cur && W.guns[W.cur].holder?.visible) continue;   // on the gun (weapons.js poses it)
-    if (TORCH.at === side) { if (H.obj.parent !== torchVM) torchVM.add(H.obj); if (H.pose !== 'torch') H.set('torch'); }
-    else if (xr && handOf[side]) { const g = handOf[side].grip; if (H.obj.parent !== g) g.add(H.obj); if (H.pose !== 'rest') H.set('rest'); }
-    else if (H.obj.parent) H.obj.removeFromParent();
+    if (side === 'right' && W.cur && W.guns[W.cur].holder?.visible) continue;   // on the gun (weapons.js mounts it)
+    if (TORCH.at === side) H.attach(torchVM, 'torch');
+    else if (xr && handOf[side]) { H.attach(handOf[side].grip, 'rest'); H.trigger(handOf[side].src.gamepad?.buttons[0]?.value || 0); }   // empty: on the controller, index on its trigger
+    else if (H.root.parent) H.root.removeFromParent();
   }
 }
 const start = document.getElementById('start');
@@ -521,7 +523,7 @@ function frame(now) {
   if (!xr && !ui.open && surv.on) { const t = surv.target(); surv.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
   ui.tick(dt);
   const cell = surv.battery > 20 ? 1 : .15 + .85 * surv.battery / 20;   // the cells sag at the end: the beam yellows and dims
-  flash.intensity = P.flash ? LIGHT_CD * cell : 0; spill.intensity = P.flash ? .03 * cell : 0; cone.visible = P.flash && !xr;
+  flash.intensity = P.flash ? LIGHT_CD * cell : 0; spill.intensity = P.flash ? .006 * cell : 0; cone.visible = P.flash && !xr;
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
   const ht = net.hostTime();
