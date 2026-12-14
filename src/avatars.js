@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { psx } from './world.js';
+import { gunScene, wrapGun } from './weapons.js';
 
 const DELAY = 100, MAXP = 4, LIGHT_CD = 3000, _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 export function makeAvatars(scene) {
@@ -22,7 +23,8 @@ export function makeAvatars(scene) {
   const glove = new THREE.BoxGeometry(.085, .045, .11), gloveM = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
 
   function make(slot) {
-    const root = new THREE.Group(), a = { slot, root, buf: [], model: null, mixer: null, acts: null, head: null, headRest: null, light: lights.pop(), hands: [], pos: new THREE.Vector3(), stepD: 0, gait: 'walk', eye: 1.68, vr: false };
+    const root = new THREE.Group(), a = { slot, root, buf: [], model: null, mixer: null, acts: null, head: null, headRest: null, light: lights.pop(), hands: [], pos: new THREE.Vector3(), stepD: 0, gait: 'walk', eye: 1.68, vr: false, dead: false, guns: {} };
+    for (const t of ['pistol', 'rifle']) gunScene(t).then(sc => { const h = a.guns[t] = wrapGun(t, sc); h.visible = false; root.add(h); });
     for (let i = 0; i < 2; i++) { const h = new THREE.Mesh(glove, gloveM); h.visible = false; root.add(h); a.hands.push(h); }
     scene.add(root); A.list.set(slot, a); return a;
   }
@@ -66,6 +68,17 @@ export function makeAvatars(scene) {
         a.mixer.update(dt);
         if (a.head) a.head.rotateX(-pitch * .7);   // head looks up / down
         a.model.scale.setScalar(THREE.MathUtils.clamp(eye / 1.62, .55, 1.15)); // crouch / height from head height
+      }
+      a.dead = !!(flags & 32); a.root.visible = !a.dead;
+      // the gun in hand: shouldered / aimed along the look, else carried at the low ready (VR: in the right hand)
+      const gt = flags & 4 ? 'pistol' : flags & 8 ? 'rifle' : null;
+      for (const t in a.guns) {
+        const h = a.guns[t]; h.visible = t === gt; if (!h.visible) continue;
+        const aim = flags & 16, rifle = t === 'rifle';
+        if (flags & 1 && p1.length >= 16) h.position.set(L(13), L(14), L(15)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y);
+        else if (aim) h.position.set(-.13, eye - (rifle ? .1 : .14), rifle ? .26 : .42);
+        else h.position.set(-.15, eye - (rifle ? .62 : .58), rifle ? .32 : .26);
+        h.rotation.set(aim || flags & 1 ? pitch : -.7, Math.PI, rifle && !aim ? .5 : 0, 'YXZ');
       }
       // VR hands (relative to the feet), else none drawn
       const vr = flags & 1;

@@ -12,6 +12,8 @@ import { drawMap, bearing } from './map.js';
 import { makeNet } from './net.js';
 import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
+import { makeBody, PARTS, KIT_KG } from './body.js';
+import { makeWeapons } from './weapons.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -59,7 +61,7 @@ const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise });
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d) });
 let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
@@ -102,7 +104,7 @@ function moveBody(dx, dz, dt) {
   const [nx, nz] = collide(P.x + mx, P.z + mz), d = Math.hypot(nx - P.x, nz - P.z), rise = heightAt(nx, nz) - heightAt(P.x, P.z);
   if (!(d > 1e-4 && rise > .05 + d * MAX_SLOPE && heightAt(nx, nz) > P.y + .1)) { P.x = nx; P.z = nz; }
   const fl = floorAt(P.x, P.z, P.y, near);
-  if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) P.vy = 0; }
+  if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) { body.fall(-P.vy); P.vy = 0; } }
 }
 
 // --- player (real speeds: walk 1.4 m/s, jog 3.5, crouch 0.8; eye 1.68 m, crouched 1.05 m)
@@ -118,12 +120,40 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleFlash();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (e.code === 'KeyM') toggleMap();
+  if (body.dead || e.repeat) return;
+  if (e.code === 'Digit1') W.select('pistol');
+  if (e.code === 'Digit2') W.select('rifle');
+  if (e.code === 'Digit3') W.select(null);
+  if (e.code === 'KeyR') W.reload();
+  if (e.code === 'KeyT') W.suppressor();
+  if (e.code === 'KeyK') W.check();
+  if (e.code === 'KeyB') dress();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('mousemove', e => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  P.yaw -= e.movementX * .0022; P.pitch = THREE.MathUtils.clamp(P.pitch - e.movementY * .0022, -1.45, 1.45);
+  const k = .0022 * camera.fov / 72;   // slower through the scope
+  P.yaw -= e.movementX * k; P.pitch = THREE.MathUtils.clamp(P.pitch - e.movementY * k, -1.45, 1.45);
 });
+addEventListener('mousedown', e => { if (document.pointerLockElement !== renderer.domElement || body.dead) return; if (e.button === 0) W.trigger(true); if (e.button === 2) W.aiming = true; });
+addEventListener('mouseup', e => { if (e.button === 0) W.trigger(false); if (e.button === 2) W.aiming = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+// --- body and guns (BRIEF step 6)
+const body = makeBody();
+const msgEl = document.getElementById('msg'); let msgT = 0;
+const msg = t => { msgEl.textContent = t; msgT = 2.5; };
+function dress() { if (body.dress()) { msg('Wound dressed'); audio.mech('cloth'); } else msg(body.bleeds.length ? 'No dressings left' : 'Not bleeding'); }
+const floorY = (x, z, y) => floorAt(x, z, y - STEP, nearSolids(x, z));
+const W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt, floorY, solids, treesNear, avatars, msg,
+  onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); },
+  onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
+  kick: (dp, dy) => { if (!renderer.xr.isPresenting) { P.pitch = Math.min(1.45, P.pitch + dp); P.yaw += dy; } },
+  haptic: (k, ms) => handOf.right?.src.gamepad?.hapticActuators?.[0]?.pulse(k, ms) });
+const load = () => KIT_KG + W.carried();
+const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
+const deadEl = document.getElementById('dead'); let deadT = 0;
+body.onDeath = () => { deadT = 6; W.trigger(false); W.aiming = false; deadEl.style.display = 'flex'; deadEl.style.opacity = 0; };
+body.onBeat = hr => { if (hr > 115 || body.blood < 4400) audio.beat(Math.min(1, (hr - 100) / 60 + (5000 - body.blood) / 1500)); };
 function toggleFlash() {
   P.flash = !P.flash; adapt.flashT = 0; audio.click();
   emit('click', P.x, P.y + 1.2, P.z, net.hostTime(), net.slot); net.noise(KINDS.indexOf('click'), P.x, P.y + 1.2, P.z);
@@ -147,15 +177,17 @@ const turnLbl = () => { turnBtn.textContent = `VR TURNING: ${VR.turn === 'snap' 
 turnBtn.onclick = () => { VR.turn = VR.turn === 'snap' ? 'smooth' : 'snap'; localStorage.setItem('gs.turn', VR.turn); turnLbl(); };
 turnLbl(); start.appendChild(turnBtn);
 const hands = [0, 1].map(i => { const g = renderer.xr.getControllerGrip(i); rig.add(g); return g; });
+const rays = [0, 1].map(i => { const r = renderer.xr.getController(i); rig.add(r); return r; });   // pointing ray: the gun's barrel follows it
 const handOf = { left: null, right: null };
 const handMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
 const torchMat = psx(new THREE.MeshLambertMaterial({ color: 0x1c1c1e }));
 hands.forEach((g, i) => {
   g.addEventListener('connected', e => {
     handOf[e.data.handedness] = { grip: g, src: e.data };
+    W.xrConnect(e.data.handedness, g, rays[i]);
     g.clear();
     const glove = new THREE.Mesh(new THREE.BoxGeometry(.085, .045, .11), handMat); glove.position.set(0, -.01, .03); g.add(glove);
-    if (e.data.handedness === 'right') {   // flashlight body in the right hand, beam along the aim
+    if (e.data.handedness === 'left') {   // flashlight in the left hand (the gun hand is the right), beam along the aim
       const body = new THREE.Mesh(new THREE.CylinderGeometry(.017, .02, .16, 10), torchMat); body.rotation.x = Math.PI / 2; body.position.set(0, .01, -.05); g.add(body);
       if (renderer.xr.isPresenting) { g.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
     }
@@ -164,12 +196,13 @@ hands.forEach((g, i) => {
 });
 renderer.xr.addEventListener('sessionstart', () => {
   start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false;
-  const r = handOf.right; if (r) { r.grip.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
+  const l = handOf.left; if (l) { l.grip.add(lamp); lamp.position.set(0, .01, -.13); lamp.rotation.set(-.6, 0, 0); }
   rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
 });
-renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; lampOnHead(); rig.rotation.set(0, 0, 0); });
+renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; lampOnHead(); rig.rotation.set(0, 0, 0); W.xrEnd(); });
 const _hw = new THREE.Vector3(), _hp = new THREE.Vector3(), _q = new THREE.Quaternion();
 const btnPrev = { right: [], left: [] };
+const XGP = { edge: (h, i) => pressed(h, i), value: (h, i) => handOf[h]?.src.gamepad?.buttons[i]?.value || 0 };
 function pressed(hand, i) { const gp = handOf[hand]?.src.gamepad, b = !!gp?.buttons[i]?.pressed, was = btnPrev[hand][i]; btnPrev[hand][i] = b; return b && !was; }
 function xrUpdate(dt) {
   const L = handOf.left?.src.gamepad, R = handOf.right?.src.gamepad;
@@ -198,9 +231,11 @@ function xrUpdate(dt) {
   camera.getWorldPosition(_hw);
   rig.position.x += P.x - _hw.x; rig.position.z += P.z - _hw.z; rig.position.y = P.y;
   P.yaw = rig.rotation.y;
-  // 5) buttons: right trigger or A = flashlight
-  if (pressed('right', 0) || pressed('right', 4)) toggleFlash();
+  // 5) buttons: left trigger flashlight, X map, Y dress a wound; the right hand and left grip work the gun
+  if (pressed('left', 0)) toggleFlash();
   if (pressed('left', 4)) vrMapToggle();   // X: hold the map
+  if (pressed('left', 5)) dress();
+  if (!body.dead) W.xrHands(dt, XGP);
   // comfort vignette while the stick moves you or turns you smoothly
   const target = mag > .15 || (VR.turn === 'smooth' && Math.abs(rx) > .15) ? 1 : 0;
   VR.vig += (target - VR.vig) * Math.min(1, dt * 6); LOOK.uVig.value = VR.vig * .8;
@@ -247,11 +282,12 @@ addEventListener('resize', resize); resize();
 
 function pcUpdate(dt) {
   const fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-  const run = keys.ShiftLeft && !P.crouch && fw > 0;
-  const spd = P.crouch ? .8 : run ? 3.5 : 1.4;
+  const run = keys.ShiftLeft && !P.crouch && fw > 0 && body.canRun() && W.aim < .3;
+  const spd = (P.crouch ? .8 : run ? 3.5 : 1.4) * body.speedK(load()) * (body.dead ? 0 : 1);
+  P.run = run && (fw || st);
   const len = Math.hypot(fw, st) || 1, sx = Math.sin(P.yaw), cz = Math.cos(P.yaw);
   moveBody((-sx * fw + cz * st) / len * spd * dt, (-cz * fw - sx * st) / len * spd * dt, dt);
-  const moving = fw || st; P.bob += moving ? dt * spd * 2.1 : 0;
+  const moving = P.moving = !!(fw || st) && !body.dead; P.bob += moving ? dt * spd * 2.1 : 0;
   P.eye += ((P.crouch ? 1.05 : 1.68) - P.eye) * Math.min(1, dt * 8);
   rig.position.set(P.x, P.y, P.z);
   camera.position.set(0, P.eye + (moving ? Math.sin(P.bob * 2) * .025 : 0), 0);
@@ -265,7 +301,7 @@ function localPose(dt, xr) {
   speed += (Math.hypot(P.x - lastPx, P.z - lastPz) / Math.max(dt, 1e-3) - speed) * Math.min(1, dt * 8); lastPx = P.x; lastPz = P.z;
   camera.getWorldPosition(_cw); _cq.setFromQuaternion(camera.getWorldQuaternion(_q), 'YXZ');
   const a = poseArr; a.length = 8;
-  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash ? 2 : 0); a[7] = speed;
+  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash ? 2 : 0) | W.flags() | (body.dead ? 32 : 0); a[7] = speed;
   if (xr && handOf.left && handOf.right) for (const g of [handOf.left.grip, handOf.right.grip]) { g.getWorldPosition(_cw); a.push(_cw.x - P.x, _cw.y - P.y, _cw.z - P.z); }
   return a;
 }
@@ -296,6 +332,12 @@ avatars.onStep = a => {
   const d = Math.max(1, Math.hypot(p.x - P.x, p.z - P.z));
   audio.step(onFloor(p.x, p.y, p.z) ? 'wood' : 'litter', LOUD[a.gait], p, m - 20 * Math.log10(SOUND[a.gait] / d));
 };
+function remoteShot(d) {   // another player fired: the round flies here too, the bang arrives at the speed of sound
+  const kind = shotKind(d); emit(kind, d.x, d.y, d.z, d.h, d.s); W.remoteShot(d); W.remoteFlash(_wa.set(d.x, d.y, d.z), d.w, d.sup);
+  const walls = wallsBetween(d.x, d.y, d.z, P.x, P.y + 1.2, P.z), m = hearMargin(kind, d.x, d.z, P.x, P.z, walls);
+  const dd = Math.max(1, Math.hypot(d.x - P.x, d.y - P.y, d.z - P.z));
+  if (m > -6) audio.shot(!!d.w, !!d.sup, { x: d.x, y: d.y, z: d.z }, Math.min(0, m - 20 * Math.log10(SOUND[kind] / dd)), dd / 343);
+}
 function remoteNoise(d) {
   const kind = KINDS[d.k]; emit(kind, d.x, d.y, d.z, d.h, d.s);
   const walls = wallsBetween(d.x, d.y, d.z, P.x, P.y + 1.2, P.z), m = hearMargin(kind, d.x, d.z, P.x, P.z, walls);
@@ -329,11 +371,25 @@ function vrMapToggle() {
   if (mapSheet.parent === L.grip) L.grip.remove(mapSheet); else L.grip.add(mapSheet);
 }
 const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : null;
+const scopeEl = document.getElementById('scope');
+function respawn() {   // until the raid loop (step 7): back at the spawn, healed and re-armed
+  deadEl.style.display = 'none'; body.reset(); W.reset();
+  P.x = SPAWN[0]; P.z = SPAWN[1]; P.y = heightAt(P.x, P.z); P.vy = 0; P.yaw = SPAWN[2]; P.pitch = 0; ownX = P.x; ownZ = P.z;
+  if (renderer.xr.isPresenting) rig.position.set(P.x, P.y, P.z);
+}
 
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const xr = renderer.xr.isPresenting;
   if (xr) xrUpdate(dt); else pcUpdate(dt);
+  // body: exertion from the gait, the load carried, the gun held up; breath and pulse heard
+  const gait = body.dead ? 'idle' : P.spd > 2.4 ? 'run' : P.spd > .3 ? (camera.position.y < 1.3 && !xr ? 'crouch' : 'walk') : 'idle';
+  body.tick(dt, { gait, load: load(), aiming: W.cur ? (xr ? .4 : .25 + .75 * W.aim) : 0, gunKg: W.cur === 'rifle' ? 4.6 : W.cur ? .95 : 0, hold: !xr && keys.Space && W.aim > .5 });
+  audio.breathe(body.breathPh, body.dead ? 0 : body.breathDepth);
+  W.update(dt, xr, P);
+  if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
+  if ((msgT -= dt) <= 0) msgEl.textContent = '';
+  if (deadT > 0) { deadT -= dt; deadEl.style.opacity = Math.min(1, (6 - deadT) / 1.5); if (deadT <= 0) respawn(); }
   flash.intensity = P.flash ? LIGHT_CD : 0; cone.visible = P.flash && !xr;
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
@@ -341,7 +397,7 @@ function frame(now) {
   ownSteps(dt); trail(net.slot, P.x, P.z, ht / 1000);
   for (const a of avatars.list.values()) if (a.buf.length) trail(a.slot, a.pos.x, a.pos.z, ht / 1000);
   audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
-  LOOK.uExp.value = adapt.exp; LOOK.uFrame.value++;
+  LOOK.uExp.value = adapt.exp * (.3 + .7 * Math.max(0, body.bloodFrac()) ** .6); LOOK.uFrame.value++;   // blood loss dims the world
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }   // trees, saplings, undergrowth tiles
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime());
@@ -350,7 +406,7 @@ function frame(now) {
   mapTick();
   if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, VIS, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
-  if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted`;
+  if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin };
+window.__gs = { P, adapt, body, W, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin };

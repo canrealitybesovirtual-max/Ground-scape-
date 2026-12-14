@@ -7,6 +7,8 @@ export const SOUND = {
   crouch: 15, walk: 40, run: 80,          // one person's footsteps; running doubles, creeping is near silent
   click: 8,                               // flashlight switch
   speech: 150, metal: 300, load: 500, scream: 1500, shot: 2500, auto: 3500,
+  rifle: 4000,                            // 7.62x54R: louder and lower than a pistol
+  supp: 250, rifleSup: 1000,              // suppressed: subsonic pistol is the action's clack; the rifle round still cracks
 };
 export const KINDS = Object.keys(SOUND);
 const FOLIAGE_DB = .06, FOLIAGE_MAX = 8;   // forest excess attenuation, dB/m beyond the first 10 m; ISO 9613-2 counts at most ~200 m of foliage, low-frequency bangs carry on

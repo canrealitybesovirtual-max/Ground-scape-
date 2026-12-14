@@ -4,7 +4,7 @@ import { WIND } from './perception.js';
 
 export function makeAudio() {
   const A = { ctx: null, on: false };
-  let white, brown, master, windLo, windLoG, windHi, windHiG;
+  let white, brown, master, deaf, ring, ringG, windLo, windLoG, windHi, windHiG, breathF, breathG;
 
   A.start = () => {   // must run inside a user gesture
     if (A.ctx) { A.ctx.resume(); return; }
@@ -13,7 +13,11 @@ export function makeAudio() {
     white = buf(2, d => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
     brown = buf(6, d => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } });
     master = ctx.createGain(); master.gain.value = .9;
-    const comp = ctx.createDynamicsCompressor(); master.connect(comp).connect(ctx.destination);
+    // deaf: after an unsuppressed shot close by the world goes dull for a few seconds, with a ringing tone
+    deaf = ctx.createBiquadFilter(); deaf.type = 'lowpass'; deaf.frequency.value = 20000;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 8;
+    master.connect(deaf).connect(comp).connect(ctx.destination);
+    ring = ctx.createOscillator(); ring.frequency.value = 6800; ringG = ctx.createGain(); ringG.gain.value = 0; ring.connect(ringG).connect(comp); ring.start();
     // wind: a low roar through the trunks and a high hiss of air through needles, both swell with gusts
     const loop = (b) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.start(0, Math.random() * b.duration); return s; };
     windLo = ctx.createBiquadFilter(); windLo.type = 'lowpass'; windLo.frequency.value = 300;
@@ -22,6 +26,10 @@ export function makeAudio() {
     windHi = ctx.createBiquadFilter(); windHi.type = 'bandpass'; windHi.frequency.value = 2800; windHi.Q.value = .4;
     windHiG = ctx.createGain(); windHiG.gain.value = 0;
     loop(white).connect(windHi).connect(windHiG).connect(master);
+    // own breathing: air through the mouth, swelling with each breath
+    breathF = ctx.createBiquadFilter(); breathF.type = 'bandpass'; breathF.frequency.value = 1100; breathF.Q.value = .8;
+    breathG = ctx.createGain(); breathG.gain.value = 0;
+    loop(white).connect(breathF).connect(breathG).connect(master);
     A.on = true;
   };
 
@@ -67,8 +75,9 @@ export function makeAudio() {
     }
   };
   // place a one-shot: own hand (pos null) or another player's (HRTF, dulled by extraDb)
-  function placed(pos, extraDb, life) {
-    if (!pos) return master; const ctx = A.ctx;
+  function placed(pos, extraDb, life, ownGain = 1) {
+    const ctx = A.ctx;
+    if (!pos) { if (ownGain === 1) return master; const g = ctx.createGain(); g.gain.value = ownGain; g.connect(master); setTimeout(() => g.disconnect(), life); return g; }
     const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.5; p.rolloffFactor = 1;
     p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(500, 9000 * Math.pow(10, extraDb / 25));  // forest dulls the highs first
@@ -81,6 +90,70 @@ export function makeAudio() {
     const c = ctx.createBufferSource(); c.buffer = white; const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 3200; hp.Q.value = 3;
     const g = ctx.createGain(); g.gain.setValueAtTime(.4, t); g.gain.exponentialRampToValueAtTime(.001, t + .015);
     c.connect(hp).connect(g).connect(out); c.start(t, Math.random(), .03);
+  };
+
+  // a noise burst: filter type / frequency / Q, peak gain, attack and decay (s), start time
+  function burst(out, t, type, f, q, peak, att, dec, src = white) {
+    const n = A.ctx.createBufferSource(); n.buffer = src; const b = A.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q;
+    const g = A.ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + att + dec);
+    n.connect(b).connect(g).connect(out); n.start(t, Math.random() * Math.max(0, src.duration - att - dec - .1), att + dec + .05);
+  }
+  function thump(out, t, f0, f1, peak, dec) {
+    const o = A.ctx.createOscillator(), g = A.ctx.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dec);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + dec);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dec + .02);
+  }
+  // a gunshot: muzzle blast (crack + low boom), the bullet's sonic crack (rifle), then the night forest and
+  // hills answering for seconds. Remote shots arrive late at the speed of sound (delay s).
+  A.shot = (rifle, sup, pos = null, extraDb = 0, delay = 0) => {
+    if (!A.on) return; const ctx = A.ctx, t = ctx.currentTime + .005 + delay, tail = rifle ? 2.8 : 1.9;
+    const out = placed(pos, extraDb, (delay + tail + .5) * 1000, pos ? 1 : .8);
+    if (!sup) {
+      burst(out, t, 'highpass', 1400, .6, rifle ? 1.6 : 1.1, .0015, rifle ? .045 : .03);
+      burst(out, t, 'lowpass', 700, .7, rifle ? 1.4 : 1, .003, rifle ? .22 : .14, brown);
+      thump(out, t, rifle ? 110 : 140, 38, rifle ? 1.3 : .8, rifle ? .5 : .32);
+    } else {
+      burst(out, t, 'bandpass', 950, 1.1, rifle ? .35 : .45, .002, .09);   // the gas out of the can
+      burst(out, t + .012, 'bandpass', 2600, 4, .25, .001, .02);            // the action cycling
+      if (rifle) burst(out, t, 'highpass', 2500, .7, 1.1, .001, .02);       // 7.62x54R stays supersonic: its crack is not silenced
+    }
+    // forest reverb and echoes off the hills (less for a suppressed shot)
+    const k = sup ? (rifle ? .35 : .08) : 1;
+    burst(out, t + .03, 'bandpass', 520, .5, .22 * k, .06, tail, brown);
+    for (const [d, a] of [[.38, .18], [.9, .11], [1.55, .07]]) burst(out, t + d, 'lowpass', 900, .5, a * k, .02, .5 + d * .3, brown);
+    if (!pos && !sup) {   // own unsuppressed shot: ears ring, the world goes dull
+      const n = ctx.currentTime;
+      deaf.frequency.cancelScheduledValues(n); deaf.frequency.setValueAtTime(rifle ? 1400 : 2600, n); deaf.frequency.exponentialRampToValueAtTime(20000, n + (rifle ? 5 : 3));
+      ringG.gain.cancelScheduledValues(n); ringG.gain.setValueAtTime(rifle ? .012 : .006, n); ringG.gain.exponentialRampToValueAtTime(.0001, n + (rifle ? 6 : 3.5));
+    }
+  };
+  // gun mechanics, from the own hands or another player's
+  A.mech = (what, pos = null, extraDb = 0) => {
+    if (!A.on) return; const t = A.ctx.currentTime + .005, out = placed(pos, extraDb, 1500);
+    const clack = (dt, f, a) => burst(out, t + dt, 'bandpass', f, 5, a, .001, .03);
+    if (what === 'slide') { clack(0, 2200, .5); clack(.07, 3000, .6); }
+    else if (what === 'magOut') { clack(0, 1800, .4); burst(out, t + .02, 'bandpass', 900, 2, .15, .005, .08); }
+    else if (what === 'magIn') { clack(0, 1400, .5); clack(.05, 2600, .35); }
+    else if (what === 'dry') clack(0, 3400, .4);
+    else if (what === 'boltUp') clack(0, 1900, .35);
+    else if (what === 'boltBack') { burst(out, t, 'bandpass', 1500, 2, .3, .01, .12); clack(.12, 2400, .45); }
+    else if (what === 'boltFwd') { burst(out, t, 'bandpass', 1500, 2, .3, .01, .1); clack(.1, 1700, .55); clack(.2, 2000, .35); }
+    else if (what === 'clip') { for (let i = 0; i < 5; i++) clack(.05 + i * .06, 2800 + i * 90, .3); clack(.4, 1500, .45); }
+    else if (what === 'round') clack(0, 3000, .3);
+    else if (what === 'can') { for (let i = 0; i < 6; i++) clack(i * .2, 3600, .12); }   // screwing a suppressor on
+    else if (what === 'tink') { for (let i = 0; i < 3; i++) burst(out, t + i * .09 + Math.random() * .03, 'bandpass', 4200 + Math.random() * 800, 12, .2 / (i + 1), .001, .12); }
+    else if (what === 'snap') burst(out, t, 'highpass', 2600, .7, 1, .0008, .012);   // a supersonic round passing close
+    else if (what === 'hit') { burst(out, t, 'bandpass', 600, 1.2, .5, .002, .06, brown); burst(out, t, 'highpass', 1800, .7, .25, .001, .03); }
+    else if (what === 'cloth') burst(out, t, 'bandpass', 1800, .6, .2, .05, .25);
+  };
+  A.beat = (loud) => {   // own pulse in the ears when it races
+    if (!A.on || loud <= 0) return; const t = A.ctx.currentTime + .005;
+    thump(master, t, 62, 40, .35 * loud, .12); thump(master, t + .14, 58, 38, .22 * loud, .12);
+  };
+  A.breathe = (ph, depth) => {   // inhale is quieter and higher than the exhale
+    if (!A.on) return; const s = Math.sin(ph * 6.283), inhale = s > 0, t = A.ctx.currentTime;
+    breathG.gain.setTargetAtTime(Math.abs(s) ** 1.5 * depth * (inhale ? .035 : .06), t, .05);
+    breathF.frequency.setTargetAtTime(inhale ? 1500 : 900, t, .1);
   };
   return A;
 }
