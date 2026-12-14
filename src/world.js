@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
 import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL } from './terrain.js';
+import { HOLLOW, buildHollow } from './buildings.js';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 export { heightAt };
@@ -298,6 +299,10 @@ export function buildWorld(scene) {
   mats.grey = psx(pbr('concrete', { color: 0x9a9a96 }));   // grey-box concrete until each building gets its restyled model
   mats.bark = psx(pbr('bark', { n: 1.4 }), .0011);
   mats.litter = psx(pbr('bark', { n: 1.4 }));   // twigs and logs on the ground: no sway
+  mats.logs = psx(pbr('planks', { color: 0x9a948c, n: 1.5 }));   // weathered round logs, grain along each log
+  mats.planks = psx(pbr('planks', { color: 0x8c867e, n: 1.3 }));
+  mats.iron = psx(pbr('iron', { color: 0xb8b0a8, n: 1.4 }));   // rusty corrugated roofing
+  mats.canvas = psx(pbr('canvas', { color: 0x6f7452, n: 1.2, side: THREE.DoubleSide }));   // army canvas
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
   mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .012, .02);
   mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03);
@@ -409,15 +414,23 @@ function streamer(B, per, sMin, sMax, seed, twig) {
   } };
 }
 
+function addSolid(scene, solids, geo, mat, name) {
+  const mesh = new THREE.Mesh(geo, mat); geo.computeBoundingSphere(); const bs = geo.boundingSphere;
+  mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = name; scene.add(mesh); solids.push(mesh);
+}
+
 // ---------- grey-box: every site plan as simple solids on its pad (walls stop you; doors come with the models) ----------
 function greybox(scene, mats, solids) {
   const yOf = new Map(PADS.map(p => [p.it, p.y]));
   for (const A of MAP.areas) {
-    const geos = [];
+    const geos = [], hol = { logs: [], planks: [], iron: [], canvas: [] };
     const box = (cx, cz, w, d, y0, y1, r = 0) => { const g = new THREE.BoxGeometry(w, y1 - y0, d); g.rotateY(-r); g.translate(cx, (y0 + y1) / 2, cz); geos.push(g); };
     for (const it of SITES[A.id]?.items || []) {
       const cx = A.x + it.x, cz = A.z + it.z;
-      if (it.t === 'b' && it.k !== 'under' && !it.glb) {
+      if (it.t === 'b' && HOLLOW(it)) {   // enterable buildings built in code (buildings.js)
+        const y = yOf.get(it) ?? heightAt(cx, cz), loc = { logs: [], planks: [], iron: [], canvas: [] }; buildHollow(it, loc);
+        for (const k in loc) for (const g of loc[k]) { g.rotateY(-(it.r || 0)); g.translate(cx, y, cz); hol[k].push(g); }
+      } else if (it.t === 'b' && it.k !== 'under' && !it.glb) {
         const y = yOf.get(it) ?? heightAt(cx, cz), h = it.k === 'logs' ? 2.5 : it.h || (it.f ? it.f * 3 : 3);
         box(cx, cz, it.w, it.d, y - .3, y + h, it.r || 0);
       } else if (it.t === 'c' && (it.k === 'tank' || it.k === 'pile')) {
@@ -436,6 +449,7 @@ function greybox(scene, mats, solids) {
         }
       }
     }
+    for (const k in hol) if (hol[k].length) addSolid(scene, solids, mergeGeometries(hol[k]), mats[k], A.name + ' ' + k);
     if (!geos.length) continue;
     const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)); worldUV(merged, 2.5);
     const mesh = new THREE.Mesh(merged, mats.grey);

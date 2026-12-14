@@ -7,8 +7,10 @@ src = sys.argv[1]; out = os.path.join(os.path.dirname(__file__), '..', 'assets',
 SETS = {   # Poly Haven id -> game name
   'forest_ground_04': 'ground', 'rock_face_03': 'rock', 'gravel_road': 'gravel', 'muddy_tracks': 'mud',
   'concrete_wall_007': 'concrete', 'pine_bark': 'bark',
+  'wood_planks_grey': 'planks', 'rusty_corrugated_iron': 'iron', 'hessian_380': 'canvas',
 }
 for pid, name in SETS.items():
+    if not os.path.exists(os.path.join(src, f'{pid}_diff_1k.jpg')): continue   # only the sets downloaded this run
     d = Image.open(os.path.join(src, f'{pid}_diff_1k.jpg')).convert('RGB').resize((1024, 1024), Image.LANCZOS)
     ImageEnhance.Color(d).enhance(0.6).save(os.path.join(out, f'{name}_d.jpg'), quality=86)
     Image.open(os.path.join(src, f'{pid}_nor_gl_1k.jpg')).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(out, f'{name}_n.jpg'), quality=90)

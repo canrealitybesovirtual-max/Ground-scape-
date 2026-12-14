@@ -126,7 +126,8 @@ export const SITES = {
     { t: 'b', n: 'Command tent', x: -20, z: 30, w: 10, d: 6, h: 3, k: 'cloth', door: 'N' },
     { t: 'o', k: 'loot', n: 'command tent: maps, notes', x: -20, z: 30 },
     ...[[-50, 16, .2], [-40, 22, .2], [0, -24, -.1], [14, -30, -.1]].map(([x, z, r], i) => ({ t: 'b', n: `Army truck ${i + 1}`, x, z, w: 8, d: 2.5, r, h: 3, k: 'steel' })),
-    ...[0, 1, 2].flatMap(row => [0, 1, 2, 3].map(col => ({ t: 'b', n: row + col ? '' : 'Container yard (12 x 20 ft)', x: 14 + col * 3.4, z: 40 + row * 13, w: 2.4, d: 12.2, h: 2.6, k: 'steel' }))),
+    ...[0, 1, 2].flatMap(row => [0, 1, 2, 3].flatMap(col => [-3.05, 3.05].map((dz, e) => ({ t: 'b', n: row + col + e ? '' : 'Container yard (24 x 20 ft)', x: 14 + col * 3.4, z: 40 + row * 13 + dz,
+      w: 6.06, d: 2.44, r: Math.PI / 2, h: 2.59, k: 'steel', glb: 'container' })))),   // 20 ft ISO containers, two end to end per row
     { t: 'o', k: 'loot', n: 'containers', x: 20, z: 52 },
     { t: 'p', k: 'path', n: 'to Checkpoint gate (power extract, 120 m S)', pts: [[40, 70], [90, 120]] },
   ] },

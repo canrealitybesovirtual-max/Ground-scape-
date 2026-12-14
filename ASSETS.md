@@ -8,6 +8,10 @@
 | assets/tex/mud_{d,n,r}.jpg | Poly Haven "Muddy Tracks" | CC0 | PBR set, forest tracks |
 | assets/tex/concrete_{d,n,r}.jpg | Poly Haven "Concrete Wall 007" | CC0 | PBR set, grey-box buildings (world-space UVs) |
 | assets/tex/bark_{d,n,r}.jpg | Poly Haven "Pine Bark" | CC0 | PBR set, trunks and logs |
+| assets/tex/planks_{d,n,r}.jpg | Poly Haven "Wood Planks Grey" (Rob Tuytel) | CC0 | PBR set: log walls, boards, floors (src/buildings.js) |
+| assets/tex/iron_{d,n,r}.jpg | Poly Haven "Rusty Corrugated Iron" (Charlotte Baglioni) | CC0 | PBR set: roofs, ribs run down the slope |
+| assets/tex/canvas_{d,n,r}.jpg | Poly Haven "Hessian 380" (colormass, Rico Cilliers) | CC0 | PBR set, tinted olive drab: army tents |
+| assets/models/container.glb | Grab3D "Shipping Container" | CC0 | 20 ft ISO container, 4.2k tris, 512 px; container yard |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; meshopt-simplified 58k -> 1.7k tris; textures 512 px desaturated |
 | assets/models/survivor.glb | 3dassets.dev "Gorgehold Scout" (AI-made, 74-joint rig, idle / walk / run / grasp clips) | CC0 | other players' body; simplified 98k -> 25k tris, textures 512 px desaturated |

@@ -7,6 +7,7 @@ import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 import { ITEMS, BOXES, rng, rollBox, place, itemKg, KIT } from './items.js';
 import { psx, gltfMat } from './world.js';
+import { HOLLOW } from './buildings.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'Pockets', w: 4, h: 1 }, { g: 'bp', n: 'Backpack', w: 5, h: 6 }];
@@ -21,7 +22,7 @@ function siteBoxes(floorY) {
   const out = [];
   for (const A of MAP.areas) {
     const S = SITES[A.id]; if (!S) continue;
-    const blds = S.items.filter(it => it.t === 'b' && it.k !== 'under' && !it.glb);
+    const blds = S.items.filter(it => it.t === 'b' && it.k !== 'under' && !it.glb && !HOLLOW(it));   // hollow ones keep their loot inside
     S.items.forEach((it, pi) => {
       if (it.t !== 'o' || !['loot', 'safe', 'key'].includes(it.k)) return;
       const n = it.n; let kind = 'crate', pool = null, key = null, fix = [];

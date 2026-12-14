@@ -129,6 +129,7 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
   - Textures 512-1024 px; keep normal and roughness maps (PBR).
   - Bake a darker, desaturated albedo.
   - Search the asset libraries for a GLB every time something is designed (user rule).
+  - No realistic free model (log houses, sheds, army tents): build it in code at real proportions with scanned PBR textures (src/buildings.js), hollow and enterable.
   - Meshopt-compress.
   - The in-game shader does the rest (palette grade, grain, vertex snap), so source assets keep real proportions and real-world scale in metres.
 - Every building is a found GLB (never hand-made boxes), restyled with tools/restyle_glb.mjs: doors and glass removed so it can be entered, walls and floors used for collision.
