@@ -8,6 +8,7 @@ import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
 import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
+import { buildPaths } from './paths.js';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 export { heightAt };
@@ -319,6 +320,7 @@ export function buildWorld(scene) {
   mats.steel = psx(pbr('steel', { color: 0x8a8884, n: 1.2 }));   // structural steel, painted grey and rusting through
   mats.cladding = psx(pbr('cladding', { color: 0x9a9894, n: 1.5, side: THREE.DoubleSide }));   // ribbed steel wall and roof sheets
   mats.hull = psx(pbr('steel', { color: 0x4e4c48, n: 1.1, side: THREE.DoubleSide }));   // aircraft skin, burnt: soot over bare aluminium
+  mats.chain = psx(new THREE.MeshStandardMaterial({ map: chainTex(), alphaTest: .5, side: THREE.DoubleSide, metalness: .5, roughness: .55 }));
   mats.rubber = psx(new THREE.MeshStandardMaterial({ color: 0x161616, roughness: .92 }));   // tyres, chassis steel, dark glass
   mats.canvas = psx(pbr('canvas', { color: 0x6f7452, n: 1.2, side: THREE.DoubleSide }));   // army canvas
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
@@ -328,6 +330,7 @@ export function buildWorld(scene) {
   buildTerrain(scene, mats);
   const solids = [];   // building meshes: walls and floors for the player's ray collision
   builtStructures(scene, mats, solids);
+  builtPaths(scene, mats, solids);
   loadModels(scene, solids);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
@@ -468,6 +471,27 @@ export function gltfMat(m, side = THREE.FrontSide) {
   const map = m.map || null; if (map) map.anisotropy = 8;
   return psx(new THREE.MeshStandardMaterial({ map, color: m.color, normalMap: m.normalMap, roughnessMap: m.roughnessMap, roughness: m.roughness ?? 1,
     metalness: m.metalnessMap ? 0 : Math.min(m.metalness ?? 0, .3), side, alphaTest: map && m.transparent ? .5 : 0 }));
+}
+
+// fences, wire, sandbags, conveyors, pipes, rails, the railway and the power line (paths.js), world coordinates
+function builtPaths(scene, mats, solids) {
+  const hol = {};
+  buildPaths((k, g) => {
+    if (g.index) g = g.toNonIndexed();
+    const p = g.attributes.position, h = new Float32Array(p.count); let cx = 0, cz = 0;
+    for (let i = 0; i < p.count; i++) { h[i] = p.getY(i) - heightAt(p.getX(i), p.getZ(i)); cx += p.getX(i); cz += p.getZ(i); }
+    g.setAttribute('aH', new THREE.BufferAttribute(h, 1));
+    (hol[k + '|' + Math.floor(cx / p.count / 48) + ',' + Math.floor(cz / p.count / 48)] ||= []).push(g);
+  });
+  for (const key in hol) { const k = key.split('|')[0]; addSolid(scene, solids, mergeGeometries(hol[key]), k === 'chain' ? mats.chain : weathered(mats, k), 'paths ' + key); }
+}
+// chain-link mesh: 50 mm galvanised diamonds, drawn on a card (alpha cut)
+function chainTex() {
+  const t = cardTex(128, 128, 7, g => {
+    g.clearRect(0, 0, 128, 128); g.lineWidth = 4; g.strokeStyle = '#b8bab6';
+    for (let k = -128; k <= 256; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 128, 128); g.stroke(); g.beginPath(); g.moveTo(k, 128); g.lineTo(k + 128, 0); g.stroke(); }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
 function loadModels(scene, solids) {
