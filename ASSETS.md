@@ -6,7 +6,6 @@
 | assets/tex/rock_{d,n,r}.jpg | Poly Haven "Rock Face 03" | CC0 | PBR set, blended onto slopes |
 | assets/tex/gravel_{d,n,r}.jpg | Poly Haven "Gravel Road" | CC0 | PBR set, roads |
 | assets/tex/mud_{d,n,r}.jpg | Poly Haven "Muddy Tracks" | CC0 | PBR set, forest tracks |
-| assets/tex/concrete_{d,n,r}.jpg | Poly Haven "Concrete Wall 007" | CC0 | PBR set, grey-box buildings (world-space UVs) |
 | assets/tex/bark_{d,n,r}.jpg | Poly Haven "Pine Bark" | CC0 | PBR set, trunks and logs |
 | assets/tex/planks_{d,n,r}.jpg | Poly Haven "Wood Planks Grey" (Rob Tuytel) | CC0 | PBR set: log walls, boards, floors (src/buildings.js) |
 | assets/tex/iron_{d,n,r}.jpg | Poly Haven "Rusty Corrugated Iron" (Charlotte Baglioni) | CC0 | PBR set: roofs, ribs run down the slope |

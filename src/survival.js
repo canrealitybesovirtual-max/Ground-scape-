@@ -7,7 +7,7 @@ import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 import { ITEMS, BOXES, rng, rollBox, place, itemKg, KIT } from './items.js';
 import { psx, gltfMat } from './world.js';
-import { HOLLOW } from './buildings.js';
+import { CRATES } from './crates.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'Pockets', w: 4, h: 1 }, { g: 'bp', n: 'Backpack', w: 5, h: 6 }];
@@ -17,37 +17,10 @@ const BOX_SIZE = { crate: [.8, .6, .6], bag: [.7, .3, .35], cabinet: [.6, 1.4, .
 const REFILL_MIN = 20, NEAR_M = 60, PILE_MIN = 30, BODY_MIN = 20, SAVE_S = 15;   // loot respawn, nobody within, despawn times
 const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1';
 
-// static containers from the site plans; greybox buildings are solid until step 9, so loot inside one waits by its door
+// static containers, placed by hand in crates.js
 function siteBoxes(floorY) {
-  const out = [];
-  for (const A of MAP.areas) {
-    const S = SITES[A.id]; if (!S) continue;
-    const blds = S.items.filter(it => it.t === 'b' && it.k !== 'under' && !it.glb && !HOLLOW(it));   // hollow ones keep their loot inside
-    S.items.forEach((it, pi) => {
-      if (it.t !== 'o' || !['loot', 'safe', 'key'].includes(it.k)) return;
-      const n = it.n; let kind = 'crate', pool = null, key = null, fix = [];
-      if (it.k === 'safe') kind = 'safe';
-      else if (it.k === 'key') { kind = 'cabinet'; fix = [/generator/.test(n) ? 'keyGen' : 'keySafe']; }
-      else if (/medical|pharmacy/.test(n)) kind = 'medbox';
-      else if (/military|crate/.test(n)) { kind = A.id === 5 ? 'armory' : 'milbox'; if (A.id === 4) fix = ['flare']; }
-      else if (/low-value|trailers|tents/.test(n)) kind = 'bag';
-      else if (/cellar|good loot|shelter/.test(n)) pool = 'high';
-      else if (/canteen|store|depot|stores/.test(n)) kind = 'cabinet';
-      if (kind === 'armory') key = 'keyBunkerE';
-      let x = A.x + it.x, z = A.z + it.z;
-      for (const b of blds) {   // inside a solid grey block: move out of its door
-        const c = Math.cos(b.r || 0), s = Math.sin(b.r || 0), dx = x - (A.x + b.x), dz = z - (A.z + b.z), u = dx * c + dz * s, v = -dx * s + dz * c;
-        if (Math.abs(u) > b.w / 2 || Math.abs(v) > b.d / 2) continue;
-        const d = (b.door || 'S')[0], nu = d === 'E' ? b.w / 2 + 1.2 : d === 'W' ? -b.w / 2 - 1.2 : u, nv = d === 'S' ? b.d / 2 + 1.2 : d === 'N' ? -b.d / 2 - 1.2 : v;
-        x = A.x + b.x + nu * c - nv * s; z = A.z + b.z + nu * s + nv * c; break;
-      }
-      const ry = ((A.id * 31 + pi * 17) % 628) / 100;
-      out.push({ kind, pool, key, fix, x, z, ry, name: n });
-      if (kind === 'crate' || kind === 'cabinet' || kind === 'bag') out.push({ kind: 'bag', x: x + Math.cos(ry) * 2.2, z: z + Math.sin(ry) * 2.2, ry: ry + 1, fix: [], name: n });
-    });
-  }
-  for (const b of out) b.y = floorY(b.x, b.z);
-  return out;
+  return CRATES.filter(c => BOXES[c.kind]).map(c => ({ kind: c.kind, pool: c.pool || null, key: BOXES[c.kind].key || null, fix: c.items || [],
+    x: c.x, z: c.z, ry: c.ry || 0, y: floorY(c.x, c.z) }));
 }
 
 // one InstancedMesh per model part and kind: every crate of a kind in one draw

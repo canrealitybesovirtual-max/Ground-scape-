@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
-import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL } from './terrain.js';
+import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
@@ -279,16 +279,6 @@ function trunkGeo(kind, h) {
   return g;
 }
 
-// texture coordinates in world metres on each face's own plane (boxes of any size get the same texel size)
-function worldUV(g, m) {
-  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-    if (ay >= ax && ay >= az) uv.setXY(i, p.getX(i) / m, p.getZ(i) / m);
-    else if (ax >= az) uv.setXY(i, p.getZ(i) / m, p.getY(i) / m); else uv.setXY(i, p.getX(i) / m, p.getY(i) / m);
-  }
-}
-
 export function buildWorld(scene) {
   const mats = {};
   Object.assign(ROCK, { d: tex('assets/tex/rock_d.jpg'), n: tex('assets/tex/rock_n.jpg', false), r: tex('assets/tex/rock_r.jpg', false) });
@@ -296,7 +286,6 @@ export function buildWorld(scene) {
   mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
   mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
   mats.water = psx(new THREE.MeshStandardMaterial({ color: 0x0a0e14, roughness: .08, metalness: 0, side: THREE.DoubleSide }));   // still black water: only reflections of lights
-  mats.grey = psx(pbr('concrete', { color: 0x9a9a96 }));   // grey-box concrete until each building gets its restyled model
   mats.bark = psx(pbr('bark', { n: 1.4 }), .0011);
   mats.litter = psx(pbr('bark', { n: 1.4 }));   // twigs and logs on the ground: no sway
   mats.logs = psx(pbr('planks', { color: 0x9a948c, n: 1.5 }));   // weathered round logs, grain along each log
@@ -311,7 +300,7 @@ export function buildWorld(scene) {
 
   buildTerrain(scene, mats);
   const solids = [];   // building meshes: walls and floors for the player's ray collision
-  greybox(scene, mats, solids);
+  builtStructures(scene, mats, solids);
   loadModels(scene, solids);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
@@ -421,43 +410,16 @@ function addSolid(scene, solids, geo, mat, name) {
   mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = name; scene.add(mesh); solids.push(mesh);
 }
 
-// ---------- grey-box: every site plan as simple solids on its pad (walls stop you; doors come with the models) ----------
-function greybox(scene, mats, solids) {
+function builtStructures(scene, mats, solids) {   // the buildings and vehicles built in code (buildings.js); no grey blocks
   const yOf = new Map(PADS.map(p => [p.it, p.y]));
   for (const A of MAP.areas) {
-    const geos = [], hol = {};
-    const box = (cx, cz, w, d, y0, y1, r = 0) => { const g = new THREE.BoxGeometry(w, y1 - y0, d); g.rotateY(-r); g.translate(cx, (y0 + y1) / 2, cz); geos.push(g); };
+    const hol = {};
     for (const it of SITES[A.id]?.items || []) {
-      const cx = A.x + it.x, cz = A.z + it.z;
-      if (it.t === 'b' && BUILT(it)) {   // buildings and vehicles built in code (buildings.js)
-        const y = yOf.get(it) ?? heightAt(cx, cz), loc = {}; buildHollow(it, loc);
-        for (const k in loc) for (const g of loc[k]) { g.rotateY(-(it.r || 0)); g.translate(cx, y, cz); (hol[k] ||= []).push(g); }
-      } else if (it.t === 'b' && it.k !== 'under' && !it.glb) {
-        const y = yOf.get(it) ?? heightAt(cx, cz), h = it.k === 'logs' ? 2.5 : it.h || (it.f ? it.f * 3 : 3);
-        box(cx, cz, it.w, it.d, y - .3, y + h, it.r || 0);
-      } else if (it.t === 'c' && (it.k === 'tank' || it.k === 'pile')) {
-        const y = heightAt(cx, cz), h = /lid/.test(it.n) ? .15 : it.k === 'pile' ? it.r * .9 : 3;
-        const g = it.k === 'pile' ? new THREE.ConeGeometry(it.r, h, 12) : new THREE.CylinderGeometry(it.r, it.r, h, 12); g.translate(cx, y + h / 2 - .1, cz); geos.push(g);
-      } else if (it.t === 'o' && it.k === 'mast') {
-        const y = heightAt(cx, cz), h = /chimney/.test(it.n) ? 40 : 60, w = /chimney/.test(it.n) ? 2.2 : 1.2; box(cx, cz, w, w, y - .2, y + h);
-      } else if (it.t === 'p' && ['fence', 'sandbags', 'conveyor', 'pier'].includes(it.k)) {
-        for (let i = 0; i < it.pts.length - 1; i++) {
-          const [x0, z0] = it.pts[i], [x1, z1] = it.pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < .1) continue;
-          const mx = A.x + (x0 + x1) / 2, mz = A.z + (z0 + z1) / 2, r = Math.atan2(z1 - z0, x1 - x0), y = heightAt(mx, mz);
-          if (it.k === 'fence') box(mx, mz, L, .08, y - .2, y + 2.2, r);
-          else if (it.k === 'sandbags') box(mx, mz, L, .7, y - .2, y + 1.2, r);
-          else if (it.k === 'conveyor') box(mx, mz, L, 1.2, y + 3.6, y + 4.3, r);
-          else box(mx, mz, L, 2.5, LAKE_LEVEL + .3, LAKE_LEVEL + .6, r);
-        }
-      }
+      if (it.t !== 'b' || !BUILT(it)) continue;
+      const cx = A.x + it.x, cz = A.z + it.z, y = yOf.get(it) ?? heightAt(cx, cz), loc = {}; buildHollow(it, loc);
+      for (const k in loc) for (const g of loc[k]) { g.rotateY(-(it.r || 0)); g.translate(cx, y, cz); (hol[k] ||= []).push(g); }
     }
-    for (const k in hol) if (hol[k].length) addSolid(scene, solids, mergeGeometries(hol[k]), mats[k], A.name + ' ' + k);
-    if (!geos.length) continue;
-    const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)); worldUV(merged, 2.5);
-    const mesh = new THREE.Mesh(merged, mats.grey);
-    mesh.geometry.computeBoundingSphere(); const bs = mesh.geometry.boundingSphere;
-    mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = 'greybox ' + A.name;
-    scene.add(mesh); solids.push(mesh);
+    for (const k in hol) addSolid(scene, solids, mergeGeometries(hol[k]), mats[k], A.name + ' ' + k);
   }
 }
 

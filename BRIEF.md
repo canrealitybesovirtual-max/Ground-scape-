@@ -129,6 +129,8 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
   - Textures 512-1024 px; keep normal and roughness maps (PBR).
   - Bake a darker, desaturated albedo.
   - Search the asset libraries for a GLB every time something is designed (user rule).
+  - No grey placeholder blocks in the world (user): only real models and the structures built in code; unbuilt plan items are left out.
+  - Loot containers are placed by hand in src/crates.js (F8 in game copies the line for a spot).
   - No realistic free model (log houses, sheds, army tents, site trailers, Ural-type army trucks, logging truck, plank huts, booths, outhouse, boathouse, watchtowers): build it in code at real proportions with scanned PBR textures (src/buildings.js), hollow and enterable.
   - Meshopt-compress.
   - The in-game shader does the rest (palette grade, grain, vertex snap), so source assets keep real proportions and real-world scale in metres.

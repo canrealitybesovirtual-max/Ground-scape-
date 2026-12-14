@@ -126,6 +126,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); if (!e.repeat) toggleGear(); }
   if (e.code === 'Escape' && ui.open && ui.mode === 'inv') ui.hide();
+  if (e.code === 'F8') {   // crate placement: the crates.js line for a spot 1.2 m in front of you, facing you
+    e.preventDefault();
+    const x = P.x - Math.sin(P.yaw) * 1.2, z = P.z - Math.cos(P.yaw) * 1.2, line = `{ kind: 'crate', x: ${x.toFixed(1)}, z: ${z.toFixed(1)}, ry: ${P.yaw.toFixed(2)} },`;
+    navigator.clipboard?.writeText(line).catch(() => {}); console.log(line); msg('Copied for crates.js: ' + line, 8);
+  }
   if (body.dead || e.repeat || !surv.on) return;
   if (e.code === 'KeyE') { if (ui.open) ui.hide(); else interact(); }
   if (e.code === 'KeyG') useFirst(['flare']);
