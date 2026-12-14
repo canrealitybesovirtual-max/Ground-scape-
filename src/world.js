@@ -433,6 +433,29 @@ export function gltfMat(m, side = THREE.FrontSide) {
     metalness: m.metalnessMap ? 0 : Math.min(m.metalness ?? 0, .3), side, alphaTest: map && m.transparent ? .5 : 0 }));
 }
 
+// Models that ship flat colours only (no UVs, no maps) get the scanned PBR set their material name means,
+// on box-projected UVs (1.5 m tile), tinted by the model's own colour so the paint stays what the author made.
+const NAMED_PBR = [[/olive|paint|body/i, 'metal'], [/gunmetal|steel|chrome/i, 'iron'], [/black|rubber|tyre|tire/i, 'leather'], [/timber|wood/i, 'planks'], [/canvas|cloth|tarp/i, 'canvas']];
+const NAMED_CACHE = {};
+function untextured(o) {
+  const m = o.material; if (m.map) return null;
+  const hit = NAMED_PBR.find(([re]) => re.test(m.name)); const key = m.name + m.color.getHexString();
+  if (!hit && !/glass/i.test(m.name)) return null;
+  const g = o.geometry;
+  if (!g.attributes.uv) {   // box projection: each vertex takes the plane its normal faces most
+    const P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(P.count * 2);
+    for (let i = 0; i < P.count; i++) {
+      const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i));
+      const [a, b] = ax >= ay && ax >= az ? [P.getZ(i), P.getY(i)] : ay >= az ? [P.getX(i), P.getZ(i)] : [P.getX(i), P.getY(i)];
+      uv[i * 2] = a / 1.5; uv[i * 2 + 1] = b / 1.5;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  if (/glass/i.test(m.name)) return NAMED_CACHE[key] ??= psx(new THREE.MeshStandardMaterial({ color: 0x0b0d0e, roughness: .25, metalness: .2, side: THREE.DoubleSide }));
+  // the scan's albedo is ~mid grey: lift the tint so the paint keeps its brightness
+  return NAMED_CACHE[key] ??= pbrMat(hit[1], { color: m.color.clone().multiplyScalar(1.8), side: THREE.DoubleSide });
+}
+
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
   for (const P of PADS) {
@@ -443,10 +466,10 @@ function loadModels(scene, solids) {
       const root = g.scene.clone(true);
       root.traverse(o => {
         if (!o.isMesh) return;
-        o.material = gltfMat(o.material, THREE.DoubleSide);
+        o.material = untextured(o) ?? gltfMat(o.material, THREE.DoubleSide);
         solids.push(o);
       });
-      root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
+      root.rotation.y = -(it.r || 0) + (it.gr || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
       root.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere;
         o.userData.c = bs.center.clone().applyMatrix4(o.matrixWorld); o.userData.r = bs.radius * o.matrixWorld.getMaxScaleOnAxis(); });
       scene.add(root);

@@ -31,7 +31,7 @@ vec3 lookGrade(vec3 lin, vec2 px, float vig){
   float g=(lkHash(px+fract(uFrame*.137)*91.7)+lkHash(px*1.37+fract(uFrame*.311)*53.1)-1.)*.5;
   lum=max(0.,lum+g*.045*(.35+lum*(1.-lum)*2.6));
   vec3 grade=lkRamp(uPal[0],uPal[1],uPal[2],uPal[3],uPal[4],lum);
-  float red=smoothstep(.16,.3,mx-mn)*step(c.g*1.3,c.r);   // keep the red accent
+  float red=smoothstep(.3,.45,mx-mn)*smoothstep(1.9,2.4,c.r/max(c.g,.01))*smoothstep(1.9,2.4,c.r/max(c.b,.01));   // red accent only for truly red (blood, warning paint): rust, bark, dirt and lamp light grade like the rest
   vec3 acc=lum<.5?mix(uAcc[0],uAcc[1],lum*2.):mix(uAcc[1],uAcc[2],(lum-.5)*2.);
   return mix(grade,acc,red);
 }`;

@@ -1,5 +1,5 @@
 // Look layer (PC): scene render, exposure + tone map + palette grade + film grain (look.js), a slight
-// fisheye lens bend toward the edges with a touch of edge colour fringe, vignette, rounded frame.
+// fisheye lens bend toward the edges vignette, rounded frame.
 // Everything before this runs in physical light units.
 import * as THREE from 'three';
 import { LOOK, LOOK_GLSL } from './look.js';
@@ -18,10 +18,8 @@ void main(){
   // barrel (fisheye) bend: straight in the middle, bowing toward the edges
   vec2 c=vUv-.5, a=vec2(res.x/res.y,1.); float r2=dot(c*a,c*a);
   vec2 uv=.5+c*(1.-uLens*r2)/(1.-uLens*.35);
-  vec2 ca=c*r2*.004;   // slight colour fringe at the edges, like a cheap wide lens (after the grade)
   vec2 d=c; d.x*=res.x/res.y*.62; float vig=.45*smoothstep(.25,.75,length(d)); vec2 g=floor(px);
-  vec3 m=lookGrade(texture2D(tScene,uv).rgb, g, vig);
-  gl_FragColor=vec4(lookGrade(texture2D(tScene,uv+ca).rgb, g, vig).r, m.g, lookGrade(texture2D(tScene,uv-ca).rgb, g, vig).b, 1.);
+  gl_FragColor=vec4(lookGrade(texture2D(tScene,uv).rgb, g, vig), 1.);   // no colour fringe: it painted red rims on bright edges
 }`;
 
 // Render lines: default follows the window (sharp); ?lines=540 or 360 for a softer, older look.

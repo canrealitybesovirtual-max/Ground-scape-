@@ -5,13 +5,11 @@
 //  - Shed: vertical boards on a frame, one door, single-pitch iron roof.
 //  - Tent: army frame tent, canvas walls 1.5 m, ridge roof that sags between the poles, door at the front.
 //  - Trailer: Soviet-style site wagon (bytovka) on a sledge chassis, corrugated-steel skin, door with steps, windows.
-//  - Army truck: Ural-375 proportions (6x6, 1.1 m tyres, long bonnet, canvas tarp over the bed). Logging truck: same
-//    cab and chassis, longer, bunks with stakes and a load of logs.
 import * as THREE from 'three';
 
 const D = .24, STEP = .205;   // log diameter; course height (logs sit notched into the one below)
 export const HOLLOW = it => /^(Log house|Shed|Tent|Trailer|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n || '');   // enterable: loot stays inside
-export const BUILT = it => HOLLOW(it) || /^(Army truck|Logging truck|Watchtower|Ruined watchtower)/.test(it.n || '');
+export const BUILT = it => HOLLOW(it) || /^(Watchtower|Ruined watchtower)/.test(it.n || '');
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -44,8 +42,7 @@ export function buildHollow(it, out) {
   else if (/^(Shed|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n)) shed(it, r, add, door);
   else if (/atchtower/.test(it.n)) tower(it, r, add);
   else if (/^Tent/.test(it.n)) tent(it, r, add);
-  else if (/^Trailer/.test(it.n)) trailer(it, r, add);
-  else truck(it, r, add, /^Logging/.test(it.n));
+  else trailer(it, r, add);
   for (const k in L) for (const g of L[k]) (out[k] ||= []).push(g.index ? g.toNonIndexed() : g);
 }
 
@@ -212,49 +209,3 @@ function trailer(it, r, add) {
   const dg = slab(.88, 1.9, .04); dg.translate(-.44, .95, 0); dg.rotateY(-1.2 - r() * .5); add('iron', dg, dx + .45, F, d / 2 + .02);
 }
 
-function wheel(add, x, z, R = .55, W = .4) {
-  const g = new THREE.CylinderGeometry(R, R, W, 16); g.rotateX(Math.PI / 2); add('rubber', g, x, R, z);
-  const h = new THREE.CylinderGeometry(R * .45, R * .45, W + .02, 10); h.rotateX(Math.PI / 2); add('metal', h, x, R, z);
-}
-
-function truck(it, r, add, logs) {
-  const L = it.w, f = L / 2, Wt = 2.5, sink = .06 + r() * .1;   // sunk a little into the ground after years standing
-  const y = v => v - sink;
-  // chassis rails, axles, 6x6 wheels (front, rear tandem), all-terrain tyres 1.1 m
-  for (const z of [-.45, .45]) add('rubber', slab(L - .4, .22, .12), -.1, y(.95), z);
-  const xf = f - 1.5, xr = [-f + 1.5, -f + 2.85];
-  for (const x of [xf, ...xr]) { for (const z of [-1, 1]) wheel(add, x, z, .55, .4); const ax = slab(.16, .16, 2); add('rubber', ax, x, y(.55), 0); }
-  // long bonnet, front wings over the wheels, grille, bumper
-  const xb = f - .35;
-  add('metal', slab(1.6, .55, 1.05), xb - .8, y(1.55), 0);
-  for (const z of [-.95, .95]) add('metal', slab(1.3, .06, .55), xf, y(1.22), z);
-  add('metal', slab(.08, .7, 1.0), xb + .02, y(1.45), 0); add('rubber', slab(.02, .5, .8), xb + .07, y(1.45), 0);
-  add('metal', slab(.18, .2, 2.3), f - .1, y(.95), 0);
-  // cab with dark windows
-  const xc0 = xb - 1.6 - 1.4, xc1 = xb - 1.6;
-  add('metal', slab(1.4, 1.35, 2.2), (xc0 + xc1) / 2, y(1.95), 0);
-  add('rubber', slab(.03, .6, 1.9), xc1 + .015, y(2.2), 0);
-  for (const z of [-1.1, 1.1]) add('rubber', slab(.7, .5, .02), (xc0 + xc1) / 2 + .2, y(2.2), z * 1.005);
-  add('metal', slab(1.5, .05, 2.3), (xc0 + xc1) / 2, y(2.65), 0);
-  const bed0 = -f + .1, bed1 = xc0 - .15, bl = bed1 - bed0, bm = (bed0 + bed1) / 2;
-  add('planks', slab(bl, .08, Wt), bm, y(1.3), 0);
-  if (!logs) {
-    // wooden drop sides, then the canvas tarp on its bows; the rear flap is rolled up
-    for (const z of [-1, 1]) add('planks', slab(bl, .6, .05), bm, y(1.64), z * Wt / 2);
-    add('planks', slab(.05, .6, Wt), bed1, y(1.64), 0);
-    for (const z of [-1, 1]) add('canvas', slab(bl, 1.2, .03), bm, y(2.5), z * (Wt / 2 + .02));
-    add('canvas', slab(.03, 1.2, Wt), bed1 + .02, y(2.5), 0);
-    const top = slab(bl + .05, .03, Wt + .08), p = top.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - .06 * (1 - (2 * p.getZ(i) / Wt) ** 2));
-    add('canvas', top, bm, y(3.1), 0);
-    add('canvas', slab(.12, .2, Wt), bed0 + .05, y(2.95), 0);   // the rolled flap
-  } else {
-    // log bunks with stakes, and a load of pine logs
-    for (const x of [bed0 + .6, bm, bed1 - .6]) { add('rubber', slab(.15, .15, Wt), x, y(1.42), 0); for (const z of [-1.15, 1.15]) add('rubber', slab(.1, 1.3, .1), x, y(2.1), z); }
-    for (let row = 0; row < 3; row++) for (let j = 0; j < 5 - row; j++) {
-      const R = .14 + r() * .05, len = bl + .6 + r() * .8, g = new THREE.CylinderGeometry(R, R * 1.08, len, 9);
-      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.2, uv.getY(i) * len / 2.5);
-      g.rotateZ(Math.PI / 2); add('litter', g, bm - .2 + (r() - .5) * .4, y(1.65 + row * .32), (j - (4 - row) / 2) * .4);
-    }
-  }
-}
