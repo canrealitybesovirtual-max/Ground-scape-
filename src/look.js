@@ -18,7 +18,7 @@ export const LOOK_GLSL = /* glsl */`
 uniform float uExp, uFrame, uXR, uVig; uniform vec2 uFB; uniform vec3 uPal[5], uAcc[3];
 float lkHash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 vec3 lkRamp(vec3 p0, vec3 p1, vec3 p2, vec3 p3, vec3 p4, float v){   // v 0..1 through 5 stops
-  v=clamp(v,0.,1.)*4.; float t=fract(v);
+  v=clamp(v,0.,1.)*3.9999; float t=fract(v);   // 3.9999: full white stays white (at 4.0 fract wrapped to the 4th stop: speckle on lit surfaces)
   vec3 a=v<1.?p0:v<2.?p1:v<3.?p2:p3, b=v<1.?p1:v<2.?p2:v<3.?p3:p4;
   return mix(a,b,t);
 }
