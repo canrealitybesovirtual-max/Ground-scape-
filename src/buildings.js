@@ -14,15 +14,41 @@ export const BUILT = it => HOLLOW(it) || YARD.test(it.n || '') || /^(Watchtower|
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// a box with texture tiled in metres on every face
+// a box with texture tiled in metres on every face, its 12 edges bevelled (up to 2.5 cm) with smooth normals:
+// real boards, beams and blocks are never knife-sharp, and the rounded edge catches the light like one
+const _B = { p: [], n: [], u: [] };
 export function slab(w, h, d) {
-  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
-  for (let i = 0; i < uv.count; i++) {
-    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
-    const [su, sv] = ax > .5 ? [d, h] : ay > .5 ? [w, d] : [w, h];
-    uv.setXY(i, uv.getX(i) * su / 2, uv.getY(i) * sv / 2);
+  const a = w / 2, b = h / 2, c = d / 2, e = Math.min(.025, .2 * Math.min(w, h, d));
+  const P = _B.p, N = _B.n, U = _B.u; P.length = N.length = U.length = 0;
+  // the vertex of corner (sx, sy, sz) that lies on the face with normal axis `ax`
+  const vx = (ax, sx, sy, sz) => ax === 0 ? [sx * a, sy * (b - e), sz * (c - e)] : ax === 1 ? [sx * (a - e), sy * b, sz * (c - e)] : [sx * (a - e), sy * (b - e), sz * c];
+  const push = (ax, sx, sy, sz) => {
+    const v = vx(ax, sx, sy, sz); P.push(...v);
+    N.push(ax === 0 ? sx : 0, ax === 1 ? sy : 0, ax === 2 ? sz : 0);
+    U.push(...(ax === 0 ? [v[2], v[1]] : ax === 1 ? [v[0], v[2]] : [v[0], v[1]]).map(t => t / 2));
+  };
+  const tri = (A, B, C) => {   // three [ax, sx, sy, sz]; wound outward (against the mean normal)
+    const p = [A, B, C].map(q => vx(...q)), u = [0, 1, 2].map(i => p[1][i] - p[0][i]), v = [0, 1, 2].map(i => p[2][i] - p[0][i]);
+    const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const m = [A, B, C].reduce((s, [ax, sx, sy, sz]) => (s[ax] += [sx, sy, sz][ax], s), [0, 0, 0]);
+    for (const q of cr[0] * m[0] + cr[1] * m[1] + cr[2] * m[2] >= 0 ? [A, B, C] : [A, C, B]) push(...q);
+  };
+  const quad = (A, B, C, D) => { tri(A, B, C); tri(A, C, D); };
+  const S = [-1, 1];
+  for (const s of S) {   // six faces
+    quad([0, s, -1, -1], [0, s, 1, -1], [0, s, 1, 1], [0, s, -1, 1]);
+    quad([1, -1, s, -1], [1, 1, s, -1], [1, 1, s, 1], [1, -1, s, 1]);
+    quad([2, -1, -1, s], [2, 1, -1, s], [2, 1, 1, s], [2, -1, 1, s]);
   }
-  return g;
+  for (const s of S) for (const t of S) {   // twelve bevel strips joining the faces
+    quad([0, s, t, -1], [0, s, t, 1], [1, s, t, 1], [1, s, t, -1]);   // along z
+    quad([0, s, -1, t], [0, s, 1, t], [2, s, 1, t], [2, s, -1, t]);   // along y
+    quad([1, -1, s, t], [1, 1, s, t], [2, 1, s, t], [2, -1, s, t]);   // along x
+  }
+  for (const sx of S) for (const sy of S) for (const sz of S) tri([0, sx, sy, sz], [1, sx, sy, sz], [2, sx, sy, sz]);   // eight corners
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g;
 }
 
 // corrugated sheets: ribs run down the slope (the texture's ribs are along v)
@@ -30,7 +56,7 @@ function ribsDownSlope(g) { const uv = g.attributes.uv; for (let i = 0; i < uv.c
 
 // one round log along local x, centred at (x, y, z); grain runs along it, a little taper and a slight bow
 export function logGeo(len, r, r2) {
-  const g = new THREE.CylinderGeometry(r2, r, len, 8, 1, false);
+  const g = new THREE.CylinderGeometry(r2, r, len, 12, 1, false);
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * len / 2, uv.getX(i) * .35);
   g.rotateZ(Math.PI / 2); return g;
 }

@@ -86,6 +86,23 @@ function groundBlend(sh) {
     .replace('texture2D( normalMap, vNormalMapUv ).xyz', 'mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(rockN, vNormalMapUv * .5).xyz, rk)')
     .replace('texture2D( roughnessMap, vRoughnessMapUv )', 'mix(texture2D(roughnessMap, vRoughnessMapUv), texture2D(rockR, vRoughnessMapUv * .5), rk)');
 }
+// Weathering for everything built in code: walls are never one clean colour. Mud splashed up the base
+// (ragged, ~0.4-0.8 m), dark rain streaks running down, and broad uneven grime, all in world space so
+// no two walls repeat. aH = height above the building's own base (set in builtStructures).
+function weather(sh) {
+  sh.vertexShader = 'attribute float aH; varying float vH; varying vec3 vWP;\n' + sh.vertexShader
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n vH = aH; vWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+  sh.fragmentShader = `varying float vH; varying vec3 vWP;
+float wHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + 1.), f.x), f.y); }
+` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+ { float along = vWP.x * .71 + vWP.z * .7;
+   float splash = 1. - smoothstep(.05, .45 + .35 * wNoise(vec2(along * 2.3, 0.)), vH);
+   float streak = smoothstep(.62, .92, wNoise(vec2(along * 3.7, vWP.y * .18))) * smoothstep(.2, 1.2, vH);
+   float grime = .8 + .3 * wNoise(vec2(along * .35, vWP.y * .45)) + .1 * wNoise(vWP.xz * 1.9);
+   diffuseColor.rgb *= grime * (1. - .5 * splash) * (1. - .3 * streak); }`);
+}
 // Alpha cards drawn at high resolution (the scan's twig sheet has no alpha). Fine strokes so a spray
 // held up to the face still reads as hundreds of needles, not blocks.
 function cardTex(w, h, seed, draw) {
@@ -294,10 +311,10 @@ export function buildWorld(scene) {
   mats.iron = psx(pbr('iron', { color: 0xb8b0a8, n: 1.4 }));   // rusty corrugated roofing
   mats.metal = psx(pbr('metal', { color: 0x7c9068, n: 1.3 }));   // olive army paint gone to rust
   mats.slab = psx(pbr('slab', { color: 0xa8a6a2, n: 1.2 }));   // worn concrete floors
-  mats.concrete = psx(pbr('concrete', { color: 0xa09e98, n: 1.3 }));   // cast concrete walls, plinths, roofs
+  mats.concrete = psx(pbr('concrete', { color: 0x7e7c78, n: 1.3 }));   // cast concrete walls, plinths, roofs
   mats.brick = psx(pbr('brick', { color: 0xb0a8a0, n: 1.4 }));
   mats.steel = psx(pbr('steel', { color: 0x8a8884, n: 1.2 }));   // structural steel, painted grey and rusting through
-  mats.cladding = psx(pbr('cladding', { color: 0xb4b2ac, n: 1.5, side: THREE.DoubleSide }));   // ribbed steel wall and roof sheets
+  mats.cladding = psx(pbr('cladding', { color: 0x9a9894, n: 1.5, side: THREE.DoubleSide }));   // ribbed steel wall and roof sheets
   mats.rubber = psx(new THREE.MeshStandardMaterial({ color: 0x161616, roughness: .92 }));   // tyres, chassis steel, dark glass
   mats.canvas = psx(pbr('canvas', { color: 0x6f7452, n: 1.2, side: THREE.DoubleSide }));   // army canvas
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002);
@@ -363,7 +380,7 @@ export function buildWorld(scene) {
     const inst = crowns.bm.addInstance(sapId); crowns.bm.setMatrixAt(inst, m4); items.push({ x, z, inst, trunk: -1, near: sapId, far: sapId, cur: sapId, vis: true, max: 95 });
   }
   // fallen logs (global, few)
-  const logG = new THREE.CylinderGeometry(.22, .26, 7, 6); logG.rotateZ(Math.PI / 2);
+  const logG = new THREE.CylinderGeometry(.22, .26, 7, 10); logG.rotateZ(Math.PI / 2);
   const logs = batch([logG], mats.litter, 700, false), _e = new THREE.Euler();
   for (let n = 0; n < 700;) {
     const x = (rnd() - .5) * HALF * 1.96, z = (rnd() - .5) * HALF * 1.96; if (isClear(x, z) || slopeAt(x, z) > .5) continue;
@@ -416,6 +433,12 @@ function addSolid(scene, solids, geo, mat, name) {
   mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = name; scene.add(mesh); solids.push(mesh);
 }
 
+const WEATHERED = {};
+function weathered(mats, k) {   // the same scanned set, with the weathering pass; one material per key
+  const b = mats[k];
+  return WEATHERED[k] ??= psx(new THREE.MeshStandardMaterial({ map: b.map, normalMap: b.normalMap, roughnessMap: b.roughnessMap, normalScale: b.normalScale,
+    color: b.color, roughness: b.roughness, metalness: b.metalness, side: b.side }), 0, 0, weather, 'weather');
+}
 function builtStructures(scene, mats, solids) {   // the buildings and vehicles built in code (buildings.js); no grey blocks
   const yOf = new Map(PADS.map(p => [p.it, p.y]));
   for (const A of MAP.areas) {
@@ -423,9 +446,12 @@ function builtStructures(scene, mats, solids) {   // the buildings and vehicles 
     for (const it of SITES[A.id]?.items || []) {
       if (it.t !== 'b' || !BUILT(it)) continue;
       const cx = A.x + it.x, cz = A.z + it.z, y = yOf.get(it) ?? heightAt(cx, cz), loc = {}; buildHollow(it, loc);
-      for (const k in loc) for (const g of loc[k]) { g.rotateY(-(it.r || 0)); g.translate(cx, y, cz); (hol[k] ||= []).push(g); }
+      for (const k in loc) for (const g of loc[k]) {
+        const p = g.attributes.position, h = new Float32Array(p.count); for (let i = 0; i < p.count; i++) h[i] = p.getY(i);
+        g.setAttribute('aH', new THREE.BufferAttribute(h, 1)); g.rotateY(-(it.r || 0)); g.translate(cx, y, cz); (hol[k] ||= []).push(g);
+      }
     }
-    for (const k in hol) addSolid(scene, solids, mergeGeometries(hol[k]), mats[k], A.name + ' ' + k);
+    for (const k in hol) addSolid(scene, solids, mergeGeometries(hol[k]), weathered(mats, k), A.name + ' ' + k);
   }
 }
 
