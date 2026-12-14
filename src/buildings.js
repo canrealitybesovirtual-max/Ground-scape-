@@ -10,8 +10,8 @@
 import * as THREE from 'three';
 
 const D = .24, STEP = .205;   // log diameter; course height (logs sit notched into the one below)
-export const HOLLOW = it => /^(Log house|Shed|Tent|Trailer)/.test(it.n || '');   // enterable: loot stays inside
-export const BUILT = it => HOLLOW(it) || /^(Army truck|Logging truck)/.test(it.n || '');
+export const HOLLOW = it => /^(Log house|Shed|Tent|Trailer|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n || '');   // enterable: loot stays inside
+export const BUILT = it => HOLLOW(it) || /^(Army truck|Logging truck|Watchtower|Ruined watchtower)/.test(it.n || '');
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -41,7 +41,8 @@ export function buildHollow(it, out) {
   const add = (k, g, x, y, z, ry = 0) => { if (ry) g.rotateY(ry); g.translate(x, y, z); (L[k] ||= []).push(g); };
   const door = (it.door || 'S')[0];
   if (/^Log house/.test(it.n)) logHouse(it, r, add, door);
-  else if (/^Shed/.test(it.n)) shed(it, r, add, door);
+  else if (/^(Shed|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n)) shed(it, r, add, door);
+  else if (/atchtower/.test(it.n)) tower(it, r, add);
   else if (/^Tent/.test(it.n)) tent(it, r, add);
   else if (/^Trailer/.test(it.n)) trailer(it, r, add);
   else truck(it, r, add, /^Logging/.test(it.n));
@@ -99,20 +100,61 @@ function logHouse(it, r, add, door) {
 }
 
 function shed(it, r, add, door) {
-  const w = it.w, d = it.d, H = (it.h || 2.5) - .3, Hb = H - .5, t = .04;
-  const side = { E: 'xp', W: 'xn', S: 'zp', N: 'zn' }[door];
-  const wall = (len, hA, hB, s, cx, cz, ry) => {   // vertical boards 15 cm wide with gaps, top following the roof
+  // small ones (outhouse, booth, shed) have a single-pitch roof; bigger huts a gable roof along their long side
+  const w = it.w, d = it.d, t = .04, big = w * d > 15, side = { E: 'xp', W: 'xn', S: 'zp', N: 'zn' }[door];
+  const H = big ? 2.6 : (it.h || 2.5) - .3, Hb = big ? H : H - .5, longX = w >= d, span = longX ? d : w, rise = big ? span / 2 * Math.tan(.6) : 0;
+  const dw = Math.min(.45, w / 2 - .15, d / 2 - .15);   // door half width (narrow on an outhouse)
+  const wall = (len, hOf, s, cx, cz, ry) => {   // vertical boards 15 cm wide with gaps, tops following the roof
     for (let u = -len / 2 + .08; u < len / 2; u += .155) {
-      if (s === side && Math.abs(u) < .45) continue;
-      const f = (u + len / 2) / len, h = (hA + (hB - hA) * f) * (.97 + r() * .03), g = slab(.145, h, t);
+      if (s === side && Math.abs(u) < dw) continue;
+      const h = hOf(u, len) * (.97 + r() * .03), g = slab(.145, h, t);
       g.translate(u, h / 2, 0); g.rotateY(ry); g.translate(cx, 0, cz); add('planks', g, 0, 0, 0);
     }
   };
-  wall(w, H, Hb, 'zp', 0, d / 2, 0); wall(w, Hb, H, 'zn', 0, -d / 2, Math.PI);   // roof falls toward +x
-  wall(d, H, H, 'xn', -w / 2, 0, Math.PI / 2); wall(d, Hb, Hb, 'xp', w / 2, 0, -Math.PI / 2);
-  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const g = slab(.1, H, .1); add('planks', g, x * (w / 2 - .05), H / 2, z * (d / 2 - .05)); }
-  const tilt = Math.atan2(H - Hb, w), g = ribsDownSlope(slab(w / Math.cos(tilt) + .5, .03, d + .4)); g.rotateZ(-tilt); add('iron', g, 0, (H + Hb) / 2 + .1, 0);
+  const flat = () => H, slope = (dir) => (u, len) => H + (Hb - H) * (dir * u / len + .5), gable = (u, len) => H + rise * (1 - Math.abs(2 * u / len));
+  const gx = big && longX ? flat : big ? gable : null;   // walls facing z: run along x
+  wall(w, gx || slope(1), 'zp', 0, d / 2, 0); wall(w, gx || slope(-1), 'zn', 0, -d / 2, Math.PI);
+  wall(d, big && !longX ? flat : big ? gable : () => H, 'xn', -w / 2, 0, Math.PI / 2); wall(d, big && !longX ? flat : big ? gable : () => Hb, 'xp', w / 2, 0, -Math.PI / 2);
+  for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) add('planks', slab(.1, H, .1), x * (w / 2 - .05), H / 2, z * (d / 2 - .05));
+  if (big) {   // two corrugated planes on the ridge, 0.4 m eaves
+    const run = span / 2 + .4, pitch = Math.atan2(rise, span / 2), along = (longX ? w : d) + .5, yTop = H + rise + .08;
+    for (const sg of [-1, 1]) {
+      const g = ribsDownSlope(slab(run / Math.cos(pitch), .03, along)); g.rotateZ(-sg * pitch); if (longX) g.rotateY(-Math.PI / 2);
+      const o = sg * run / 2; add('iron', g, longX ? 0 : o, yTop - Math.tan(pitch) * run / 2, longX ? o : 0);
+    }
+  } else { const tilt = Math.atan2(H - Hb, w), g = ribsDownSlope(slab(w / Math.cos(tilt) + .5, .03, d + .4)); g.rotateZ(-tilt); add('iron', g, 0, (H + Hb) / 2 + .1, 0); }
   add('planks', slab(w - .1, .04, d - .1), 0, .02, 0);
+}
+
+// timber (or steel) watchtower: splayed legs, braces, a railed platform with plank walls, a roof, a ladder
+function tower(it, r, add) {
+  const steel = it.k === 'steel', legK = steel ? 'metal' : 'planks', H = it.h || 6, P = H - 2.6, B = it.w / 2, T = B * .72, ruin = /Ruined/.test(it.n);
+  const post = (x0, z0, x1, z1, y0, y1, k = legK, s = .14) => {   // a beam from (x0, y0, z0) to (x1, y1, z1)
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz), g = slab(s, L, s);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize());
+    g.applyQuaternion(q); add(k, g, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  };
+  const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of C) post(sx * B, sz * B, sx * T, sz * T, 0, P);
+  for (let i = 0; i < 4; i++) {   // X braces on each face, two levels
+    const [ax, az] = C[i], [bx, bz] = C[(i + 1) % 4];
+    for (const [y0, y1] of [[.3, P / 2], [P / 2, P - .2]]) {
+      const k0 = 1 - (1 - T / B) * y0 / P, k1 = 1 - (1 - T / B) * y1 / P;
+      if (ruin && i === 2 && y0 > 1) continue;   // a brace gone on the ruin
+      post(ax * B * k0, az * B * k0, bx * B * k1, bz * B * k1, y0, y1, legK, .08); post(bx * B * k0, bz * B * k0, ax * B * k1, az * B * k1, y0, y1, legK, .08);
+    }
+  }
+  const S = T + .3;   // platform overhangs the legs
+  add('planks', slab(2 * S, .08, 2 * S), 0, P, 0);
+  for (const [sx, sz] of C) add('planks', slab(.12, 2.2, .12), sx * (S - .06), P + 1.1, sz * (S - .06));
+  for (let i = 0; i < 4; i++) {   // waist-high plank walls, one side open at the ladder hatch
+    const g = slab(2 * S, 1.05, .04), ry = i * Math.PI / 2; g.translate(0, .55, S - .02); g.rotateY(ry);
+    if (!(ruin && i === 1)) add('planks', g, 0, P, 0);
+  }
+  if (!ruin) { const g = slab(2 * S + .6, .04, 2 * S + .6); add('iron', g, 0, P + 2.25, 0); }
+  else { const g = slab(2 * S + .6, .04, S + .3); g.rotateX(.5); g.rotateZ(.25); add('iron', g, .3, P + 1.9, -.6); }   // half the roof hanging
+  for (let y = .3; y < P; y += .3) add(legK, slab(.5, .04, .05), 0, y, B + .15 - y / P * (B - T));   // ladder rungs up the +z face
+  for (const sx of [-.27, .27]) post(sx, B + .15, sx, T + .15, 0, P + .9, legK, .06);
 }
 
 function tent(it, r, add) {
