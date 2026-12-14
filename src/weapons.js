@@ -149,7 +149,7 @@ export function makeWeapons(o) {
       hit.t = tt; hit.kind = 'tree'; hit.cx = c.x; hit.cz = c.z;
     }
     _near.length = 0;
-    for (const m of o.solids) { const c = m.userData.c; if (!c) continue;   // buildings by bounding sphere first
+    for (const m of o.solids) { const c = m.userData.c; if (!c || m.userData.walkOnly) continue;   // buildings by bounding sphere first (not hidden walking ramps)
       _v3.copy(c).sub(A); const tc = THREE.MathUtils.clamp(_v3.dot(S) / (len * len), 0, 1); if (_v3.addScaledVector(S, -tc).length() < m.userData.r + .2) _near.push(m); }
     if (_near.length) { ray.set(A, _seg.copy(S).divideScalar(len)); ray.far = len * hit.t; _hits.length = 0; ray.intersectObjects(_near, false, _hits);
       if (_hits.length && _hits[0].face) { hit.t = _hits[0].distance / len; hit.kind = 'solid'; hit.obj = _hits[0].object; _hn.copy(_hits[0].face.normal).transformDirection(hit.obj.matrixWorld); } }

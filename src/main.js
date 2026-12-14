@@ -154,6 +154,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') { if (ui.open) ui.hide(); else if (!torchPickPC()) { const d = build.doorAt(); if (d) build.useDoor(d); else interact(); } }
   if (e.code === 'KeyH') { if (!build.on) W.select(null); build.toggle(); }
   if (e.code === 'KeyQ' && build.on) build.next(1);
+  if (build.on) {   // building: number keys pick the piece, R turns it, X takes your piece down
+    if (/^Digit[1-9]$/.test(e.code)) { build.select(+e.code.slice(5) - 1); return; }
+    if (e.code === 'KeyR') { build.turn(); return; }
+    if (e.code === 'KeyX') { build.demolish(); return; }
+  }
   if (e.code === 'KeyX' && !body.dead) { if (TORCH.at === 'ground') torchPickPC(); else torchDrop(.45); }
   if (e.code === 'KeyG') useFirst(['flare']);
   if (e.code === 'Digit1') W.select('pistol');
@@ -216,7 +221,7 @@ const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, h
   haptic: (k, ms) => handOf.right?.src.gamepad?.hapticActuators?.[0]?.pulse(k, ms) });
 // building with a hammer (build.js): aimed with the view, in VR with the right hand's ray
 const _ao = new THREE.Vector3();
-const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio,
+const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio, P, xr: () => renderer.xr.isPresenting,
   aimFrom: (p, d) => { const r = renderer.xr.isPresenting && XRAY.right; if (r) { r.getWorldPosition(p); r.getWorldDirection(_ao); d.copy(_ao).negate(); } else { camera.getWorldPosition(p); camera.getWorldDirection(d); } } });
 const load = () => KIT_KG + W.carried() + surv.weight();
 const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
@@ -368,12 +373,12 @@ function xrUpdate(dt) {
     if (px) { ui.hoverAt(...px); if (pressed('right', 0)) ui.click(...px, false); if (pressed('right', 4)) ui.click(...px, true); }
     if (ui.mode === 'inv' && (pressed('right', 5) || pressed('right', 3))) ui.hide();
   } else if (!body.dead && surv.on) {
-    if (pressed('right', 3)) toggleGear();
+    if (pressed('right', 3)) { if (build.on) build.demolish(); else toggleGear(); }
     const t = surv.target(), L = handOf.left;
     if (L && XE.left) { L.grip.getWorldPosition(_hp); const d = build.doorNear(_hp, .9); if (d) { XE.left = false; build.useDoor(d); } }   // left grip at a door: open or close it
     if (t && !t.gen && L && XE.left) { L.grip.getWorldPosition(_hp); if (Math.hypot(_hp.x - t.x, _hp.z - t.z) < .9) { XE.left = false; interact(); } }
     surv.useGen(dt, !!(t?.gen && (handOf.left?.src.gamepad?.buttons[1]?.pressed)));
-    if (build.on) { if (pressed('right', 0)) build.place(); if (pressed('right', 4)) build.next(1); if (pressed('right', 5)) build.toggle(); }   // building: right trigger builds, A next piece, B done
+    if (build.on) { if (pressed('right', 0)) build.place(); if (pressed('right', 4)) build.next(1); if (pressed('right', 5)) build.toggle(); if (XE.right) { XE.right = false; build.turn(); } }   // building: right trigger builds, A next piece, right grip turns, right stick click takes down, B done
     else W.xrHands(dt, XGP, { left: TORCH.at === 'left', right: TORCH.at === 'right' });
   }
   // comfort vignette while the stick moves you or turns you smoothly

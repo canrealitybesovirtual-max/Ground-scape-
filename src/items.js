@@ -40,14 +40,15 @@ export const ITEMS = {
   hammer: { n: 'Claw hammer', s: 'Hammer', w: 1, h: 2, kg: .7, v: 3500, k: 'tool' },
   boards: { n: 'Boards (3 x 2 m, pine)', s: 'Boards', w: 1, h: 4, kg: 12, v: 2400, k: 'build' },
   nails: { n: 'Box of nails (1 kg)', s: 'Nails', w: 1, h: 1, kg: 1, v: 900, k: 'build' },
+  sheet: { n: 'Corrugated iron sheet (1 x 2 m)', s: 'Iron sheet', w: 2, h: 3, kg: 8.5, v: 1800, k: 'build' },
   padlock: { n: 'Padlock with key', s: 'Padlock', w: 1, h: 1, kg: .3, v: 6000, k: 'build' },
   saw: { n: 'Chainsaw chain', s: 'Saw chain', w: 1, h: 1, kg: .45, v: 5200, k: 'loot' },
 };
 
 // loot pools: [item id, weight]; containers draw 1-cap items from their pool
 export const POOLS = {
-  low: [['boards', 4], ['nails', 4], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1]],
-  mid: [['boards', 2], ['nails', 3], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1]],
+  low: [['boards', 4], ['nails', 4], ['sheet', 2], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1]],
+  mid: [['boards', 2], ['nails', 3], ['sheet', 1], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1]],
   med: [['dressing', 6], ['tourniquet', 4], ['splint', 3], ['analgin', 5], ['ai2', 3], ['water', 2]],
   mil: [['ammo762', 6], ['clip762', 5], ['mag9', 3], ['ammo9', 4], ['flare', 3], ['tourniquet', 2], ['ai2', 2], ['binocs', 2], ['docs', 2], ['keyBunkerE', 1], ['battery', 3]],
   high: [['chain', 3], ['docs', 3], ['watch', 3], ['roubles', 4], ['keyBunkerE', 2], ['flare', 2], ['binocs', 2], ['medal', 2]],
