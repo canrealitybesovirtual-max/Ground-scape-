@@ -10,7 +10,12 @@
 | assets/tex/planks_{d,n,r}.jpg | Poly Haven "Wood Planks Grey" (Rob Tuytel) | CC0 | PBR set: log walls, boards, floors (src/buildings.js) |
 | assets/tex/iron_{d,n,r}.jpg | Poly Haven "Rusty Corrugated Iron" (Charlotte Baglioni) | CC0 | PBR set: roofs, ribs run down the slope |
 | assets/tex/canvas_{d,n,r}.jpg | Poly Haven "Hessian 380" (colormass, Rico Cilliers) | CC0 | PBR set, tinted olive drab: army tents |
-| assets/tex/metal_{d,n,r}.jpg | Poly Haven "Rusty Painted Metal" (Amal Kumar) | CC0 | PBR set, tinted olive: army and logging trucks |
+| assets/tex/metal_{d,n,r}.jpg | Poly Haven "Rusty Painted Metal" (Amal Kumar) | CC0 | PBR set, tinted olive: steel watchtowers |
+| assets/tex/slab_{d,n,r}.jpg | Poly Haven "Concrete Floor Worn 001" | CC0 | PBR set: Timber Yard floors |
+| assets/tex/concrete_{d,n,r}.jpg | Poly Haven "Concrete Wall 008" | CC0 | PBR set: plinths, kilns, admin floors and roof |
+| assets/tex/brick_{d,n,r}.jpg | Poly Haven "Red Brick 03" | CC0 | PBR set: admin block, canteen |
+| assets/tex/steel_{d,n,r}.jpg | Poly Haven "Rusty Metal 02" | CC0 | PBR set: steel frames, saw line, gantry crane |
+| assets/tex/cladding_{d,n,r}.jpg | Poly Haven "Corrugated Iron 02" | CC0 | PBR set: sawmill and debarker walls and roofs |
 | assets/models/hand_left.glb | WebXR Input Profiles "generic-hand" left (immersive-web/webxr-input-profiles, @webxr-input-profiles/assets 1.0) | MIT | rigged hand, gloved; posed in code (src/hands.js): flashlight grip, controller fist |
 | assets/models/hand_right.glb | WebXR Input Profiles "generic-hand" right (same package) | MIT | rigged hand, gloved; posed in code: pistol / rifle grip with the index on the trigger, flashlight grip, controller fist |
 | assets/models/torch.glb | Poly Haven "Small Plastic Torch" (Abiyyu Panggalih) | CC0 | 3.3k tris, 512 px desaturated, normal + roughness kept; the flashlight, light at its lens |
@@ -18,7 +23,6 @@
 | assets/models/container.glb | Grab3D "Shipping Container" | CC0 | 20 ft ISO container, 4.2k tris, 512 px; container yard |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; door, glass and furniture removed, not simplified (5.6k tris: keeps the porch stairs and every wall); textures 512 px desaturated |
-| assets/models/cargo_truck.glb | 3dassets.dev "Cargo Truck With Canvas Back" (AI-generated) | CC0 | army and logging trucks; its flat colours replaced in game by the scanned PBR sets on box-projected UVs |
 | assets/models/survivor.glb | 3dassets.dev "Gorgehold Scout" (AI-made, 74-joint rig, idle / walk / run / grasp clips) | CC0 | other players' body; simplified 98k -> 25k tris, textures 512 px desaturated |
 | assets/models/pistol.glb | Poly Haven "Service Pistol" (Mateusz Sadek) | CC0 | variant A only; slide, trigger, magazine kept as parts; 12.4k tris, 1024 px desaturated |
 | assets/models/rifle.glb | Poly Haven "Bolt Action Rifle 7.62" (Mateusz Sadek) | CC0 | bolt, scope, trigger kept as parts; 15k tris, 1024 px desaturated |

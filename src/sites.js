@@ -102,7 +102,6 @@ export const SITES = {
     { t: 'o', k: 'fire', n: 'campfire', x: 0, z: 0 },
     { t: 'b', n: 'Camp lodge (log cabin)', x: 30, z: 25, w: 11, d: 21, h: 8.5, door: 'W', glb: 'forest_cabin', s: 1.15, note: 'foreman\'s cabin, enterable (model in game)' },
     { t: 'b', n: 'Outhouse', x: -38, z: -4, w: 1.2, d: 1.2, h: 2.2 },
-    { t: 'b', n: 'Logging truck', x: -30, z: 36, w: 8, d: 2.9, r: .3, h: 3.3, k: 'steel', glb: 'cargo_truck', gr: Math.PI / 2 },
     { t: 'c', k: 'pile', n: 'firewood stack', x: 18, z: 36, r: 3 },
     { t: 'o', k: 'loot', n: 'low-value loot (trailers, tents)', x: -6, z: -26 },
     { t: 'p', k: 'road', n: 'logging road west (Logging road extract 120 m)', pts: [[0, 0], [-70, 18], [-120, 30]] },
@@ -125,7 +124,6 @@ export const SITES = {
     { t: 'o', k: 'lookout', n: 'tower', x: -32, z: -34 },
     { t: 'b', n: 'Command tent', x: -20, z: 30, w: 10, d: 6, h: 3, k: 'cloth', door: 'N' },
     { t: 'o', k: 'loot', n: 'command tent: maps, notes', x: -20, z: 30 },
-    ...[[-50, 16, .2], [-40, 22, .2], [0, -24, -.1], [14, -30, -.1]].map(([x, z, r], i) => ({ t: 'b', n: `Army truck ${i + 1}`, x, z, w: 8, d: 2.9, r, h: 3.3, k: 'steel', glb: 'cargo_truck', gr: Math.PI / 2 })),
     ...[0, 1, 2].flatMap(row => [0, 1, 2, 3].flatMap(col => [-3.05, 3.05].map((dz, e) => ({ t: 'b', n: row + col + e ? '' : 'Container yard (24 x 20 ft)', x: 14 + col * 3.4, z: 40 + row * 13 + dz,
       w: 6.06, d: 2.44, r: Math.PI / 2, h: 2.59, k: 'steel', glb: 'container' })))),   // 20 ft ISO containers, two end to end per row
     { t: 'o', k: 'loot', n: 'containers', x: 20, z: 52 },

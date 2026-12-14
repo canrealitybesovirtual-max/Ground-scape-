@@ -8,6 +8,7 @@ SETS = {   # Poly Haven id -> game name
   'forest_ground_04': 'ground', 'rock_face_03': 'rock', 'gravel_road': 'gravel', 'muddy_tracks': 'mud',
   'pine_bark': 'bark',
   'wood_planks_grey': 'planks', 'rusty_corrugated_iron': 'iron', 'hessian_380': 'canvas', 'rusty_painted_metal': 'metal', 'fabric_leather_02': 'leather',
+  'concrete_floor_worn_001': 'slab', 'concrete_wall_008': 'concrete', 'red_brick_03': 'brick', 'rusty_metal_02': 'steel', 'corrugated_iron_02': 'cladding',
 }
 for pid, name in SETS.items():
     if not os.path.exists(os.path.join(src, f'{pid}_diff_1k.jpg')): continue   # only the sets downloaded this run

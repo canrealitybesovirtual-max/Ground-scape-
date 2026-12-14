@@ -208,13 +208,13 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, loot zones
    +----------------------------------------------------+
             S  (river, rail bridge, fenced border)
 ```
-- **Timber Yard (centre):** a sawmill hall with an upstairs office (safe and key loot), log piles, a crane, conveyor sheds, a generator that powers one extract. Loud metal floors draw the creature.
+- **Timber Yard (centre)** (built in code, src/yard.js: steel-frame sawmill hall with saw line, mezzanine, stairs and office; debarker shed with drum; two-storey brick admin block with stairs; concrete drying kilns; brick canteen; six rows of log decks; gantry crane): a sawmill hall with an upstairs office (safe and key loot), log piles, a crane, conveyor sheds, a generator that powers one extract. Loud metal floors draw the creature.
 - **Black Lake (south):** a large open shore with long sightlines, a boat dock (boat extract, paid single use), a fishing hut.
 - **Ruined chapel village (north-east):** 8-10 rotten houses, a chapel tower lookout, cellar caches, the best loose loot. The creature likes to roam here.
 - **Bunkers W and E:** underground concrete, short and dark, both extracts (bunker W: flare inside; bunker E: needs its key). Military loot.
 - **Crash site (south-west):** a burnt transport plane in a clearing, a marked military crate, very exposed.
 - **Pine quarry (west centre):** a cliff bowl with caves. The creature's lair: it returns here to rest between hunts. The loot is good and the risk is huge.
-- **Army checkpoint (south-east):** sandbags, trucks, a container yard, the roadblock extract (flare).
+- **Army checkpoint (south-east):** sandbags, a container yard, the roadblock extract (flare).
 - **Radio mast hill (north-west):** the highest point, a sniper overwatch of the yard, a power-line pass extract (flare fired into the sky).
 - **Workers' town (east, on the gravel loop):** the logging settlement: four 5-storey panel blocks round a courtyard, a brick general store with a pharmacy counter, a fuel station, a bus shelter, a 3-storey school, a coal boiler house with a 40 m brick chimney (outside ladder: sniper perch and landmark), heating pipes on stilts arching over the street, a garage row, and the narrow-gauge depot where the line from the Timber Yard ends. Close-quarters fighting in stairwells and flats, next to the open lake shore and the checkpoint.
 - **Trailer camp (west):** an early low-value loot route and the always-open logging road extract.

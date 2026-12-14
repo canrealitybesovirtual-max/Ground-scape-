@@ -6,15 +6,16 @@
 //  - Tent: army frame tent, canvas walls 1.5 m, ridge roof that sags between the poles, door at the front.
 //  - Trailer: Soviet-style site wagon (bytovka) on a sledge chassis, corrugated-steel skin, door with steps, windows.
 import * as THREE from 'three';
+import { YARD, buildYard } from './yard.js';
 
 const D = .24, STEP = .205;   // log diameter; course height (logs sit notched into the one below)
-export const HOLLOW = it => /^(Log house|Shed|Tent|Trailer|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n || '');   // enterable: loot stays inside
-export const BUILT = it => HOLLOW(it) || /^(Watchtower|Ruined watchtower)/.test(it.n || '');
+export const HOLLOW = it => /^(Log house|Shed|Tent|Command tent|Trailer|Outhouse|Guard booth|Generator shed|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n || '');   // enterable: loot stays inside
+export const BUILT = it => HOLLOW(it) || YARD.test(it.n || '') || /^(Watchtower|Ruined watchtower)/.test(it.n || '');
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // a box with texture tiled in metres on every face
-function slab(w, h, d) {
+export function slab(w, h, d) {
   const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
   for (let i = 0; i < uv.count; i++) {
     const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
@@ -28,7 +29,7 @@ function slab(w, h, d) {
 function ribsDownSlope(g) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i)); return g; }
 
 // one round log along local x, centred at (x, y, z); grain runs along it, a little taper and a slight bow
-function logGeo(len, r, r2) {
+export function logGeo(len, r, r2) {
   const g = new THREE.CylinderGeometry(r2, r, len, 8, 1, false);
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * len / 2, uv.getX(i) * .35);
   g.rotateZ(Math.PI / 2); return g;
@@ -39,9 +40,10 @@ export function buildHollow(it, out) {
   const add = (k, g, x, y, z, ry = 0) => { if (ry) g.rotateY(ry); g.translate(x, y, z); (L[k] ||= []).push(g); };
   const door = (it.door || 'S')[0];
   if (/^Log house/.test(it.n)) logHouse(it, r, add, door);
-  else if (/^(Shed|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n)) shed(it, r, add, door);
+  else if (YARD.test(it.n)) buildYard(it, r, add);
+  else if (/^(Shed|Generator shed|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n)) shed(it, r, add, door);
   else if (/atchtower/.test(it.n)) tower(it, r, add);
-  else if (/^Tent/.test(it.n)) tent(it, r, add);
+  else if (/^(Command )?[Tt]ent/.test(it.n)) tent(it, r, add);
   else trailer(it, r, add);
   for (const k in L) for (const g of L[k]) (out[k] ||= []).push(g.index ? g.toNonIndexed() : g);
 }
@@ -184,7 +186,7 @@ function tent(it, r, add) {
 }
 
 // a wall of slabs along local x with rectangular openings [u0, u1, y0, y1]
-function holedWall(add, k, len, h, t, holes, place) {
+export function holedWall(add, k, len, h, t, holes, place) {
   const cuts = [-len / 2, ...holes.flatMap(o => [o[0], o[1]]), len / 2].sort((a, b) => a - b);
   for (let i = 0; i < cuts.length - 1; i++) {
     const a = cuts[i], b = cuts[i + 1]; if (b - a < .01) continue;
