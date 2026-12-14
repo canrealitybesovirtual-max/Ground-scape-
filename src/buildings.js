@@ -11,11 +11,12 @@ import { CHAPEL, buildChapel } from './chapel.js';
 import { buildBunker } from './under.js';
 import { TOWN, buildTown } from './town.js';
 import { WRECK, buildWreck } from './wreck.js';
+import { QUARRY, buildQuarry } from './quarry.js';
 
 const D = .24, STEP = .205;
 export const LOG = { D, STEP };   // log diameter; course height (logs sit notched into the one below)
 export const HOLLOW = it => /^(Log house|Shed|Tent|Command tent|Trailer|Outhouse|Guard booth|Generator shed|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n || '');   // enterable: loot stays inside
-export const BUILT = it => HOLLOW(it) || YARD.test(it.n || '') || CHAPEL.test(it.n || '') || TOWN.test(it.n || '') || WRECK.test(it.n || '') || /^(Watchtower|Ruined watchtower|Entrance blockhouse)/.test(it.n || '');
+export const BUILT = it => HOLLOW(it) || YARD.test(it.n || '') || CHAPEL.test(it.n || '') || TOWN.test(it.n || '') || WRECK.test(it.n || '') || QUARRY.test(it.n || '') || /^(Watchtower|Ruined watchtower|Entrance blockhouse)/.test(it.n || '');
 
 function rng(s) { return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -76,6 +77,7 @@ export function buildHollow(it, out, ground = () => 0) {   // ground(x, z): terr
   else if (/^Entrance blockhouse/.test(it.n)) buildBunker(it, r, add, ground);
   else if (TOWN.test(it.n)) buildTown(it, r, add, ground);
   else if (WRECK.test(it.n)) buildWreck(it, r, add);
+  else if (QUARRY.test(it.n)) buildQuarry(it, r, add);
   else if (/^(Shed|Generator shed|Outhouse|Guard booth|Fishing hut|Equipment hut|Boathouse|Station hut|Crusher hut)/.test(it.n)) shed(it, r, add, door);
   else if (/atchtower/.test(it.n)) tower(it, r, add);
   else if (/^(Command )?[Tt]ent/.test(it.n)) tent(it, r, add);
