@@ -123,14 +123,7 @@ export function drawMap() {
     g.fillStyle = '#efe6cc'; g.font = `bold 20px ${PRINT}`; g.textAlign = 'center'; g.fillText(a.id, x - 6, ly - 1);
     g.fillStyle = INK; g.font = `bold italic 26px ${PRINT}`; g.fillText(a.name.toUpperCase(), x, ly + 34); g.textAlign = 'left';
   }
-  // ---- extracts (red flags) and spawn arrows
-  g.font = `bold 21px ${HAND}`;
-  for (const e of MAP.extracts) {
-    const x = X(e.x), y = Y(e.z); g.strokeStyle = RED; g.fillStyle = RED; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(x, y + 14); g.lineTo(x, y - 22); g.stroke(); g.beginPath(); g.moveTo(x, y - 22); g.lineTo(x + 18, y - 15); g.lineTo(x, y - 8); g.fill();
-    const tw = g.measureText(e.name).width, tx = Math.min(x + 22, M0 + SZ - tw - 6), ty = e.z < -460 ? y + 34 : y - 26;
-    g.fillText(e.name, Math.max(M0 + 6, tx), ty);
-  }
+  // ---- spawn arrows (where people come into the district)
   for (const s of MAP.spawns) {
     const x = X(s.x), y = Y(s.z), d = s.side === 'W' ? 1 : -1; g.fillStyle = RED;
     g.beginPath(); g.moveTo(x - d * 14, y - 18); g.lineTo(x + d * 22, y); g.lineTo(x - d * 14, y + 18); g.closePath(); g.fill();
@@ -145,7 +138,7 @@ export function drawMap() {
   note('gen. key in office?', 200, 120, .06);
   note('heard it at 2am', 120, -400, -.08);
 
-  // ---- legend: title block, areas, extracts, symbols
+  // ---- legend: title block, areas, symbols
   const lx = M0 + SZ + 60; let ly = M0 + 20;
   g.fillStyle = INK; g.font = `bold 58px ${PRINT}`; g.fillText(MAP.name, lx, ly + 40);
   g.font = `italic 22px ${PRINT}`; g.fillText('Logging district · sheet 1 · 1 : 5 000 · contours 4 m', lx, ly + 76);
@@ -163,12 +156,6 @@ export function drawMap() {
     g.fillStyle = '#efe6cc'; g.font = `bold 17px ${PRINT}`; g.textAlign = 'center'; g.fillText(a.id, lx + 16, ly - 2); g.textAlign = 'left';
     g.fillStyle = INK; g.font = `bold 23px ${PRINT}`; g.fillText(a.name, lx + 44, ly - 1);
     g.font = `italic 18px ${PRINT}`; g.fillStyle = 'rgba(42,36,28,.85)'; g.fillText(a.note, lx + 44, ly + 20); ly += 14;
-  }
-  ly += 46; g.fillStyle = INK; g.font = `bold 26px ${PRINT}`; g.fillText('EXTRACTS', lx, ly); g.font = `italic 17px ${PRINT}`; g.fillText('(use the side away from your spawn)', lx + 150, ly); ly += 8;
-  for (const e of MAP.extracts) {
-    ly += 34; g.fillStyle = RED; g.beginPath(); g.moveTo(lx + 8, ly - 22); g.lineTo(lx + 24, ly - 16); g.lineTo(lx + 8, ly - 10); g.fill(); g.fillRect(lx + 6, ly - 22, 3, 24);
-    g.fillStyle = INK; g.font = `bold 21px ${PRINT}`; g.fillText(e.name, lx + 36, ly);
-    g.font = `italic 19px ${PRINT}`; g.fillText(`${e.type} · for ${e.side === 'both' ? 'everyone' : 'spawn ' + (e.side === 'E' ? 'W' : 'E')}`, lx + 250, ly);
   }
   ly += 56; g.font = `bold 26px ${PRINT}`; g.fillText('KEY', lx, ly); ly += 36;
   const key = (draw, t) => { draw(lx, ly - 8); g.fillStyle = INK; g.font = `19px ${PRINT}`; g.fillText(t, lx + 70, ly); ly += 32; };

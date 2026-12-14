@@ -15,6 +15,8 @@ export function makeBody() {
       holdT: 0, held: false, gasp: 0, dead: false, armFat: 0, painOff: 0, heal: 0, hp: { ...MAXHP } });
   };
   B.reset();
+  B.save = () => ({ hp: { ...B.hp }, blood: B.blood, bleeds: B.bleeds.map(b => ({ ...b })), stamina: B.stamina });
+  B.load = d => { B.reset(); if (!d) return; Object.assign(B.hp, d.hp); B.blood = d.blood; B.bleeds = d.bleeds || []; B.stamina = d.stamina ?? 1; };
   const frac = p => Math.max(0, B.hp[p]) / MAXHP[p];
   B.legs = () => Math.min(frac('legL'), frac('legR'));
   B.arms = () => Math.min(frac('armL'), frac('armR'));

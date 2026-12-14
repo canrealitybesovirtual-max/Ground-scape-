@@ -413,9 +413,6 @@ function greybox(scene, mats, solids) {
     mesh.userData.c = bs.center.clone(); mesh.userData.r = bs.radius; mesh.name = 'greybox ' + A.name;
     scene.add(mesh); solids.push(mesh);
   }
-  // extract posts: grey 3 m markers for the walk-timing test (real signs and flare points come later)
-  const g = new THREE.BoxGeometry(.25, 3, .25);
-  for (const e of MAP.extracts) { const m = new THREE.Mesh(g, mats.grey); m.position.set(e.x, heightAt(e.x, e.z) + 1.5, e.z); scene.add(m); }
 }
 
 // Restyled CC0 models (tools/restyle_glb.mjs, ASSETS.md) where a site plan names one, on its levelled pad.

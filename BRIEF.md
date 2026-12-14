@@ -3,7 +3,7 @@
 Use this prompt as the brief for every session on this game. The owner's reference photos are the visual target. Match them before adding features.
 
 ## 1. The game in one paragraph
-Ground-scape is a first-person extraction survival horror game for PC (mouse and keyboard, gamepad) and VR (WebXR, Quest), with 1-4 player co-op multiplayer. It is always night: fog, moonlight and the beam of your own flashlight. You drop into a dead forest region with ruined buildings, loot what you can carry and reach an extraction point before the night ends. Everything you carry in is lost if you die (Escape from Tarkov rules). One huge, all-black animal-like creature roams the map and hunts players from a distance. You see it as a moving silhouette between the trees and hear it far away. It stalks, waits, and closes in when you are alone, loud or lit. Guns cannot kill it, only slow it down or drive it off.
+Ground-scape is a first-person survival horror sandbox for PC (mouse and keyboard, gamepad) and VR (WebXR, Quest), with 1-4 player co-op multiplayer. It is always night: fog, moonlight and the beam of your own flashlight. One large persistent map (owner, Dec 14: no timed raids, no extraction): you live in a dead forest region with ruined buildings with your friends, loot, fight and survive, die and wake up again with nothing, and later build bases and fortifications (like 7 Days to Die or Rust). When you die your body keeps everything you carried, for anyone to loot. One huge, all-black animal-like creature roams the map and hunts players from a distance. You see it as a moving silhouette between the trees and hear it far away. It stalks, waits, and closes in when you are alone, loud or lit. Guns cannot kill it, only slow it down or drive it off.
 
 ## 2. Visual target (from the reference photo)
 - **Resolution:** full window resolution by default with 4x MSAA (alpha-to-coverage on foliage); `?lines=540` or `?lines=360` give a softer, older look (VR: 0.75 framebuffer scale). Rounded-corner screen frame on PC.
@@ -47,7 +47,7 @@ The vibe (palette grade, grain, lens, fog, PSX feel) is the look layer only. Und
   - full moon 0.05-0.3 (0.3 only at best)
   - no moon, clear sky 0.01-0.03
   - overcast night 0.001
-- Raids roll a sky: clear full moon (rare), half moon, overcast (common). Overcast plus fog makes the flashlight the only real light.
+- Each session rolls a sky: clear full moon (rare), half moon, overcast (common). Overcast plus fog makes the flashlight the only real light.
 - **Dark adaptation:**
   - The cones adapt in about 3-4 min.
   - The rods take over after about 7-10 min and are full after 20-30 min.
@@ -61,7 +61,7 @@ The vibe (palette grade, grain, lens, fog, PSX feel) is the look layer only. Und
   - lit match 1.5 km
   - cigarette 500-800 m
   - muzzle flash of small arms 1.5-2 km
-- **Fog** follows meteorological visibility: mist over 1 km, fog under 1 km, thick under 200 m, dense under 50 m. Raids use 80-300 m. Exponential extinction from the visibility (5 % contrast at the visibility distance).
+- **Fog** follows meteorological visibility: mist over 1 km, fog under 1 km, thick under 200 m, dense under 50 m. Nights use 80-300 m. Exponential extinction from the visibility (5 % contrast at the visibility distance).
 
 **Sound**
 Base audible ranges at night, open ground (forest and wind cut them; walls muffle):
@@ -113,7 +113,7 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
   - Running from it triggers the chase.
   - Loud, aggressive groups, fire and flares drive it off (it retreats about 1 km, then circles back later).
 - **After a kill:** drags the body into cover (it can be followed by the drag marks to recover the gear, at great risk). It is calmer for a while after feeding.
-- **Night rhythm:** most active in the first and last hours of the raid; it rests in the quarry lair in the middle hours.
+- **Night rhythm:** most active in the first and last hours of the night; it rests in the quarry lair in the middle hours.
 
 ## 3. Assets: most realistic GLBs, restyled
 - Search the asset tools first, in this order. Prefer the most realistic, scanned or PBR models:
@@ -152,37 +152,25 @@ Real large stalkers (tigers, cougars, wolves) use the behaviours below. The crea
   - low breathing carried by the wind
   - silence of the forest ambience when it is near (insects and wind drop out)
   - spatial (HRTF) audio
-- One creature per raid, shared by all players. The host or server owns its position and decisions; clients only interpolate it.
+- One creature in the world, shared by all players. The host or server owns its position and decisions; clients only interpolate it.
 
-## 5. Gameplay loop (Tarkov-style, kept simple)
-- **Stash (hideout):**
-  - a gear grid
-  - pick a loadout: gun, ammo, flashlight, batteries, flares, medical, backpack
-  - start the raid
-- **Raid:**
-  - Night timer of 25-35 minutes, with 3-5 extraction points, some needing conditions (a key, a flare fired, a generator powered).
-  - Loot containers and bodies.
-  - Weight affects stamina and noise.
-  - Batteries drain.
-  - Bleeding and fractures are treated with items.
-- **Death:**
-  - Everything carried is lost and your body stays in the raid, lootable by teammates.
-- **Extract:**
-  - Loot goes to the stash.
-  - Simple trader screen: sell loot, buy gear.
-- **Optional later:**
-  - PvP (other teams in the same raid)
-  - weather variants (heavier fog, rain)
-  - more maps
+## 5. Gameplay loop (persistent survival sandbox; owner, Dec 14)
+- **One world that keeps going:** no timer and no extraction. The host's device owns and saves the world (containers, dropped piles, bodies, the generator); friends join it, and it is there next session.
+- **Loot:** containers from the site plans; looted ones refill after about 20 minutes when nobody is within 60 m (Rust-style). Keys open the safe, the armory and the generator shed.
+- **Death:** the body stays with everything carried (lootable by anyone, gone after 20 minutes). You wake at the edge of the map or near a friend, with the clothes on your back: a flashlight on half-used cells, the pistol and one magazine, a dressing.
+- **Your character** (gear, place, wounds) is saved on your own device per world; you wake where you left.
+- **Weight** affects stamina and speed. **Batteries** drain. **Bleeding and fractures** are treated with items.
+- **Next:** building and fortifications (foundations, walls, doors with locks, ramparts, block health, raiding), then crafting from salvage, sleeping bags / beds as spawn points.
+- **Optional later:** weather variants (heavier fog, rain), more maps.
 
 ## 5b. Map design (Tarkov-style rules, our own map)
-Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, loot zones and flow. We use the same design rules on a map of our own. Do not copy Tarkov's layout, names or buildings.
+Researched from Escape from Tarkov's Woods and Customs: their spawns, loot zones and flow (their extracts no longer apply: the world is persistent). We use the same design rules on a map of our own. Do not copy Tarkov's layout, names or buildings.
 
 **Rules taken from Tarkov**
-- **Size:** about 1 x 1 km of playable ground, 25-35 min raids. Hard map edges are minefields, cliffs, rivers and fences, with warning signs.
+- **Size:** about 1 x 1 km of playable ground. Hard map edges are minefields, cliffs, rivers and fences, with warning signs.
 - **Spawns and extracts:**
   - Spawns are on two opposite sides (west and east).
-  - Your extracts are always on the far side from your spawn, so every raid is a crossing.
+  - People wake on two opposite edges (west and east), so the centre is where they meet.
   - Teams that spawn on the same side move in parallel; teams from opposite sides meet head-on in the middle.
 - **Hot zone:** one big hot zone in the centre, the best loot and the most danger, where routes cross. Mid-value spots ring it, and low-value scatter (cars, tents, sheds) lies along the paths.
 - **Landmarks for navigation without a minimap:** one large lake, power lines across the map, a radio mast, a tall rock or hill, roads that bend in places you can remember. Players get a paper map item and a compass.
@@ -195,7 +183,7 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
   - co-op (two players must stand in it together)
   - hidden (needs a found map or note)
 - **Loot:**
-  - Locked rooms, safes and caches need keys that are found in raid.
+  - Locked rooms, safes and caches need keys that are found in the world.
   - High-value loot is always in dangerous places: the centre, bunkers, the top floors of ruins.
 - **Sightlines:** long ones on open fields, roads and the lake shore; short ones in the woods, the village and interiors. The routes give a choice between fast and exposed or slow and covered.
 
@@ -251,7 +239,7 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
   - held item, shots, hits
   - doors, loot containers (each container opened and emptied once for everyone)
   - creature state
-  - raid timer and extract states
+  - the world state: containers, piles, bodies, refills, the generator
 - Sends 20-30 Hz, interpolated 100 ms behind, lag-compensated hits checked by the host.
 - Proximity voice chat (spatial, through walls muffled). The creature hears loud voices too.
 
@@ -263,7 +251,7 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
   - every tree, sapling, fern, grass tuft, twig, log and rock is a BatchedMesh instance: one draw per material, per-instance view culling (per eye in VR), LOD by swapping the instance geometry
   - fog hides the far clip at about 120 m
   - chunked map streaming
-  - shaders compiled before the raid starts
+  - shaders compiled before play starts
 - **VR:**
   - hands on controllers
   - physical reloading (grab the magazine from the belt)
@@ -282,9 +270,9 @@ Researched from Escape from Tarkov's Woods and Customs: their spawns, extracts, 
 5. **Map grey-box (Blackpine)** (built: the whole 1 x 1 km map in src/terrain.js + world.js: terrain from the map's own heights on a 2.5 m grid (5-15 m ridges, the 62 m mast hill, northern cliffs, quarry bowl, lake basin, river valley; mean slope 8 deg, slopes over ~48 deg cannot be climbed), pads levelled under buildings, roads graded, lake and streams carved with water at their level; ~20k trees + 9k saplings with LOD and fog range, undergrowth streamed in 16 m tiles; every site plan as grey blocks on its pad, the restyled models where a plan names one; extract posts; spawn at the west spawn, `?at=N` starts beside area N; 33 draws / 0.24M triangles in a typical view; waiting for a walk-timing test): heightmap, roads, lake, power lines, POI footprints, spawns and extracts in grey. Walk-timed (8-12 min crossing).
 6. **Gun + body:** viewmodel pistol and rifle (realistic GLBs restyled), real reloads (PC and VR), ballistics, suppressor, weight, stamina, heart rate, wounds.
    *Built (in test):* src/weapons.js (9x19 pistol 8+1, 7.62x54R bolt rifle 5 + clips, real projectiles: drag vs the wind, gravity, zeroed 25 / 100 m, time of flight, board-wall penetration; 3.5x scope on PC; VR holsters, hand-worked bolt / slide, magazines and clips from the belt), src/body.js (stamina, pulse, breathing, hold breath, arm fatigue, part wounds, bleeding, dressings, fall damage, blood loss dims vision). Shots and hits networked (NET_PROTO 3); every client flies the same rounds.
-7. **Raid loop:** loot containers (synced once per raid), inventory grid with weight, keys, all extract types, death and body looting, raid timer.
-   *Built (in test):* src/items.js (30 real items, loot pools, container kinds, grid placement), src/raid.js (30-min night, a seeded raid every client rolls the same; 32 containers from the site plans (greybox interiors are solid until step 9, so loot inside waits by the door); take / put / drop / body piles decided by the host; keys, locked safe and armory; every extract type: open, flare, key, co-op, paid boat (one group), power (yard generator, key + hold E), hidden (note); flares light the night and open flare extracts; flashlight cells drain; extracted loot saved for the stash), src/invui.js (gear screen: rig, pockets, backpack, container, search time; PC mouse, VR ray). NET_PROTO 4.
-8. **Stash + trader:** persistent stash, loadout, sell and buy.
+7. **World loop** (was the raid loop; owner, Dec 14: persistent world, no raids): loot containers, inventory grid with weight, keys, death and body looting, waking again, the world saved.
+   *Built (in test):* src/items.js (real items, loot pools, container kinds, grid placement), src/survival.js (the host owns and saves the world on its device: 32 containers from the site plans rolled from the world seed, refills after 20 min with nobody within 60 m, piles and bodies rot after 30 / 20 min; take / put / drop decided by the host; keys, locked safe and armory, the yard generator (key + hold E, runs loud); flares; flashlight cells drain; each player's gear, place and wounds saved on their own device; death leaves the body, wake at the map edge or near a friend; a joiner first wakes near the host), src/invui.js (gear screen and the wake-up screen; PC mouse, VR ray). Extracts removed from the map and the world. NET_PROTO 5.
+8. **Building and fortifications** (7 Days to Die / Rust): foundations, walls, floors, doors with locks, stairs, ramparts; block health, upkeep, raiding; snap placement on PC and VR; saved with the world, synced by the host. Then crafting from salvage and sleeping bags as spawn points.
 9. **Map dressing:** replace grey-box with restyled GLBs, interiors, cellars, bunkers (the 2D paper map item is done).
 10. **Polish:** proximity voice, more guns, weather variants (rain, heavier fog), performance pass for Quest.
 11. **Creature v1** (owner: the creature comes last): model + animations restyled, roam, stalk at distance, freeze, watch, warning signs, sound cues, host-owned and synced. It reads the perception systems of step 4.

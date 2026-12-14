@@ -3,19 +3,19 @@
 // Click moves an item across; right-click / double-click (VR: A) uses it; with nothing open, a click drops it.
 import * as THREE from 'three';
 import { ITEMS, BOXES, itemKg, itemV, itemLabel } from './items.js';
-import { GRIDS } from './raid.js';
+import { GRIDS } from './survival.js';
 
 const CW = 1280, CH = 720, CELL = 56, LX = 40, RX = 680;
 const INK = '#c9c8d6', DIM = '#6a6d84', LINE = '#4a5068', BG = '#0b0d14', CARD = '#1a1e2b', ACC = '#b0544a';
 
-export function makeInvUI({ raid, msg, audio, emit, P }) {
+export function makeInvUI({ world: raid, msg, audio, emit, P }) {
   const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
   Object.assign(cv.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 'min(96vw, 160vh)', height: 'auto', display: 'none', zIndex: 6, imageRendering: 'auto', border: `1px solid ${LINE}` });
   document.body.appendChild(cv);
   const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(.96, .54), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .97, depthTest: false, fog: false }));
   sheet.renderOrder = 10; sheet.visible = false;
-  const U = { open: false, box: null, mode: 'inv', hover: null, end: null, onNext: null, sheet, dirty: true, searchT: 0, lastClick: { it: null, t: 0 } };
+  const U = { open: false, box: null, mode: 'inv', hover: null, onRespawn: null, friends: false, sheet, dirty: true, searchT: 0, lastClick: { it: null, t: 0 } };
   const rects = [];   // hit boxes of the last draw: {x, y, w, h, side, it}
 
   U.show = (box, xr) => {
@@ -24,7 +24,7 @@ export function makeInvUI({ raid, msg, audio, emit, P }) {
     if (box) audio.mech('cloth');
   };
   U.hide = () => { U.open = false; U.box = null; cv.style.display = 'none'; sheet.visible = false; };
-  U.showEnd = (end, canNext, onNext, xr) => { U.mode = 'end'; U.end = end; U.canNext = canNext; U.onNext = onNext; U.open = true; U.dirty = true; if (xr) sheet.visible = true; else { cv.style.display = 'block'; document.exitPointerLock?.(); } };
+  U.showDead = (friends, onRespawn, xr) => { U.mode = 'dead'; U.friends = friends; U.onRespawn = onRespawn; U.open = true; U.dirty = true; if (xr) sheet.visible = true; else { cv.style.display = 'block'; document.exitPointerLock?.(); } };
 
   // search: a container's contents come to light one by one, with the rustle (heard by others)
   U.tick = dt => {
@@ -62,13 +62,12 @@ export function makeInvUI({ raid, msg, audio, emit, P }) {
     for (let i = 0; i <= w; i++) { g.beginPath(); g.moveTo(x + i * CELL + .5, y); g.lineTo(x + i * CELL + .5, y + h * CELL); g.stroke(); }
     for (let j = 0; j <= h; j++) { g.beginPath(); g.moveTo(x, y + j * CELL + .5); g.lineTo(x + w * CELL, y + j * CELL + .5); g.stroke(); }
   }
-  const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
   function draw() {
     U.dirty = false; rects.length = 0;
     g.fillStyle = BG; g.fillRect(0, 0, CW, CH);
-    if (U.mode === 'end') return drawEnd();
+    if (U.mode === 'dead') return drawDead();
     label(`GEAR · ${raid.weight().toFixed(1)} kg carried`, LX, 34, 600, 16);
-    label(`watch: ${mmss(raid.timeLeft())} of the night left · flashlight cells ${Math.round(raid.battery)}%`, LX, 56, 640, 12, DIM);
+    label(`flashlight cells ${Math.round(raid.battery)}%`, LX, 56, 640, 12, DIM);
     let y = 96;
     for (const G of GRIDS) { grid(LX, y, G.w, G.h, G.n); for (const it of raid.inv) if (it.g === G.g) item(it, LX + it.x * CELL, y + it.y * CELL, 'me'); y += G.h * CELL + 34; }
     const b = U.box;
@@ -83,12 +82,12 @@ export function makeInvUI({ raid, msg, audio, emit, P }) {
     label('Click: move across · Right-click or double-click: use · Tab / Esc: close · VR: trigger moves, A uses, B closes', LX, CH - 18, 1200, 12, DIM);
     tex.needsUpdate = true;
   }
-  function drawEnd() {
-    const e = U.end, title = { extracted: 'EXTRACTED', killed: 'KILLED IN ACTION', mia: 'MISSING IN ACTION: the night is over' }[e.res];
-    label(title, 80, 200, 1100, 40, e.res === 'extracted' ? INK : ACC);
-    label(e.res === 'extracted' ? `Out through ${e.via} after ${mmss(e.time)}. ${e.items} items, worth ${e.value.toLocaleString()} ₽, go to your stash.` : 'Everything you carried stays in the raid.', 80, 260, 1100, 18, DIM);
-    if (U.canNext) { g.fillStyle = CARD; g.fillRect(80, 330, 320, 64); g.strokeStyle = LINE; g.strokeRect(80.5, 330.5, 320, 64); label('NEXT RAID', 150, 372, 300, 22); rects.push({ x: 80, y: 330, w: 320, h: 64, side: 'next' }); }
-    else label('Waiting for the host to start the next raid…', 80, 370, 1000, 18, DIM);
+  function drawDead() {   // the body stays where it fell; pick where to wake up
+    label('YOU DIED', 80, 200, 1100, 40, ACC);
+    label('Your body lies where you fell with everything you carried. Anyone can loot it; it rots away in 20 minutes.', 80, 260, 1100, 18, DIM);
+    const btn = (x, t, side) => { g.fillStyle = CARD; g.fillRect(x, 330, 400, 64); g.strokeStyle = LINE; g.strokeRect(x + .5, 330.5, 400, 64); label(t, x + 28, 372, 360, 20); rects.push({ x, y: 330, w: 400, h: 64, side }); };
+    btn(80, 'WAKE AT THE EDGE OF THE MAP', 'random');
+    if (U.friends) btn(520, 'WAKE NEAR A FRIEND', 'friend');
     tex.needsUpdate = true;
   }
 
@@ -96,7 +95,7 @@ export function makeInvUI({ raid, msg, audio, emit, P }) {
   U.hoverAt = (px, py) => { const r = at(px, py), it = r?.it || null; if (it !== U.hover) { U.hover = it; U.dirty = true; } };
   U.click = (px, py, use) => {
     const r = at(px, py); if (!r) return;
-    if (r.side === 'next') { U.onNext?.(); return; }
+    if (r.side === 'random' || r.side === 'friend') { U.onRespawn?.(r.side); return; }
     const it = r.it, now = performance.now(), dbl = U.lastClick.it === it && now - U.lastClick.t < 350; U.lastClick = { it, t: now };
     if (r.side === 'me') {
       if (use || dbl) { raid.use(it); U.dirty = true; return; }

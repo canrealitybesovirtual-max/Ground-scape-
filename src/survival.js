@@ -1,0 +1,270 @@
+// The persistent world (BRIEF 5): one shared map that keeps going. No timer, no extraction: you live in it with
+// friends, loot, fight, die, respawn and (later) build. Containers come from the site plans, rolled from the world
+// seed; looted ones refill after a while when nobody is near. The host owns the world, saves it on its device
+// and sends it to whoever joins; only what is taken, dropped or refilled travels.
+import * as THREE from 'three';
+import { MAP } from './mapdata.js';
+import { SITES } from './sites.js';
+import { ITEMS, BOXES, rng, rollBox, place, itemKg, KIT } from './items.js';
+import { psx } from './world.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'Pockets', w: 4, h: 1 }, { g: 'bp', n: 'Backpack', w: 5, h: 6 }];
+const BOX_SIZE = { crate: [.8, .6, .6], bag: [.7, .3, .35], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.6, .7, .6], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
+const REFILL_MIN = 20, NEAR_M = 60, PILE_MIN = 30, BODY_MIN = 20, SAVE_S = 15;   // loot respawn, nobody within, despawn times
+const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1';
+
+// static containers from the site plans; greybox buildings are solid until step 9, so loot inside one waits by its door
+function siteBoxes(floorY) {
+  const out = [];
+  for (const A of MAP.areas) {
+    const S = SITES[A.id]; if (!S) continue;
+    const blds = S.items.filter(it => it.t === 'b' && it.k !== 'under' && !it.glb);
+    S.items.forEach((it, pi) => {
+      if (it.t !== 'o' || !['loot', 'safe', 'key'].includes(it.k)) return;
+      const n = it.n; let kind = 'crate', pool = null, key = null, fix = [];
+      if (it.k === 'safe') kind = 'safe';
+      else if (it.k === 'key') { kind = 'cabinet'; fix = [/generator/.test(n) ? 'keyGen' : 'keySafe']; }
+      else if (/medical|pharmacy/.test(n)) kind = 'medbox';
+      else if (/military|crate/.test(n)) { kind = A.id === 5 ? 'armory' : 'milbox'; if (A.id === 4) fix = ['flare']; }
+      else if (/low-value|trailers|tents/.test(n)) kind = 'bag';
+      else if (/cellar|good loot|shelter/.test(n)) pool = 'high';
+      else if (/canteen|store|depot|stores/.test(n)) kind = 'cabinet';
+      if (kind === 'armory') key = 'keyBunkerE';
+      let x = A.x + it.x, z = A.z + it.z;
+      for (const b of blds) {   // inside a solid grey block: move out of its door
+        const c = Math.cos(b.r || 0), s = Math.sin(b.r || 0), dx = x - (A.x + b.x), dz = z - (A.z + b.z), u = dx * c + dz * s, v = -dx * s + dz * c;
+        if (Math.abs(u) > b.w / 2 || Math.abs(v) > b.d / 2) continue;
+        const d = (b.door || 'S')[0], nu = d === 'E' ? b.w / 2 + 1.2 : d === 'W' ? -b.w / 2 - 1.2 : u, nv = d === 'S' ? b.d / 2 + 1.2 : d === 'N' ? -b.d / 2 - 1.2 : v;
+        x = A.x + b.x + nu * c - nv * s; z = A.z + b.z + nu * s + nv * c; break;
+      }
+      const ry = ((A.id * 31 + pi * 17) % 628) / 100;
+      out.push({ kind, pool, key, fix, x, z, ry, name: n });
+      if (kind === 'crate' || kind === 'cabinet' || kind === 'bag') out.push({ kind: 'bag', x: x + Math.cos(ry) * 2.2, z: z + Math.sin(ry) * 2.2, ry: ry + 1, fix: [], name: n });
+    });
+  }
+  for (const b of out) b.y = floorY(b.x, b.z);
+  return out;
+}
+
+export function makeSurvival(o) {
+  // o: { scene, camera, audio, body, W, net, P, heightAt, floorY, msg, emit, avatars, wind, dirty(), onSpawn(), onDeath() }
+  const { scene, audio, net } = o;
+  const S = { seed: 0, boxes: [], byId: new Map(), inv: [], on: false, alive: true, uid: 1, gen: false, battery: 100, dyn: [] };
+  const statics = siteBoxes(o.floorY);
+  { const gs = []; for (const b of statics) { const [w, h, d] = BOX_SIZE[b.kind], g = new THREE.BoxGeometry(w, h, d); g.rotateY(b.ry); g.translate(b.x, b.y + h / 2, b.z); gs.push(g); }
+    scene.add(new THREE.Mesh(mergeGeometries(gs), psx(new THREE.MeshLambertMaterial({ color: 0x5c4a44 })))); }   // grey crates, one draw (step 9 dresses them)
+  const dynMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3436 }));
+  // the flare: a fixed green light, always in the scene (no shader recompiles), plus its glowing star
+  const flareLight = new THREE.PointLight(0x7dff8a, 0, 0, 2); scene.add(flareLight);
+  const flareSpr = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xbfffc0, fog: false, blending: THREE.AdditiveBlending, depthWrite: false })); flareSpr.visible = false; scene.add(flareSpr);
+  const flare = { t: 0, p: new THREE.Vector3(), v: new THREE.Vector3() };
+  let genStop = null;
+  const nextU = () => (Date.now() % 1e9) * 1e3 + (S.uid++ % 250) * 4 + net.slot;   // unique across players and sessions
+  const roll = (c, gen) => { const s = statics[c], r = rng(S.seed ^ Math.imul(c + 1, 2654435761) ^ Math.imul(gen, 40503));
+    return rollBox(s.kind, r, s.pool || undefined).concat(gen ? [] : s.fix.map(id => ({ id }))).map((it, j) => ({ ...it, u: ((gen * 1000 + c) * 16 + j) })); };   // keys only in the first fill
+  function layout(b) { const B = BOXES[b.kind]; for (const it of b.items) it.x = it.y = null; for (const it of b.items) if (!place(b.items, B.w, B.h, it)) it.x = it.y = 0; }
+
+  // ---- the world: the host loads its save (or makes a new one) and sends it to everyone who joins
+  function load(w) {
+    for (const b of S.boxes) if (b.mesh) { scene.remove(b.mesh); b.mesh.geometry.dispose(); }
+    S.seed = w.seed; S.gen = !!w.gen; S.dyn = []; S.on = true;
+    S.boxes = statics.map((s, c) => { const k = w.boxes?.[c]; const b = { c, kind: s.kind, x: s.x, y: s.y, z: s.z, key: s.key, gen: k?.gen || 0, looted: k?.looted || 0, items: k ? k.items.map(it => ({ ...it })) : roll(c, 0), seen: 0 }; layout(b); return b; });
+    S.byId = new Map(S.boxes.map(b => [b.c, b]));
+    for (const d of w.dyn || []) apply(d);
+    genStop?.(); genStop = null; if (S.gen) startGen();
+  }
+  const worldState = () => ({ seed: S.seed, gen: S.gen, boxes: S.boxes.filter(b => !b.dyn).map(b => ({ gen: b.gen, looted: b.looted, items: b.items.map(pack) })), dyn: S.dyn });
+  S.startHost = () => {   // solo or hosting: this device owns the world
+    let w = null; try { w = JSON.parse(localStorage.getItem(WORLD_KEY)); } catch {}
+    load(w?.seed ? w : { seed: (Math.random() * 2 ** 31) | 0 });
+    enterWorld();
+  };
+  S.snapshot = () => ({ op: 'world', ...worldState(), near: [o.P.x, o.P.z] });   // a newcomer wakes near the host
+  function saveWorld() { if (net.role !== 'join' && S.on) localStorage.setItem(WORLD_KEY, JSON.stringify(worldState())); }
+
+  // ---- you in the world: your gear, place and wounds are kept on your device (per world)
+  function enterWorld() {
+    let me = null; try { me = JSON.parse(localStorage.getItem(ME_KEY)); } catch {}
+    if (me && me.seed === S.seed && me.alive) {
+      S.inv = me.inv.filter(it => ITEMS[it.id]); S.battery = me.battery; S.alive = true;
+      o.body.load(me.body); o.W.load(me.guns);
+      Object.assign(o.P, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, vy: 0 }); o.onSpawn(false);
+      o.msg('You wake where you were.', 4);
+    } else S.respawn(net.role === 'join' ? 'friend' : 'random');
+  }
+  S.saveMe = () => {
+    if (!S.on) return; const P = o.P;
+    localStorage.setItem(ME_KEY, JSON.stringify({ seed: S.seed, alive: S.alive, x: P.x, y: P.y, z: P.z, yaw: P.yaw, inv: S.inv.map(it => ({ ...pack(it), g: it.g, x: it.x, y: it.y })), battery: S.battery, body: o.body.save(), guns: o.W.save() }));
+  };
+  // respawn with the clothes on your back: a flashlight on half-used cells, one magazine, one dressing
+  S.respawn = where => {
+    const P = o.P, friends = [...o.avatars.list.values()].filter(a => !a.dead && a.buf.length);
+    let x, z, yaw;
+    if (where === 'friend' && friends.length) { const a = friends[Math.floor(Math.random() * friends.length)], ang = Math.random() * 6.28; x = a.pos.x + Math.cos(ang) * 4; z = a.pos.z + Math.sin(ang) * 4; yaw = a.root.rotation.y - Math.PI; }
+    else if (where === 'friend' && S.near) { const ang = Math.random() * 6.28; x = S.near[0] + Math.cos(ang) * 4; z = S.near[1] + Math.sin(ang) * 4; yaw = 0; }
+    else { const s = MAP.spawns[Math.floor(Math.random() * MAP.spawns.length)]; x = s.x; z = s.z + (Math.random() - .5) * 30; yaw = s.side === 'W' ? -Math.PI / 2 : Math.PI / 2; }
+    S.inv = []; for (const it of KIT()) addItem({ ...it, u: nextU() }); S.battery = 60; S.alive = true;
+    o.body.reset(); o.W.reset(); Object.assign(o.W.guns.rifle, { mag: 0, chamber: null });   // the pistol is loaded, the rifle empty
+    Object.assign(o.P, { x, z, y: o.heightAt(x, z), yaw, pitch: 0, vy: 0 }); o.onSpawn(true);
+    S.saveMe();
+  };
+
+  // ---- own gear: rig, pockets, backpack
+  function addItem(it) {
+    for (const G of GRIDS) { const own = S.inv.filter(i => i.g === G.g); if (place(own, G.w, G.h, it)) { it.g = G.g; S.inv.push(it); return true; } }
+    return false;
+  }
+  const fits = it => GRIDS.some(G => place(S.inv.filter(i => i.g === G.g), G.w, G.h, { ...it }));
+  const removeItem = it => { const i = S.inv.indexOf(it); if (i >= 0) S.inv.splice(i, 1); };
+  S.weight = () => S.inv.reduce((a, it) => a + itemKg(it), 0);
+  S.has = id => S.inv.some(it => it.id === id);
+  // the gun's view of the gear (src/weapons.js)
+  S.gunInv = {
+    bestMag: () => S.inv.reduce((m, it) => it.id === 'mag9' ? Math.max(m, it.n) : m, -1),
+    takeMag: () => { let b = null; for (const it of S.inv) if (it.id === 'mag9' && (!b || it.n > b.n)) b = it; if (!b) return -1; removeItem(b); return b.n; },
+    putMag: n => { const it = { id: 'mag9', n, u: nextU() }; if (!addItem(it)) drop([it]); },
+    spareMags: () => S.inv.filter(it => it.id === 'mag9' && it.n > 0).length,
+    rounds: () => S.inv.reduce((a, it) => a + (it.id === 'clip762' || it.id === 'ammo762' ? it.n : 0), 0),
+    useRounds: k => {
+      let got = 0;
+      for (const id of ['clip762', 'ammo762']) for (const it of [...S.inv]) {
+        if (it.id !== id || got >= k) continue; const t = Math.min(it.n, k - got); it.n -= t; got += t; if (!it.n) removeItem(it);   // empty clips are thrown away
+      }
+      return got;
+    },
+    addRounds: k => { const s = S.inv.find(it => it.id === 'ammo762' && it.n < ITEMS.ammo762.stack); if (s) s.n += k; else { const it = { id: 'ammo762', n: k, u: nextU() }; if (!addItem(it)) drop([it]); } },
+  };
+
+  // ---- items into and out of containers: the host decides; a joiner applies its own changes at once,
+  // except a take (the host may have given that item to someone else)
+  function send(msg) {
+    if (net.role === 'join') { if (msg.op !== 'take') apply(msg); net.rsend(msg); }
+    else if (apply(msg) !== false && net.role === 'host') net.rsend(msg);
+  }
+  S.take = (b, it) => { if (!fits(it)) { o.msg('No room'); return; } send({ op: 'take', c: b.c, u: it.u, by: net.slot }); };
+  S.put = (b, it) => { removeItem(it); send({ op: 'put', c: b.c, it: pack(it), by: net.slot }); };
+  function drop(items, kind = 'pile') {   // a pile (or your body) on the ground that everyone can see and loot
+    const P = o.P, f = kind === 'pile' ? .6 : 0;
+    send({ op: 'box', c: nextU(), kind, x: P.x - Math.sin(P.yaw) * f, y: P.y, z: P.z - Math.cos(P.yaw) * f, items: items.map(pack), exp: Date.now() + (kind === 'body' ? BODY_MIN : PILE_MIN) * 6e4 });
+  }
+  S.dropItem = it => { removeItem(it); drop([it]); };
+  const pack = it => ({ u: it.u, id: it.id, n: it.n });
+  function apply(m) {
+    if (m.op === 'world') { load(m); S.near = Array.isArray(m.near) && m.near.every(Number.isFinite) ? m.near : null; if (!S.joined) { S.joined = true; enterWorld(); } return; }
+    if (m.op === 'take') {
+      const b = S.byId.get(m.c), i = b ? b.items.findIndex(it => it.u === m.u) : -1; if (i < 0) return false;
+      const [it] = b.items.splice(i, 1); if (!b.dyn && !b.looted) b.looted = Date.now();
+      if (m.by === net.slot) { if (!addItem({ ...it })) drop([it]); audio.mech('cloth'); }
+      if (b.dyn && !b.items.length) removeBox(b);
+      o.dirty(); return true;
+    }
+    if (m.op === 'put') { const b = S.byId.get(m.c); if (!b || b.items.some(it => it.u === m.it.u)) return; b.items.push({ ...m.it }); layout(b); o.dirty(); return; }
+    if (m.op === 'box') {
+      if (S.byId.has(m.c)) return;
+      const b = { c: m.c, kind: m.kind, x: m.x, y: m.y, z: m.z, items: m.items.map(it => ({ ...it })), seen: 0, dyn: true, exp: m.exp };
+      const [w, h, d] = BOX_SIZE[m.kind]; b.mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dynMat); b.mesh.position.set(m.x, m.y + h / 2, m.z); scene.add(b.mesh);
+      layout(b); S.boxes.push(b); S.byId.set(b.c, b); S.dyn.push(m); return;
+    }
+    if (m.op === 'del') { const b = S.byId.get(m.c); if (b?.dyn) removeBox(b); return; }
+    if (m.op === 'refill') { const b = S.byId.get(m.c); if (!b || b.dyn) return; b.gen = m.gen; b.looted = 0; b.items = roll(b.c, m.gen); b.seen = 0; layout(b); o.dirty(); return; }
+    if (m.op === 'ev') {
+      if (m.k === 'gen' && !S.gen) { S.gen = true; startGen(); }
+      if (m.k === 'flare') launchFlare(m);
+    }
+  }
+  function removeBox(b) { scene.remove(b.mesh); b.mesh.geometry.dispose(); S.boxes.splice(S.boxes.indexOf(b), 1); S.byId.delete(b.c); S.dyn = S.dyn.filter(d => d.c !== b.c); }
+  // network: requests reach the host; the host applies and tells everyone (a take only if the item is still there)
+  S.onNet = (m, from) => {
+    if (!okMsg(m)) return;
+    if (net.role === 'host') {
+      if (m.op === 'take') { if (apply(m) !== false) net.rsend(m); return; }
+      if (m.op === 'world' || m.op === 'refill' || m.op === 'del') return;   // only the host changes the world itself
+      apply(m); net.rsend(m, -1, from);
+    } else apply(m);
+  };
+  function okMsg(m) {
+    const num = v => typeof v === 'number' && Number.isFinite(v);
+    const okIt = it => it && ITEMS[it.id] && num(it.u) && (it.n == null || num(it.n));   // a missing count arrives as null
+    if (!m || typeof m.op !== 'string') return false;
+    if (m.op === 'take') return num(m.c) && num(m.u) && num(m.by);
+    if (m.op === 'put') return num(m.c) && okIt(m.it);
+    if (m.op === 'box') return num(m.c) && BOXES[m.kind] && num(m.x) && num(m.y) && num(m.z) && Array.isArray(m.items) && m.items.length < 80 && m.items.every(okIt);
+    if (m.op === 'del') return num(m.c);
+    if (m.op === 'refill') return num(m.c) && num(m.gen);
+    if (m.op === 'ev') return ['gen', 'flare'].includes(m.k) && num(m.x) && num(m.z);
+    if (m.op === 'world') return num(m.seed) && Array.isArray(m.boxes) && m.boxes.length === statics.length && m.boxes.every(b => Array.isArray(b?.items) && b.items.every(okIt)) && Array.isArray(m.dyn) && m.dyn.length < 400;
+    return false;
+  }
+  // the host keeps the world turning: looted containers refill when nobody is near, piles and bodies rot away
+  let hostT = 0;
+  function hostTick(dt) {
+    if ((hostT += dt) < 5) return; hostT = 0;
+    const now = Date.now(), players = [o.P, ...[...o.avatars.list.values()].map(a => a.pos)];
+    for (const b of [...S.boxes]) {
+      if (b.dyn) { if (b.exp && now > b.exp) send({ op: 'del', c: b.c }); continue; }
+      if (!b.looted || now - b.looted < REFILL_MIN * 6e4) continue;
+      if (players.some(p => Math.hypot(p.x - b.x, p.z - b.z) < NEAR_M)) continue;
+      send({ op: 'refill', c: b.c, gen: b.gen + 1 });
+    }
+  }
+
+  // ---- what the player can reach: the nearest container or the generator in front, within arm's reach
+  const _f = new THREE.Vector3();
+  S.target = () => {
+    if (!S.on || !S.alive) return null; const P = o.P; o.camera.getWorldDirection(_f);
+    let best = null, bd = 2.2;
+    for (const b of S.boxes) { const dx = b.x - P.x, dz = b.z - P.z, d = Math.hypot(dx, dz); if (d > bd || Math.abs(b.y - P.y) > 1.6) continue; if (d > .8 && (dx * _f.x + dz * _f.z) / d < .45) continue; best = b; bd = d; }
+    const gx = GEN.x - P.x, gz = GEN.z - P.z, gd = Math.hypot(gx, gz);
+    if (gd < 2.4 && gd < bd && (gx * _f.x + gz * _f.z) / gd > .3) return { gen: true };
+    return best;
+  };
+  const GEN = (() => { const A = MAP.areas.find(a => a.id === 1), g = SITES[1].items.find(it => it.k === 'gen'), shed = SITES[1].items.find(it => it.n === 'Generator shed');
+    return { x: A.x + g.x - shed.w / 2 - 1.2, z: A.z + g.z, pos: { x: A.x + g.x, y: o.heightAt(A.x + g.x, A.z + g.z) + .8, z: A.z + g.z } }; })();
+  let genHold = 0;
+  S.useGen = (dt, holding) => {   // hold to start the yard generator (its shed needs the key); it runs from then on, loud
+    if (S.gen) { if (holding && !genHold) o.msg('The generator is running'); genHold = holding ? 1 : 0; return; }
+    if (!holding) { genHold = 0; return; }
+    if (!S.has('keyGen')) { if (!genHold) o.msg('Shed locked (Key: yard generator shed)'); genHold = .001; return; }
+    genHold += dt; o.msg(`Starting the generator… ${Math.min(100, Math.round(genHold / 4 * 100))}%`);
+    if (genHold > 4) { genHold = 0; send({ op: 'ev', k: 'gen', x: GEN.x, z: GEN.z }); }
+  };
+  function startGen() { genStop?.(); genStop = audio.engine(GEN.pos); }
+
+  // ---- using an item from the gear: medicine, batteries, a flare
+  S.use = it => {
+    const I = ITEMS[it.id];
+    if (I.k === 'med' || I.k === 'food') { const r = o.body.treat(it.id); if (!r) { o.msg('Not needed now'); return; } removeItem(it); o.msg(r); audio.mech('cloth'); }
+    else if (I.k === 'battery') { const old = S.battery; S.battery = it.n ?? 100; it.n = old; o.msg('Flashlight cells changed'); audio.mech('round'); if (it.n < 2) removeItem(it); }
+    else if (I.k === 'flare') { removeItem(it); const P = o.P; o.camera.getWorldDirection(_f); send({ op: 'ev', k: 'flare', x: P.x, y: P.y + 1.8, z: P.z, vx: _f.x * 6, vz: _f.z * 6 }); }
+    else o.msg(I.k === 'key' ? 'Keys work by being carried' : 'Nothing to do with it here');
+    o.dirty();
+  };
+  function launchFlare(m) {   // a hand-held rocket flare: climbs ~90 m, burns ~7 s, drifts with the wind; seen across the map
+    flare.t = 9; flare.p.set(m.x, m.y ?? 0, m.z); flare.v.set(m.vx || 0, 42, m.vz || 0);
+    const P = o.P, d = Math.hypot(m.x - P.x, m.z - P.z); audio.flare(d < 2 ? null : { x: m.x, y: m.y, z: m.z }, -d * .02, d / 343);
+    o.emit('flare', m.x, m.y, m.z);
+  }
+
+  // ---- per frame: flare flight, the flashlight cells, the host's world upkeep, saving
+  let saveT = 0;
+  S.update = (dt, flashOn) => {
+    if (flare.t > 0) {
+      flare.t -= dt; flare.v.y -= 9.81 * dt; flare.v.x += ((o.wind?.x || 0) - flare.v.x) * dt * .3; flare.v.z += ((o.wind?.z || 0) - flare.v.z) * dt * .3;
+      if (flare.v.y < -4) flare.v.y = -4;   // a burning star sinks slowly
+      flare.p.addScaledVector(flare.v, dt);
+      const burn = flare.t < 7 && flare.t > 0 ? Math.min(1, (7 - flare.t) * 3, flare.t) : 0;
+      flareLight.position.copy(flare.p); flareLight.intensity = 25000 * burn; flareSpr.visible = burn > 0; flareSpr.position.copy(flare.p); flareSpr.scale.setScalar(2.5 + Math.random());
+    }
+    if (!S.on) return;
+    if (flashOn) S.battery = Math.max(0, S.battery - dt * 100 / (40 * 60));   // cells last ~40 min on high
+    if (net.role !== 'join') hostTick(dt);
+    if ((saveT += dt) > SAVE_S) { saveT = 0; saveWorld(); if (S.alive) S.saveMe(); }
+  };
+  addEventListener('pagehide', () => { saveWorld(); if (S.alive) S.saveMe(); });
+  S.died = () => {   // the body stays where you fell with everything you carried, for anyone to loot
+    if (!S.alive) return;
+    S.alive = false; const items = S.inv.splice(0); drop(items, 'body'); S.saveMe();
+  };
+  return S;
+}

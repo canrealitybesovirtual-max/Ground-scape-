@@ -31,18 +31,6 @@ export const MAP = {
     [[-330, -330], [-260, -170], [-200, -40]], [[-440, -90], [-300, -20], [-200, 40]], [[-200, 40], [10, -20]],
     [[440, -90], [300, -40]], [[230, -320], [60, -230], [40, -150]], [[-330, 395], [-260, 340]],
   ],
-  extracts: [
-    { name: 'Logging road', x: -495, z: 205, type: 'always open', side: 'E' },
-    { name: 'Bunker W hatch', x: -455, z: -110, type: 'flare inside', side: 'E' },
-    { name: 'Hilltop gate', x: -330, z: -480, type: 'key', side: 'E' },
-    { name: 'Roadblock', x: 495, z: 322, type: 'flare', side: 'W' },
-    { name: 'Bunker E hatch', x: 455, z: -110, type: 'key', side: 'W' },
-    { name: 'Chapel road', x: 470, z: -430, type: 'co-op (2 players)', side: 'W' },
-    { name: 'Power-line pass', x: 40, z: -490, type: 'flare into the sky', side: 'both' },
-    { name: 'Boat dock', x: 100, z: 200, type: 'paid boat, one group', side: 'both' },
-    { name: 'Checkpoint gate', x: 470, z: 420, type: 'power (yard generator)', side: 'W' },
-    { name: 'Rail bridge', x: -150, z: 470, type: 'hidden (border note)', side: 'both' },
-  ],
   spawns: [{ side: 'W', x: -470, z: -10 }, { side: 'E', x: 470, z: -10 }],
 };
 

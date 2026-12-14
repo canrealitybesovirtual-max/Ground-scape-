@@ -2,7 +2,7 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 4;   // 2: noise events, 3: shots and hits, 4: the raid (containers, extracts, events)
+export const NET_PROTO = 5;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events)
 const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;

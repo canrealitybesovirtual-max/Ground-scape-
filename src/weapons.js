@@ -61,6 +61,8 @@ export function makeWeapons(o) {
     W.cur = W.want = null; W.draw = 0; W.task = null;
   };
   W.reset();
+  W.save = () => Object.fromEntries(TYPES.map(t => { const g = W.guns[t]; return [t, { mag: g.mag, magIn: g.magIn, chamber: g.chamber, lock: g.lock, sup: g.sup }]; }));
+  W.load = d => { W.reset(); for (const t of TYPES) if (d?.[t]) { Object.assign(W.guns[t], d[t]); if (W.guns[t].can) W.guns[t].can.visible = W.guns[t].sup; } };
   // the viewmodel, a suppressor per gun, and the pooled effects
   const canMat = psx(new THREE.MeshLambertMaterial({ color: 0x1b1c1f }));
   for (const t of TYPES) gunScene(t).then(sc => {

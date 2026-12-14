@@ -21,8 +21,6 @@ export const ITEMS = {
   keyGen: { n: 'Key: yard generator shed', s: 'Key gen shed', w: 1, h: 1, kg: .02, v: 15000, k: 'key' },
   keySafe: { n: 'Key: office safe', s: 'Key office safe', w: 1, h: 1, kg: .02, v: 22000, k: 'key' },
   keyBunkerE: { n: 'Key: bunker E', s: 'Key bunker E', w: 1, h: 1, kg: .03, v: 30000, k: 'key' },
-  keyGate: { n: 'Key: hilltop gate', s: 'Key hilltop gate', w: 1, h: 1, kg: .03, v: 18000, k: 'key' },
-  note: { n: 'Border crossing note', s: 'Border note', w: 1, h: 1, kg: .01, v: 25000, k: 'key' },
   roubles: { n: 'Bundle of roubles', s: 'Roubles', w: 1, h: 1, kg: .1, v: 10000, k: 'money' },
   // food and trade goods
   tushonka: { n: 'Tushonka (canned beef)', s: 'Tushonka', w: 1, h: 1, kg: .45, v: 3200, k: 'food' },
@@ -44,10 +42,10 @@ export const ITEMS = {
 // loot pools: [item id, weight]; containers draw 1-cap items from their pool
 export const POOLS = {
   low: [['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1]],
-  mid: [['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keyGate', 1], ['keySafe', 1], ['note', .5]],
+  mid: [['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1]],
   med: [['dressing', 6], ['tourniquet', 4], ['splint', 3], ['analgin', 5], ['ai2', 3], ['water', 2]],
   mil: [['ammo762', 6], ['clip762', 5], ['mag9', 3], ['ammo9', 4], ['flare', 3], ['tourniquet', 2], ['ai2', 2], ['binocs', 2], ['docs', 2], ['keyBunkerE', 1], ['battery', 3]],
-  high: [['chain', 3], ['docs', 3], ['watch', 3], ['roubles', 4], ['keyBunkerE', 2], ['note', 1], ['flare', 2], ['binocs', 2], ['medal', 2]],
+  high: [['chain', 3], ['docs', 3], ['watch', 3], ['roubles', 4], ['keyBunkerE', 2], ['flare', 2], ['binocs', 2], ['medal', 2]],
 };
 export const BOXES = {   // container kinds: grid size, pool, items, search seconds per item, the sound of searching
   crate: { n: 'Wooden crate', w: 4, h: 3, pool: 'mid', min: 1, max: 4, s: .7 },
@@ -88,6 +86,5 @@ export function place(items, w, h, it) {
   }
   return false;
 }
-// the starting kit until the stash (step 8): a pistol magazine pair, a clip, light, two dressings, a flare
-export const KIT = () => [{ id: 'mag9', n: 8 }, { id: 'mag9', n: 8 }, { id: 'clip762', n: 5 }, { id: 'clip762', n: 5 }, { id: 'ammo762', n: 10 },
-  { id: 'dressing' }, { id: 'dressing' }, { id: 'battery', n: 100 }, { id: 'flare' }, { id: 'water' }];
+// what a fresh body wakes up with: one magazine and a dressing (the flashlight carries half-used cells)
+export const KIT = () => [{ id: 'mag9', n: 8 }, { id: 'dressing' }];
