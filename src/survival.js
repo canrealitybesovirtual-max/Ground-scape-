@@ -6,10 +6,12 @@ import * as THREE from 'three';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 import { ITEMS, BOXES, rng, rollBox, place, itemKg, KIT } from './items.js';
-import { psx } from './world.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { psx, gltfMat } from './world.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'Pockets', w: 4, h: 1 }, { g: 'bp', n: 'Backpack', w: 5, h: 6 }];
+// container models (assets/models, restyled CC0 scans; ASSETS.md) at real size, scale where the scan is off
+const BOX_GLB = { crate: 1, bag: 1, cabinet: .75, medbox: 1, milbox: 1, safe: 1, armory: 1, generator: 1 };
 const BOX_SIZE = { crate: [.8, .6, .6], bag: [.7, .3, .35], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.6, .7, .6], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
 const REFILL_MIN = 20, NEAR_M = 60, PILE_MIN = 30, BODY_MIN = 20, SAVE_S = 15;   // loot respawn, nobody within, despawn times
 const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1';
@@ -47,13 +49,31 @@ function siteBoxes(floorY) {
   return out;
 }
 
+// one InstancedMesh per model part and kind: every crate of a kind in one draw
+function dressBoxes(scene, statics, floorY) {
+  statics = statics.concat(MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.k === 'gen')
+    .map(it => ({ kind: 'generator', x: A.x + it.x, z: A.z + it.z, ry: 0, y: floorY(A.x + it.x, A.z + it.z) }))));   // portable generators (drawn only)
+  const loader = new GLTFLoader(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (const kind in BOX_GLB) {
+    const list = statics.filter(b => b.kind === kind); if (!list.length) continue;
+    loader.loadAsync(`assets/models/${kind}.glb`).then(g => {
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const geo = o.geometry.clone().applyMatrix4(o.matrixWorld), im = new THREE.InstancedMesh(geo, gltfMat(o.material), list.length);
+        list.forEach((b, i) => im.setMatrixAt(i, m4.compose(v.set(b.x, b.y, b.z), q.setFromAxisAngle(up, b.ry), sc.setScalar(BOX_GLB[kind]))));
+        im.computeBoundingSphere(); scene.add(im);
+      });
+    });
+  }
+}
+
 export function makeSurvival(o) {
   // o: { scene, camera, audio, body, W, net, P, heightAt, floorY, msg, emit, avatars, wind, dirty(), onSpawn(), onDeath() }
   const { scene, audio, net } = o;
   const S = { seed: 0, boxes: [], byId: new Map(), inv: [], on: false, alive: true, uid: 1, gen: false, battery: 100, dyn: [] };
   const statics = siteBoxes(o.floorY);
-  { const gs = []; for (const b of statics) { const [w, h, d] = BOX_SIZE[b.kind], g = new THREE.BoxGeometry(w, h, d); g.rotateY(b.ry); g.translate(b.x, b.y + h / 2, b.z); gs.push(g); }
-    scene.add(new THREE.Mesh(mergeGeometries(gs), psx(new THREE.MeshLambertMaterial({ color: 0x5c4a44 })))); }   // grey crates, one draw (step 9 dresses them)
+  dressBoxes(scene, statics, o.floorY);
   const dynMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3436 }));
   // the flare: a fixed green light, always in the scene (no shader recompiles), plus its glowing star
   const flareLight = new THREE.PointLight(0x7dff8a, 0, 0, 2); scene.add(flareLight);

@@ -13,6 +13,14 @@
 | assets/models/survivor.glb | 3dassets.dev "Gorgehold Scout" (AI-made, 74-joint rig, idle / walk / run / grasp clips) | CC0 | other players' body; simplified 98k -> 25k tris, textures 512 px desaturated |
 | assets/models/pistol.glb | Poly Haven "Service Pistol" (Mateusz Sadek) | CC0 | variant A only; slide, trigger, magazine kept as parts; 12.4k tris, 1024 px desaturated |
 | assets/models/rifle.glb | Poly Haven "Bolt Action Rifle 7.62" (Mateusz Sadek) | CC0 | bolt, scope, trigger kept as parts; 15k tris, 1024 px desaturated |
+| assets/models/crate.glb | Poly Haven "Wooden Crate 02" (James Ray Cock, Jurita Burger) | CC0 | 1.9k tris, 512 px desaturated, normal + roughness kept (tools/restyle_glb.mjs) |
+| assets/models/bag.glb | Grab3D "Duffel Bag" | CC0 | 3.7k tris, 512 px |
+| assets/models/cabinet.glb | Poly Haven "Painted Wooden Cabinet 02" (Kirill Sannikov) | CC0 | 966 tris, drawn at 0.75 scale |
+| assets/models/medbox.glb | Poly Haven "Medical Box" (Ulan Cabanilla) | CC0 | 1.5k tris |
+| assets/models/milbox.glb | Poly Haven "Old Military Crate" (Jack Mava) | CC0 | 4.1k tris |
+| assets/models/armory.glb | Poly Haven "Wooden Military Crate" (Prabhjinder Singh) | CC0 | 2k tris |
+| assets/models/safe.glb | 3dassets.dev "Safe Small" (Bank Vault Heist Kit, AI-made) | CC0 | 456 tris; replace when a scanned CC0 safe exists |
+| assets/models/generator.glb | Poly Haven "Portable Generator" | CC0 | 5.8k tris, at every generator spot |
 | needle spray cards | drawn in code (src/world.js) | own | the scan's twig sheet has no alpha |
 
 The full Poly Haven fir model (7.8 M triangles, 465 MB) is too heavy for the game; trees are built in code at real

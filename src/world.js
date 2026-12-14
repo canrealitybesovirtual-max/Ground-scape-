@@ -447,6 +447,13 @@ function greybox(scene, mats, solids) {
 
 // Restyled CC0 models (tools/restyle_glb.mjs, ASSETS.md) where a site plan names one, on its levelled pad.
 // Doors and glass were removed in the restyle, so every one can be entered.
+// a GLB material as the game's PSX-styled PBR material: keeps the model's own colour, normal and roughness maps
+export function gltfMat(m, side = THREE.FrontSide) {
+  const map = m.map || null; if (map) map.anisotropy = 8;
+  return psx(new THREE.MeshStandardMaterial({ map, color: m.color, normalMap: m.normalMap, roughnessMap: m.roughnessMap, roughness: m.roughness ?? 1,
+    metalness: m.metalnessMap ? 0 : Math.min(m.metalness ?? 0, .3), side, alphaTest: map && m.transparent ? .5 : 0 }));
+}
+
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
   for (const P of PADS) {
@@ -457,10 +464,7 @@ function loadModels(scene, solids) {
       const root = g.scene.clone(true);
       root.traverse(o => {
         if (!o.isMesh) return;
-        const m = o.material, map = m.map || null;
-        if (map) map.anisotropy = 8;
-        o.material = psx(new THREE.MeshStandardMaterial({ map, color: m.color, normalMap: m.normalMap, roughnessMap: m.roughnessMap, roughness: m.roughness ?? 1,
-          metalness: m.metalnessMap ? 0 : Math.min(m.metalness ?? 0, .3), side: THREE.DoubleSide, alphaTest: map && m.transparent ? .5 : 0 }));   // the model's own PBR maps
+        o.material = gltfMat(o.material, THREE.DoubleSide);
         solids.push(o);
       });
       root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
