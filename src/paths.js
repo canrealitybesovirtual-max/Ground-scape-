@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
-import { heightAt } from './terrain.js';
+import { heightAt, LAKE_LEVEL } from './terrain.js';
 import { slab } from './buildings.js';
 
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -43,6 +43,7 @@ export function buildPaths(add) {
     if (it.t === 'p' && it.k === 'fence') /garden/.test(it.n) || (it.n === '' && A.id === 2) ? garden(add, pts, r) : chainlink(add, pts, it.n.match(/(\d\.\d) m/)?.[1] || 2.2);
     else if (it.t === 'p' && it.k === 'wire' && /barbed/.test(it.n)) barbed(add, pts);
     else if (it.t === 'p' && it.k === 'sandbags') sandbags(add, pts, r);
+    else if (it.t === 'p' && it.k === 'pier') pier(add, pts, r);
     else if (it.t === 'p' && it.k === 'conveyor') /heating/.test(it.n) ? heating(add, pts) : conveyor(add, pts, it.n.match(/raised (\d+) m/)?.[1] || null);
     else if (it.t === 'p' && it.k === 'rail') /crane/.test(it.n) || (it.n === '' && A.id === 1) ? craneRail(add, pts) : track(add, pts, .75, 'planks', -.03);
     else if (it.t === 'o' && it.k === 'mast' && /lattice/.test(it.n)) mast(add, A.x + it.x, A.z + it.z, (SITES[A.id].items.filter(q => q.k === 'wire' && /guy/.test(q.n) || (q.k === 'wire' && q.n === '' && A.id === 3))).map(q => [A.x + q.pts[1][0], A.z + q.pts[1][1]]));
@@ -50,6 +51,21 @@ export function buildPaths(add) {
   track(add, MAP.narrow, .75, 'planks', -.03);
   railway(add, MAP.rail);
   powerLine(add, MAP.power);
+}
+
+// a boat pier on the lake: a 1.8 m deck of 140 mm boards on two stringers, 0.6 m over the water, braced post pairs
+// every 2.5 m driven into the bed; boards worn, a few missing and some sagging
+function pier(add, pts, r) {
+  const y = LAKE_LEVEL + .6;
+  walk(pts, .16, (x, z, h, s) => { if (r() < .04) return; const g = slab(1.8, .045, .14); g.rotateZ((r() - .5) * .03); put(add, 'planks', g, x, y + (r() - .5) * .02, z, h); });
+  walk(pts, 2.5, (x, z, h) => {
+    const c = Math.cos(h), sn = Math.sin(h);
+    for (const sd of [-.8, .8]) { const px = x + c * sd, pz = z - sn * sd, b = Math.min(H(px, pz), y - .6) - .6;
+      put(add, 'logs', new THREE.CylinderGeometry(.1, .11, y - b, 8), px, (y + b) / 2 - .03, pz); }
+    put(add, 'planks', slab(1.9, .18, .08), x, y - .3, z, h);   // cross beam under the deck
+  });
+  for (const sd of [-.6, .6]) segs(pts, ([ax, az], [bx, bz]) => { const L = Math.hypot(bx - ax, bz - az), h = Math.atan2(bx - ax, bz - az), c = Math.cos(h), sn = Math.sin(h);
+    put(add, 'planks', slab(.08, .16, L), (ax + bx) / 2 + c * sd, y - .11, (az + bz) / 2 - sn * sd, h); });
 }
 
 function chainlink(add, pts, h) {

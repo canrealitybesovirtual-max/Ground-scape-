@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
-import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF } from './terrain.js';
+import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
 import { buildPaths } from './paths.js';
@@ -509,10 +509,16 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
+const GLB_PEN = { boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
-  for (const P of PADS) {
+  // loose props on the site plans (not buildings, so no levelled pad): on the ground under their footprint, or afloat
+  const loose = MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.glb && it.t !== 'b').map(it => {
+    const x = A.x + it.x, z = A.z + it.z, R = .4 * (it.s || 1); let y = Infinity;
+    for (const [dx, dz] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) y = Math.min(y, heightAt(x + dx, z + dz));   // the lowest corner: never hanging over a dip
+    return { A, it, y: it.float ? LAKE_LEVEL - it.float + .05 : y };
+  }));
+  for (const P of [...PADS, ...loose]) {
     const it = P.it; if (!it.glb) continue;
     const url = `assets/models/${it.glb}.glb`;
     cache[url] ??= loader.loadAsync(url);

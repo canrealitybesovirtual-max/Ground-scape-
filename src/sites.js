@@ -9,6 +9,7 @@ export const SITES = {
   1: { ext: 260, items: [
     { t: 'p', k: 'fence', n: 'yard fence (2.2 m, chain-link)', pts: [[-112, -72], [-10, -72], [10, -72], [112, -72], [112, 72], [-112, 72], [-112, 8], [-112, -8], [-112, -72]] },
     { t: 'o', k: 'barrier', n: 'north gate', x: 0, z: -72 }, { t: 'o', k: 'barrier', n: 'west gate', x: -112, z: 0 },
+    ...[-2.6, 0, 2.6].flatMap(o => [{ t: 'o', k: 'prop', n: '', x: o, z: -72.6, r: -Math.PI / 2, s: 2.4, glb: 'barrier' }, { t: 'o', k: 'prop', n: '', x: -111.4, z: o, r: 0, s: 2.4, glb: 'barrier' }]),   // jersey barriers across both gates (2.4 x 0.8 m)
     { t: 'b', n: 'Sawmill hall', x: -5, z: -30, w: 62, d: 22, f: 2, h: 10, door: 'SWE', note: 'saw line, steel mezzanine, loud metal floors' },
     { t: 'o', k: 'safe', n: 'office safe (mezzanine, NE corner)', x: 20, z: -36 },
     { t: 'b', n: 'Debarker shed', x: -62, z: -30, w: 20, d: 10, h: 7, door: 'EW' },
@@ -99,7 +100,7 @@ export const SITES = {
     ...[[-22, -18, .3], [-6, -26, -.2], [14, -20, .5], [24, 2, 1.4], [-26, 12, -.4], [10, 22, .1]].map(([x, z, r], i) =>
       ({ t: 'b', n: `Trailer ${i + 1}`, x, z, w: 10, d: 2.5, r, h: 3, door: 'S' })),
     ...[[-6, 0], [4, 8], [-14, 28], [32, -12]].map(([x, z], i) => ({ t: 'b', n: `Tent ${i + 1}`, x, z, w: 4, d: 3, h: 2, k: 'cloth' })),
-    { t: 'o', k: 'fire', n: 'campfire', x: 0, z: 0 },
+    { t: 'o', k: 'fire', n: 'campfire', x: 0, z: 0, s: 1.1, glb: 'campfire' },
     { t: 'b', n: 'Camp lodge (log cabin)', x: 30, z: 25, w: 11, d: 21, h: 8.5, door: 'W', glb: 'forest_cabin', s: 1.15, note: 'foreman\'s cabin, enterable (model in game)' },
     { t: 'b', n: 'Outhouse', x: -38, z: -4, w: 1.2, d: 1.2, h: 2.2 },
     { t: 'c', k: 'pile', n: 'firewood stack', x: 18, z: 36, r: 3 },
@@ -111,13 +112,14 @@ export const SITES = {
     { t: 'o', k: 'loot', n: 'fishing hut', x: -160, z: -86 },
     { t: 'p', k: 'pier', n: 'boat dock pier (30 m)', pts: [[140, -55], [140, -25]] },
     { t: 'b', n: 'Boathouse', x: 158, z: -66, w: 10, d: 6, h: 4, door: 'W' },
-    { t: 'o', k: 'boat', n: 'motor boat: Boat dock extract (paid, one group)', x: 146, z: -24 },
+    { t: 'o', k: 'boat', n: 'rowing boat tied at the pier end', x: 142.3, z: -28, s: 4.2, float: .22, glb: 'boat' },
     { t: 'p', k: 'path', n: 'shore path', pts: [[-284, -24], [-232, -60], [-160, -78], [-80, -84], [0, -74], [80, -64], [120, -72], [175, -58], [215, -30]] },
     ...[[-250, 40, 18], [-40, 74, 22], [200, 20, 16]].map(([x, z, r]) => ({ t: 'c', k: 'reeds', n: 'reeds', x, z, r })),
   ] },
   9: { ext: 200, items: [
     { t: 'p', k: 'road', n: 'road east from the loop (Roadblock extract 120 m)', pts: [[-20, -20], [60, 10], [120, 22]] },
     { t: 'o', k: 'barrier', n: 'road barrier', x: 60, z: 10 },
+    ...[-1.3, 1.3].map(o => ({ t: 'o', k: 'prop', n: '', x: 60 - .35 * o, z: 10 + .94 * o, r: .36, s: 2.4, glb: 'barrier' })),
     { t: 'b', n: 'Guard booth', x: 56, z: 0, w: 3, d: 3, h: 2.6, door: 'S' },
     { t: 'p', k: 'sandbags', n: 'sandbag walls (1.2 m)', pts: [[48, -12], [70, -14]] }, { t: 'p', k: 'sandbags', n: '', pts: [[48, 24], [70, 26]] },
     { t: 'b', n: 'Watchtower (6 m)', x: -32, z: -34, w: 3, d: 3, h: 6, k: 'steel' },
@@ -147,7 +149,7 @@ export const SITES = {
     { t: 'p', k: 'road', n: 'main street (the gravel loop)', pts: [[-115, -205], [-25, -35], [-5, 135]] },
     ...[['A', 25, -55, 50], ['B', 57, -55, 50], ['C', 25, 15, 50], ['D', 57, 15, 50]].map(([b, x, z, d]) => ({ t: 'b', n: `Panel block ${b} (5 storeys)`, x, z, w: 12, d, f: 5, h: 15, door: 'W', note: '4 stairwells, flats with loot, flat roof' })),
     { t: 'o', k: 'lookout', n: 'block B roof: watches the checkpoint', x: 57, z: -70 },
-    { t: 'c', k: 'pile', n: 'courtyard playground', x: 41, z: -55, r: 5 },
+    { t: 'c', k: 'pile', n: 'courtyard playground', x: 41, z: -55, r: 5, s: 7, glb: 'swings' },
     { t: 'b', n: 'School (3 storeys)', x: 35, z: 75, w: 34, d: 14, f: 3, h: 11, door: 'NW', note: 'classrooms, gym, medical room' },
     { t: 'o', k: 'loot', n: 'school medical room', x: 46, z: 72 },
     { t: 'b', n: 'General store (brick)', x: -50, z: 15, w: 18, d: 12, h: 4, door: 'E', note: 'shop floor, pharmacy counter, stockroom' },
