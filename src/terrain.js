@@ -65,6 +65,20 @@ export const LAKE_LEVEL = Math.min(...LAKE.map(([x, z]) => heightAt(x, z))) - .4
     else if (dmin < 8) H[j * N + i] = Math.max(LAKE_LEVEL + .15 + dmin * .06, Math.min(H[j * N + i], LAKE_LEVEL + 1.4 + dmin * .2));   // gentle shore
   }
 }
+// flooded pits (site plan 'pool'): a bowl dug below the ground's lowest point round it, rainwater standing 0.3 m under that rim
+export const POOLS = [];
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
+  if (it.k !== 'pool') continue;
+  const cx = A.x + it.x, cz = A.z + it.z, r = it.r; let rim = Infinity;
+  for (let a = 0; a < 6.28; a += .3) rim = Math.min(rim, heightAt(cx + Math.cos(a) * (r + 2), cz + Math.sin(a) * (r + 2)));
+  const lvl = rim - .3;
+  for (let j = Math.floor(gi(cz - r - 3)); j <= Math.ceil(gi(cz + r + 3)); j++) for (let i = Math.floor(gi(cx - r - 3)); i <= Math.ceil(gi(cx + r + 3)); i++) {
+    const x = -EXT + i * STEP, z = -EXT + j * STEP, d = Math.hypot(x - cx, z - cz), wob = r * (1 + .1 * Math.sin(Math.atan2(z - cz, x - cx) * 3 + 1));
+    if (d < wob) H[j * N + i] = Math.min(H[j * N + i], lvl - .4 - 2.2 * (1 - (d / wob) ** 2));   // the bed: 2.6 m deep in the middle
+    else if (d < wob + 3) H[j * N + i] = Math.min(H[j * N + i], lvl + .1 + (d - wob) * .5);   // a steep dug bank
+  }
+  POOLS.push({ x: cx, z: cz, r: r + 1.2, lvl });
+}
 // river and creek: water level follows the valley (smoothed lowest ground, falling downstream), bed carved
 export const STREAMS = [];
 for (const [pts, half, depth] of [[MAP.river, 4, 1.3], [MAP.creek, 1.5, .6]]) {
@@ -114,7 +128,9 @@ for (const [x, z] of resample(MAP.narrow, 3)) { mark(x, z, 3); mark(x, z, 1.2, 2
 { const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]); for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) if (inPoly(x, z, LAKE)) mark(x, z, 4, 2); }
 for (const P of PADS) { mark(P.A.x + P.it.x, P.A.z + P.it.z, Math.hypot(P.it.w, P.it.d) / 2 + 2); const it = P.it, c = Math.cos(it.r || 0), sn = Math.sin(it.r || 0), cx = P.A.x + it.x, cz = P.A.z + it.z;   // the footprint itself bare (floors, inside)
   for (let u = -it.w / 2 - 1; u <= it.w / 2 + 1; u += 1.5) for (let v = -it.d / 2 - 1; v <= it.d / 2 + 1; v += 1.5) mark(cx + u * c - v * sn, cz + u * sn + v * c, 1.1, 2); }
-for (const sp of MAP.spawns) mark(sp.x, sp.z, 7, 2);   // spawn points: a small open spot
+for (const sp of MAP.spawns) mark(sp.x, sp.z, 7, 2);
+for (const P of POOLS) mark(P.x, P.z, P.r, 2);
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k === 'pit' && /floor/.test(it.n)) mark(A.x + it.x, A.z + it.z, it.r * .92, 2);   // a working quarry floor: blasted rock and gravel, nothing grows   // spawn points: a small open spot
 export function isClear(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] > 0; }
 export function vegMask() {   // the mask for the ground shader: 0 forest floor, .5 clearing (grass come back), 1 bare (roads, pads, water); 2 m cells
   const d = new Uint8Array(MC * MC); for (let i = 0; i < d.length; i++) d[i] = CLEAR[i] * 127;
@@ -141,6 +157,7 @@ export function buildTerrain(scene, mats) {
   const shape = new THREE.Shape(LAKE.map(([x, z]) => new THREE.Vector2(x, -z)));
   const lg = new THREE.ShapeGeometry(shape, 4); lg.rotateX(-Math.PI / 2); lg.translate(0, LAKE_LEVEL, 0);
   scene.add(new THREE.Mesh(lg, mats.water));
+  for (const P of POOLS) { const pg = new THREE.CircleGeometry(P.r, 40); pg.rotateX(-Math.PI / 2); pg.translate(P.x, P.lvl, P.z); scene.add(new THREE.Mesh(pg, mats.water)); }   // the bank hides the circle's edge
   // ribbons: streams at their level, roads 4 cm over the graded bed
   const ribbon = (pts, half, yOf, mat) => {
     const pos = [], idx = [], uv = []; let L = 0;
