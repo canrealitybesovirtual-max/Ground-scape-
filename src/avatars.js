@@ -102,7 +102,7 @@ export function makeAvatars(scene) {
       // flashlight: from the right hand in VR, from the chest otherwise, along the look direction
       a.light.intensity = flags & 2 ? LIGHT_CD : 0;
       if (flags & 2) {
-        if (vr && a.hands[1].visible) a.hands[1].getWorldPosition(a.light.position); else a.light.position.set(L(2), L(3) + eye - .3, L(4));
+        if (vr && a.hands[1].visible) a.hands[1].getWorldPosition(a.light.position); else a.light.position.set(L(2), L(3) + eye + (vr ? -.3 : .07), L(4));   // VR: on the chest strap; PC: the headlamp
         q.setFromEuler(_eu.set(pitch, yaw, 0)); v.set(0, 0, -6).applyQuaternion(q);
         a.light.target.position.copy(a.light.position).add(v);
       }

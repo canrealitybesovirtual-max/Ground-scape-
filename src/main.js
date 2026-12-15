@@ -70,17 +70,18 @@ const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc
 lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
 const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // origin = the grip point, lens 16 cm ahead
 const spill = new THREE.SpotLight(0xfff2dc, 0, .6, 1.4, 1, 2); spill.position.set(0, 0, -.19); spill.target.position.set(0, 0, -1.2); torchVM.add(spill, spill.target);   // a little spill out of the bezel, forward only: lights the fingers round the head, nothing behind the lens
-let torchMesh = null; torchModel(m => gltfMat(m)).then(t => { torchMesh = t; torchVM.add(t); });
+let torchMesh = null; torchModel(m => gltfMat(m)).then(t => { torchMesh = t; torchVM.add(t); t.visible = TORCH.at !== 'head'; });
 const glove = pbrMat('leather', { color: 0x4a4440, n: 1.2 });
 const HAND = {}; for (const side of ['left', 'right']) makeHand(side, glove).then(h => { HAND[side] = h; if (side === 'right') W.hand = h; });
-// where the flashlight is: 'left' / 'right' hand, 'chest' (VR strap clip), 'ground'; on the ground it rests where it fell
+// where the flashlight is: 'left' / 'right' hand, 'chest' (VR strap clip), 'ground' (rests where it fell); 'head' on PC: a headlamp
 const TORCH = { at: 'left', vy: 0, rest: false, yaw: 0 };
-const torchHeld = () => TORCH.at === 'left' || TORCH.at === 'right' || TORCH.at === 'chest';
+const torchHeld = () => TORCH.at !== 'ground';
+// PC: a headlamp on its strap, 7 cm over the eyes and 4 cm out from the forehead, tipped 3 degrees down (where a
+// walker sets it); the lamp body is over the eyes, so it is not drawn and both hands are free
+function lampOnHead() { camera.add(torchVM); torchVM.position.set(0, .07, .163 - .04); torchVM.rotation.set(-.05, 0, 0); if (torchMesh) torchMesh.visible = false; }
 // The flashlight's frame IS the hand's grip frame (hands.js): beam along the fist from the little finger to the thumb.
-// PC: low left in view, the hand turned palm-up (forearm supinated) so the arm comes in from the left
-function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.31); torchVM.rotation.set(.04, .1, 1.4); }
 // VR: exactly the controller's grip space, so the gloved hand is where the real hand is and the beam goes where the fist points
-function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(0, 0, 0); }
+function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(0, 0, 0); if (torchMesh) torchMesh.visible = true; }
 lampOnHead();
 
 const { colliders, treesNear, solids, updateLod, trees } = buildWorld(scene);
@@ -189,7 +190,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyR') { build.turn(); return; }
     if (e.code === 'KeyX') { build.demolish(); return; }   // a building piece, or a placed thing
   }
-  if (e.code === 'KeyX' && !body.dead && !things.takeAt()) { if (TORCH.at === 'ground') torchPickPC(); else torchDrop(.45); }
+  if (e.code === 'KeyX' && !body.dead && !things.takeAt() && TORCH.at === 'ground') torchPickPC();   // a flashlight left on the ground in VR: X puts it on as the headlamp
   if (e.code === 'KeyG') useFirst(['flare']);
   if (e.code === 'Digit1') W.select('pistol');
   if (e.code === 'Digit2') W.select('rifle');
@@ -319,7 +320,7 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
       if (torchVM.parent !== scene) scene.add(torchVM);
       chestPoint(torchVM.position); camera.getWorldDirection(_tp2); torchVM.rotation.set(-.12, Math.atan2(-_tp2.x, -_tp2.z), 0);
     }
-  } else { if (TORCH.at !== 'left') TORCH.at = 'left'; if (torchVM.parent !== camera) lampOnHead(); }
+  } else { if (TORCH.at !== 'head') { TORCH.at = 'head'; lampOnHead(); } }
   if (torchMesh && (TORCH.at === 'left' || TORCH.at === 'right')) torchMesh.rotation.z = TORCH.at === 'left' ? Math.PI / 2 : -Math.PI / 2;   // its switch under the thumb
   for (const side of ['left', 'right']) {
     const H = HAND[side]; if (!H) continue;
@@ -369,10 +370,10 @@ hands.forEach((g, i) => {
   g.addEventListener('disconnected', e => { if (handOf[e.data.handedness]?.grip === g) handOf[e.data.handedness] = null; });
 });
 renderer.xr.addEventListener('sessionstart', () => {
-  start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false;
+  start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false; if (TORCH.at === 'head') TORCH.at = 'left';   // the headset: back in the hand
   rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
 });
-renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; if (TORCH.at !== 'ground') TORCH.at = 'left'; rig.rotation.set(0, 0, 0); W.xrEnd(); });
+renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; if (TORCH.at !== 'ground') TORCH.at = 'head'; rig.rotation.set(0, 0, 0); W.xrEnd(); });
 const _hw = new THREE.Vector3(), _hp = new THREE.Vector3(), _q = new THREE.Quaternion();
 const btnPrev = { right: [], left: [] };
 const XE = { left: false, right: false };   // grip presses this frame, taken by whoever uses them
