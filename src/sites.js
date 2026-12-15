@@ -85,7 +85,7 @@ export const SITES = {
   6: { ext: 220, items: [
     { t: 'c', k: 'pit', n: 'quarry rim (cliffs 20 m)', x: 0, z: 0, r: 92 },
     { t: 'c', k: 'pit', n: 'quarry floor (-22 m)', x: 0, z: 0, r: 60 },
-    { t: 'p', k: 'road', n: 'haul ramp (10 %, down the east wall)', pts: [[66, -64], [82, -10], [72, 30], [48, 44]] },
+    { t: 'p', k: 'road', n: 'haul ramp (9 %, a switchback down the east and south walls)', pts: [[66, -64], [78, -44], [85, -23], [87, -2], [84, 20], [75, 39], [62, 56], [46, 69], [27, 77], [7, 80], [-4, 74], [5, 68], [20, 63], [34, 55], [45, 43], [53, 30], [57, 16]] },
     // caves (caves.js): mouths at the foot of the upper face; pts = the passage, mouth first (first leg >= 8 m, straight)
     { t: 'o', k: 'cave', n: 'LAIR cave (55 m deep, the creature rests here)', x: -73.7, z: 6.5, pts: [[-73.7, 6.5], [-84, 8], [-110, 0], [-124, 18]], w: 4.4, h: 3.2 },
     { t: 'p', k: 'under', n: 'lair cave passage', pts: [[-73.7, 6.5], [-84, 8], [-110, 0], [-124, 18]] },
@@ -99,7 +99,7 @@ export const SITES = {
     { t: 'c', k: 'pool', n: 'flooded sump', x: -10, z: 32, r: 10 },
   ] },
   7: { ext: 140, items: [
-    ...[[-22, -18, .3], [-6, -26, -.2], [14, -20, .5], [24, 2, 1.4], [-26, 12, -.4], [10, 22, .1]].map(([x, z, r], i) =>
+    ...[[-22, -18, .3], [-6, -26, -.2], [14, -20, .5], [20, 4, 1.4], [-26, 12, -.4], [10, 22, .1]].map(([x, z, r], i) =>
       ({ t: 'b', n: `Trailer ${i + 1}`, x, z, w: 10, d: 2.5, r, h: 3, door: 'S' })),
     ...[[-6, 0], [4, 8], [-14, 28], [32, -12]].map(([x, z], i) => ({ t: 'b', n: `Tent ${i + 1}`, x, z, w: 4, d: 3, h: 2, k: 'cloth' })),
     { t: 'o', k: 'fire', n: 'campfire', x: 0, z: 0, s: 1.1, glb: 'campfire' },
@@ -108,7 +108,7 @@ export const SITES = {
     { t: 'c', k: 'pile', n: 'firewood stack', x: 18, z: 36, r: 3 },
     ...[[16.6, 36, .1], [17.5, 36.2, -.05], [18.4, 35.9, .12], [17.1, 36.1, 3.1, .52]].map(([x, z, r, y]) => ({ t: 'o', k: 'prop', n: '', x, z, r, s: 1.35, glb: 'logpile', lift: y || 0 })),   // split rounds stacked by the lodge
     { t: 'o', k: 'loot', n: 'low-value loot (trailers, tents)', x: -6, z: -26 },
-    { t: 'p', k: 'road', n: 'logging road west (Logging road extract 120 m)', pts: [[0, 0], [-70, 18], [-120, 30]] },
+    { t: 'p', k: 'road', n: 'logging road west (Logging road extract 120 m)', pts: [[50, -30], [10, -42], [-45, -38], [-120, 30]] },
   ] },
   8: { ext: 560, items: [
     { t: 'b', n: 'Fishing hut', x: -160, z: -86, w: 5, d: 4, h: 3, door: 'S' },

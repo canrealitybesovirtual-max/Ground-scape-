@@ -23,8 +23,11 @@ const world = (A, x, z) => [A.x + x, A.z + z];
 export const ROADS = [];
 for (const r of MAP.roads) ROADS.push({ pts: r, w: 6, k: 'road' });
 for (const t of MAP.tracks) ROADS.push({ pts: t, w: 3.2, k: 'track' });
-for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && (it.k === 'road' || it.k === 'track') && !/^snapped/.test(it.n))   // the crash's approach is broken trees (world.js), not a track
-  ROADS.push({ pts: it.pts.map(([x, z]) => world(A, x, z)), w: it.k === 'road' ? 6 : 3.2, k: it.k });
+const onRoad = (x, z) => ROADS.some(r => r.pts.some((p, i) => { if (!i) return false; const [ax, az] = r.pts[i - 1], dx = p[0] - ax, dz = p[1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - t * dx, z - az - t * dz) < 1.5; }));
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && (it.k === 'road' || it.k === 'track') && !/^snapped/.test(it.n)) {   // the crash's approach is broken trees (world.js), not a track
+  const pts = it.pts.map(([x, z]) => world(A, x, z));
+  if (!pts.every(([x, z]) => onRoad(x, z))) ROADS.push({ pts, w: it.k === 'road' ? 6 : 3.2, k: it.k, ramp: /ramp/.test(it.n) });   // ramp: one even grade top to bottom (cut into the walls)   // a site plan drawing a map road again: one road, not two ribbons z-fighting
+}
 const resample = (pts, ds) => {
   const o = []; for (let i = 0; i < pts.length - 1; i++) {
     const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / ds));
@@ -101,7 +104,7 @@ export const CULVERT_R = .63;   // pipe radius (the scanned 1.94 m pipe at 0.65)
 export const CULVERTS = [];
 for (const r of ROADS) {
   const c0 = CULVERTS.length, p = resample(r.pts, 2), raw = p.map(([x, z]) => heightAt(x, z));
-  const t = raw.map((_, s) => { let a = 0, n = 0; for (let k = Math.max(0, s - 10); k <= Math.min(raw.length - 1, s + 10); k++) { a += raw[k]; n++; } return a / n; });
+  const t = r.ramp ? raw.map((_, s) => raw[0] + (raw[raw.length - 1] - raw[0]) * s / (raw.length - 1)) : raw.map((_, s) => { let a = 0, n = 0; for (let k = Math.max(0, s - 10); k <= Math.min(raw.length - 1, s + 10); k++) { a += raw[k]; n++; } return a / n; });
   for (const st of STREAMS) {
     let best = null; st.pts.forEach(([x, z], s) => p.forEach(([a, b], k) => { const d = Math.hypot(x - a, z - b); if (d < 3 && (!best || d < best.d)) best = { d, s, k }; }));
     if (!best) continue;
@@ -202,20 +205,21 @@ export function buildTerrain(scene, mats) {
   const lg = new THREE.ShapeGeometry(shape, 4); lg.rotateX(-Math.PI / 2); lg.translate(0, LAKE_LEVEL, 0);
   scene.add(new THREE.Mesh(lg, mats.water));
   for (const P of POOLS) { const pg = new THREE.CircleGeometry(P.r, 40); pg.rotateX(-Math.PI / 2); pg.translate(P.x, P.lvl, P.z); scene.add(new THREE.Mesh(pg, mats.water)); }   // the bank hides the circle's edge
-  // ribbons: streams at their level, roads 4 cm over the graded bed
-  const ribbon = (pts, half, yOf, mat, flow = 0) => {   // flow: +-1 downstream along the points (water: ripples carried by the current)
+  // ribbons: streams at their level; roads 5 cm over the graded bed, with a vertex every ~1 m across so a
+  // cambered or cross-sloping bed never pokes through the middle of the gravel
+  const ribbon = (pts, half, yOf, mat, flow = 0, cols = 2) => {   // flow: +-1 downstream along the points (water: ripples carried by the current)
     const pos = [], idx = [], uv = [], fl = []; let L = 0;
     pts.forEach(([x, z], s) => {
       const [ax, az] = pts[Math.max(0, s - 1)], [bx, bz] = pts[Math.min(pts.length - 1, s + 1)], tl = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / tl, nz = (bx - ax) / tl;
       if (s) L += Math.hypot(x - pts[s - 1][0], z - pts[s - 1][1]);
-      for (const sd of [-1, 1]) { const px = x + nx * half * sd, pz = z + nz * half * sd; pos.push(px, yOf(px, pz, s), pz); uv.push(sd * half / 3, L / 3); fl.push((bx - ax) / tl * flow, (bz - az) / tl * flow); }
-      if (s) { const a = s * 2 - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      for (let c = 0; c < cols; c++) { const sd = c / (cols - 1) * 2 - 1, px = x + nx * half * sd, pz = z + nz * half * sd; pos.push(px, yOf(px, pz, s), pz); uv.push(sd * half / 3, L / 3); fl.push((bx - ax) / tl * flow, (bz - az) / tl * flow); }
+      if (s) for (let c = 0; c < cols - 1; c++) { const a = (s - 1) * cols + c, b = a + cols; idx.push(a, b, a + 1, a + 1, b, b + 1); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     if (flow) g.setAttribute('aFlow', new THREE.Float32BufferAttribute(fl, 2));
     g.setIndex(idx); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, mat));
   };
   for (const st of STREAMS) ribbon(st.pts, st.half * 1.9, (x, z, s) => st.lvl[s], mats.stream, st.lvl[0] >= st.lvl[st.lvl.length - 1] ? 1 : -1);
-  for (const r of ROADS) ribbon(r.samp, r.w / 2, (x, z) => heightAt(x, z) + .04, r.k === 'road' ? mats.road : mats.track);
+  for (const r of ROADS) ribbon(resample(r.pts, 1), r.w / 2, (x, z) => heightAt(x, z) + .05, r.k === 'road' ? mats.road : mats.track, 0, Math.ceil(r.w) + 1);   // a row every 1 m: follows the 2.5 m ground folds
   return group;
 }

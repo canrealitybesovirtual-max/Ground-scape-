@@ -23,13 +23,14 @@ export const MAP = {
   power: [[40, -500], [60, -260], [80, -40], [250, 170], [380, 300], [430, 500]],
   // gravel loop round the lake and the yard, spurs to the areas
   roads: [
-    [[-330, 145], [-150, 125], [10, -40], [250, -60], [340, 110], [360, 280], [210, 375], [-80, 375], [-290, 335], [-380, 230], [-330, 145]],
-    [[-380, 175], [-500, 205]], [[360, 280], [440, 310], [500, 322]],   // east through the checkpoint to the roadblock
+    [[-330, 145], [-150, 125], [0, -50], [250, -60], [340, 110], [360, 280], [210, 375], [-80, 375], [-290, 335], [-380, 230], [-330, 145]],
+    [[-330, 145], [-370, 133], [-425, 137], [-500, 205]], [[360, 280], [440, 310], [500, 322]],   // west past the trailer camp (round its north side, not through the tents) to the logging extract; east through the checkpoint to the roadblock
     [[250, -60], [215, -208]],   // spur north to the village street
   ],
   tracks: [   // logging tracks (dashed)
-    [[-330, -330], [-260, -170], [-200, -40]], [[-440, -90], [-300, -20], [-200, 40]], [[-200, 40], [10, -20]],
-    [[440, -90], [300, -40]], [[230, -320], [60, -230], [40, -150]], [[-330, 395], [-260, 340]],
+    // the quarry is reached only by its haul ramp: the tracks run round the rim to the ramp head (-134, -24), never down the walls
+    [[-290, -250], [-260, -170], [-248, -52]], [[-434, -90], [-300, -20], [-248, -52], [-180, -68], [-134, -24]], [[-134, -24], [-80, -14], [2, 30]],
+    [[434.5, -90], [300, -40], [270, -24]], [[230, -320], [60, -230], [40, -150], [78, -53]], [[-330, 395], [-260, 340]],   // bunker tracks leave from the blockhouse doors; all end on another road or at a gate
   ],
   spawns: [{ side: 'W', x: -470, z: -10 }, { side: 'E', x: 470, z: -10 }],
 };

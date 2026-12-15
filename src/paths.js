@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
-import { heightAt, LAKE_LEVEL } from './terrain.js';
+import { heightAt, LAKE_LEVEL, ROADS } from './terrain.js';
 import { slab } from './buildings.js';
 
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -35,6 +35,22 @@ function walk(pts, ds, f) {
 const segs = (pts, f) => { for (let i = 0; i < pts.length - 1; i++) f(pts[i], pts[i + 1]); };
 function rnd(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const H = (x, z) => heightAt(x, z);
+// openings in fences and wire: wherever a road, track or footpath crosses the line, and the plan's gates (a 'gate'
+// barrier at a segment's middle). Without them a fence ran straight across the road into the yard and over the gates.
+const crossAt = ([ax, az], [bx, bz], [cx, cz], [dx, dz]) => { const den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (!den) return null;
+  const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [ax + (bx - ax) * t, az + (bz - az) * t] : null; };
+function openings(pts) {
+  const ways = ROADS.map(r => [r.pts, r.w / 2 + .7]);
+  for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && it.k === 'path') ways.push([it.pts.map(([x, z]) => [A.x + x, A.z + z]), .6]);
+  const o = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    for (const [w, half] of ways) for (let j = 0; j < w.length - 1; j++) { const c = crossAt(pts[i], pts[i + 1], w[j], w[j + 1]); if (c) o.push([c[0], c[1], half]); }
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, mz = (pts[i][1] + pts[i + 1][1]) / 2;
+    for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k === 'barrier' && /gate/.test(it.n) && Math.hypot(A.x + it.x - mx, A.z + it.z - mz) < 2.5) o.push([mx, mz, Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) / 2]);
+  }
+  return (x, z, pad = 0) => o.some(([ox, oz, h]) => Math.hypot(x - ox, z - oz) < h + pad);
+}
 
 export function buildPaths(add) {
   const r = rnd(4242);
@@ -69,12 +85,13 @@ function pier(add, pts, r) {
 }
 
 function chainlink(add, pts, h) {
-  h = +h;
-  walk(pts, 3, (x, z) => { const y = H(x, z); const g = new THREE.CylinderGeometry(.03, .03, h + .3, 8); put(add, 'steel', g, x, y + (h + .3) / 2 - .3, z); });
+  h = +h; const open = openings(pts);
+  walk(pts, 3, (x, z) => { if (open(x, z)) return; const y = H(x, z); const g = new THREE.CylinderGeometry(.03, .03, h + .3, 8); put(add, 'steel', g, x, y + (h + .3) / 2 - .3, z); });
   segs(pts, ([ax, az], [bx, bz]) => {
     const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 3));
     for (let i = 0; i < n; i++) {   // one mesh panel per bay, following the ground
       const x0 = ax + (bx - ax) * i / n, z0 = az + (bz - az) * i / n, x1 = ax + (bx - ax) * (i + 1) / n, z1 = az + (bz - az) * (i + 1) / n, y0 = H(x0, z0), y1 = H(x1, z1), l = L / n;
+      if (open((x0 + x1) / 2, (z0 + z1) / 2, 1)) continue;
       const g = new THREE.BufferGeometry(), P = [x0, y0 + .05, z0, x1, y1 + .05, z1, x1, y1 + h, z1, x0, y0 + h, z0];
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, l / .6, 0, l / .6, h / .6, 0, h / .6], 2));
       g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); add('chain', g.toNonIndexed());
@@ -96,9 +113,11 @@ function garden(add, pts, r) {   // grey pickets on two rails, leaning, some gon
   });
 }
 function barbed(add, pts) {
-  walk(pts, 3, (x, z, h) => put(add, 'steel', slab(.05, 1.6, .05), x, H(x, z) + .6, z, h));
+  const open = openings(pts);
+  walk(pts, 3, (x, z, h) => open(x, z) || put(add, 'steel', slab(.05, 1.6, .05), x, H(x, z) + .6, z, h));
   segs(pts, ([ax, az], [bx, bz]) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 3);
     for (let i = 0; i < n; i++) { const x0 = ax + (bx - ax) * i / n, z0 = az + (bz - az) * i / n, x1 = ax + (bx - ax) * (i + 1) / n, z1 = az + (bz - az) * (i + 1) / n;
+      if (open((x0 + x1) / 2, (z0 + z1) / 2, 1)) continue;
       for (let s = 0; s < 5; s++) member(add, 'steel', [x0, H(x0, z0) + .3 + s * .27, z0], [x1, H(x1, z1) + .3 + s * .27 - .04, z1], .008); } });
 }
 function sandbags(add, pts, r) {   // 0.6 x 0.35 x 0.15 m bags, stretcher bond, the top course a little ragged

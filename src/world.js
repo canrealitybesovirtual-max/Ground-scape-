@@ -341,6 +341,7 @@ export function buildWorld(scene) {
   mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
   mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
   mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
+  for (const m of [mats.road, mats.track]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // the surface wins where a ground fold comes within a few cm
   mats.water = psx(waterMaterial(), 0, 0, waterPatch(false), 'water');   // lake and pools: wind ripples (water.js)
   mats.stream = psx(waterMaterial(), 0, 0, waterPatch(true), 'stream');   // the creek: ripples carried by the current
   mats.bark = psx(pbr('bark', { n: 1.4 }), .0011);
