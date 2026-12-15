@@ -239,7 +239,7 @@ export function makeBuild(o) {
   }
 
   // ---- aiming: candidate spots ("sockets") the piece in hand can go, the one nearest the aim wins
-  const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _aim = new THREE.Vector3(), _hits = [], _tn = [];
+  const ray = new THREE.Raycaster(); ray.layers.enableAll(); const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _aim = new THREE.Vector3(), _hits = [], _tn = [];
   function aimPoint() {   // the view (VR: the right hand's ray) to the first building piece or the ground, within 8 m: sets _o, _d, aimT
     o.aimFrom(_o, _d); ray.set(_o, _d); ray.far = 8;
     _hits.length = 0; ray.intersectObjects(B.sol, false, _hits); const h = _hits[0];

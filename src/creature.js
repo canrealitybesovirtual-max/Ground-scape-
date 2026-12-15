@@ -30,7 +30,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0 };
   let ms0 = 0;   // own clock (s) for cool-downs
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root); root.visible = false;
-  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, stepPh = 0, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0;
+  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0;
   const W = { scr: 0, air: 0, hunch: 0, run: 0 };
 
   new GLTFLoader().loadAsync('assets/models/creature.glb').then(g => {
@@ -294,7 +294,8 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     A.walk.weight = w * (1 - W.run); A.idle.weight = 1 - w; if (A.run) A.run.weight = w * W.run;
     // one stride phase for both cycles: cycles per second from the blended stride length, so the feet never skate
     const cyc = C.spd / ((1 - W.run) * walkV * wDur + W.run * runV * rDur);
-    gait = (gait + THREE.MathUtils.clamp(cyc, .2 / wDur, 1.9 / rDur) * dt) % 1;
+    const g0 = gait; gait = (gait + THREE.MathUtils.clamp(cyc, .2 / wDur, 1.9 / rDur) * dt) % 1;
+    const footfall = ground && C.spd > .3 && Math.floor(gait * 2) !== Math.floor(g0 * 2);   // two steps a cycle, on the feet
     A.walk.time = gait * wDur; if (A.run) A.run.time = (((gait + rOff) % 1) + 1) % 1 * rDur;
     A.idle.timeScale = C.mode === 'stalk' && C.spd < .05 ? .08 : scr ? 2.5 : 1;   // standing still as a tree: barely breathing
     if (C.actN !== lastAct) {   // a one-shot: blow left / right, flinch
@@ -303,7 +304,8 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (C.act <= 2) audio.beast?.('swing', { x: C.x, y: g + 3, z: C.z }, 0);
       if (C.act === 3) audio.beast?.('hit', { x: C.x, y: g + C.h + 2.5, z: C.z }, 0);
     }
-    mixer.update(dt);
+    root.visible = Math.hypot(P.x - C.x, P.z - C.z) < 180;   // past the eyes' reach (160 m) nothing of it shows: no skinning, no shadow
+    if (root.visible) mixer.update(dt);
     // eyes: when its head is turned toward you, and always while it screams
     const dx = P.x - C.x, dz = P.z - C.z, dd = Math.hypot(dx, dz) || 1;
     if (eyeMesh) eyeMesh.visible = scr || ((Math.sin(C.yaw) * dx + Math.cos(C.yaw) * dz) / dd > .7 && dd < 160);
@@ -317,15 +319,14 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       lastPose = C.pose;
     }
     if (!ground) return;
-    stepPh += C.spd * dt / (walkV * .55 * Math.max(1, C.spd / walkV / 2.2));
-    if (stepPh >= 1) { stepPh -= 1; const k = C.spd > walkV * 2 ? 'metal' : C.spd > walkV * .8 ? 'run' : 'walk'; if (hearMargin(k, C.x, C.z, P.x, P.z) > -6 && C.spd > .3) audio.beast?.('step', pos, loss(k)); }
+    if (footfall) { const k = C.spd > walkV * 2 ? 'metal' : C.spd > walkV * .8 ? 'run' : 'walk'; if (hearMargin(k, C.x, C.z, P.x, P.z) > -6) audio.beast?.('step', pos, loss(k)); }
     if (C.spd > .3 && C.spd < walkV * 2 && dd < 90 && (creakT -= dt) <= 0) { creakT = rnd(2.5, 6); audio.beast?.('creak', { ...pos, y: pos.y + 3 }, loss('walk')); }
     if (C.mode === 'stalk' && dd < 150 && (crackT -= dt) <= 0) { crackT = rnd(12, 40); audio.beast?.('crack', pos, loss('run')); }   // a branch gives under its weight
   }
 
   C.update = (dt, ms) => {
     if (net.role === 'join') {   // follow the host's creature, smoothed between packets
-      if (rx) { const k = Math.min(1, dt * 10); C.x += (rx.x - C.x) * k; C.z += (rx.z - C.z) * k; C.h += (rx.h - C.h) * k; C.yaw += ang(rx.yaw - C.yaw) * k; C.spd = rx.spd; C.mode = MODE[rx.m] || 'roam'; C.pose = rx.p; C.act = rx.a; C.actN = rx.n; }
+      if (rx) { const k = Math.min(1, dt * 10); C.x += (rx.x - C.x) * k; C.z += (rx.z - C.z) * k; C.h += (rx.h - C.h) * k; C.yaw += ang(rx.yaw - C.yaw) * k; C.spd += (rx.spd - C.spd) * k; C.mode = MODE[rx.m] || 'roam'; C.pose = rx.p; C.act = rx.a; C.actN = rx.n; }
       draw(dt); return;
     }
     if ((thinkT -= dt) <= 0) { think(.25 - thinkT, ms); thinkT = .25; }   // decisions 4 times a second, movement every frame

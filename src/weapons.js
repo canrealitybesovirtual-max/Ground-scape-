@@ -130,7 +130,7 @@ export function makeWeapons(o) {
     const type = TYPES[d.w]; if (!type) return;
     fire(type, _v.set(d.x, d.y, d.z), _v2.set(d.dx, d.dy, d.dz).normalize(), false, d.s);
   };
-  const ray = new THREE.Raycaster(), _hits = [], _tn = [], _seg = new THREE.Vector3(), _hp = new THREE.Vector3(), _hn = new THREE.Vector3(), _near = [];
+  const ray = new THREE.Raycaster(); ray.layers.enableAll(); const _hits = [], _tn = [], _seg = new THREE.Vector3(), _hp = new THREE.Vector3(), _hn = new THREE.Vector3(), _near = [];
   const hit = { t: 1, kind: '', obj: null, slot: -1, part: '', ch: 0 };
   // what a round must spend to get through: k (J per m^3 of path per m^2 of the round's cross-section, so E = k A t) and, for sheets
   // and models drawn as single surfaces, the thickness t (m); else t is measured through the mesh. Calibrated on penetration tests:

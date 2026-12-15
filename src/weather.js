@@ -44,7 +44,7 @@ export function makeWeather({ scene, solids, isPC }) {
   }, 'rain');
   const rain = new THREE.Mesh(g, mat); rain.frustumCulled = false; rain.renderOrder = 2; rain.visible = false; scene.add(rain);
 
-  const W = { name: 'clear', cover: 0 }, ray = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), near = [];
+  const W = { name: 'clear', cover: 0 }, ray = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), near = []; ray.layers.enableAll();
   let coverT = 0, drift = new THREE.Vector2();
   if (pin) WEATHER.wet = pin[1] > .05 ? 1 : 0;   // a pinned spell (tests) starts soaked
   W.update = (dt, worldSeed, hostMs, cam, sky) => {

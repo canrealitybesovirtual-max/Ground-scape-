@@ -94,6 +94,25 @@ let lodT = 0;
 
 // --- building collision against the real meshes (walk in, climb stairs, stopped by walls)
 const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
+ray.layers.enableAll();   // rays see what the fog cull took off the camera's layer
+// Fog cull: past 1.4 V the fog leaves ~0.3 % of a surface, so solids and ground chunks out there go to layer 1
+// (not drawn, not in shadow passes). .visible is left alone (hidden colliders stay hidden); rays see every layer.
+// Never under 100 m: the moon's shadow box (120 m, recentred every 10 m) must keep its casters.
+const fogR = () => Math.max(WEATHER.vis * 1.4, 100);
+const FOGC = { list: [], n: -1 };
+function fogCull() {
+  if (FOGC.n !== solids.length) {   // new pieces built, things placed: re-collect
+    FOGC.n = solids.length; FOGC.list = [];
+    const add = (o, c, r) => { const ms = []; o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) ms.push(m); }); FOGC.list.push({ o, ms, c, r, far: false }); };
+    for (const m of solids) if (m.userData.c) add(m, m.userData.c, m.userData.r);
+    for (const m of scene.getObjectByName('terrain')?.children || []) { m.geometry.computeBoundingSphere(); add(m, m.geometry.boundingSphere.center, m.geometry.boundingSphere.radius); }
+  }
+  const R = fogR();
+  for (const e of FOGC.list) {
+    const far = Math.hypot(e.c.x - P.x, e.c.z - P.z) - e.r > R;
+    if (far !== e.far) { e.far = far; for (const m of e.ms) m.layers.mask = far ? 2 : 1; }
+  }
+}
 const STEP = .45, BODY_R = .3;
 const _near = [], _n = new THREE.Vector3();
 function nearSolids(x, z) { _near.length = 0; for (const m of solids) if (m.userData.c && Math.hypot(m.userData.c.x - x, m.userData.c.z - z) < m.userData.r + 2) _near.push(m); return _near; }
@@ -474,7 +493,7 @@ function localPose(dt, xr) {
 const onFloor = (x, y, z) => y > heightAt(x, z) + .15;   // standing on a building floor, not the forest floor
 const LOUD = { crouch: .22, walk: .55, run: 1 };
 let ownStepD = 0, ownX = SPAWN[0], ownZ = SPAWN[1];
-const _wr = new THREE.Raycaster(), _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wh = [];
+const _wr = new THREE.Raycaster(); _wr.layers.enableAll(); const _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wh = [];
 function wallsBetween(ax, ay, az, bx, by, bz) {   // walls / floors crossed (hits closer than 0.4 m are one wall)
   _wa.set(ax, ay, az); _wb.set(bx - ax, by - ay, bz - az); const d = _wb.length(); if (d < .5) return 0;
   _wr.set(_wa, _wb.divideScalar(d)); _wr.far = d; _wh.length = 0; _wr.intersectObjects(solids, false, _wh);
@@ -577,7 +596,7 @@ function frame(now) {
   for (const a of avatars.list.values()) if (a.buf.length) trail(a.slot, a.pos.x, a.pos.z, ht / 1000);
   audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
   LOOK.uExp.value = adapt.exp * (.3 + .7 * Math.max(0, body.bloodFrac()) ** .6); LOOK.uFrame.value++;   // blood loss dims the world
-  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }   // trees, saplings, undergrowth tiles
+  if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z, fogR()); fogCull(); }   // trees, saplings, undergrowth tiles; what the fog hides
   shadows.tick(dt, P.x, P.z);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime()); voice.update(dt); creature.update(dt, net.hostTime());

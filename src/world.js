@@ -478,9 +478,9 @@ export function buildWorld(scene) {
   }
   // LOD and range: detailed crowns within 45 m, cards to the fog's end, nothing past it
   const LOD_NEAR = 45;
-  function updateLod(cx, cz) {
+  function updateLod(cx, cz, fog = 1e9) {   // fog: draw distance the fog leaves (m)
     for (const t of items) {
-      const d2 = (t.x - cx) ** 2 + (t.z - cz) ** 2, on = d2 < t.max * t.max;
+      const d2 = (t.x - cx) ** 2 + (t.z - cz) ** 2, mx = Math.min(t.max, fog + 6), on = d2 < mx * mx;
       if (on !== t.vis) { crowns.bm.setVisibleAt(t.inst, on); if (t.trunk >= 0) trunks.bm.setVisibleAt(t.trunk, on); t.vis = on; }
       if (on) { const g = d2 < LOD_NEAR * LOD_NEAR ? t.near : t.far; if (g !== t.cur) { crowns.bm.setGeometryIdAt(t.inst, g); t.cur = g; } }
     }

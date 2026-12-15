@@ -113,7 +113,7 @@ export function makeThings(o) {
   }
 
   // ---- aiming: what thing is in reach where you look, and where a thing in hand would go
-  const ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _hits = [];
+  const ray = new THREE.Raycaster(); ray.layers.enableAll(); const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _hits = [];
   const aimed = (far = REACH) => { o.aimFrom(_o, _d); ray.set(_o, _d); ray.far = far; _hits.length = 0; ray.intersectObjects(T.sol, false, _hits); return _hits[0]?.object.userData.thing || null; };
   function surface() {   // the first solid face or the ground within 5 m
     o.aimFrom(_o, _d); ray.set(_o, _d); ray.far = 5;
