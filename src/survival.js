@@ -15,7 +15,7 @@ export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'P
 const BOX_GLB = { crate: 1, bag: 1, cabinet: .75, medbox: 1, milbox: 1, safe: 1, armory: 1, generator: 1 };
 const BOX_SIZE = { crate: [.8, .6, .6], bag: [.7, .3, .35], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.6, .7, .6], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
 const REFILL_MIN = 20, NEAR_M = 60, PILE_MIN = 30, BODY_MIN = 20, SAVE_S = 15;   // loot respawn, nobody within, despawn times
-const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1';
+const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1', GEN_TANK = 60, GEN_BURN = 1.8;
 
 // static containers, placed by hand in crates.js
 function siteBoxes(floorY) {
@@ -63,12 +63,13 @@ export function makeSurvival(o) {
   function load(w) {
     for (const b of S.boxes) if (b.mesh) { scene.remove(b.mesh); b.mesh.geometry.dispose(); }
     S.seed = w.seed; S.gen = !!w.gen; S.dyn = []; S.on = true;
+    S.genF = Number.isFinite(w.genF) ? w.genF : 4 + rng(w.seed ^ 0x9e37)() * 8;   // diesel left in the yard set's tank when it was abandoned: 4-12 l
     S.boxes = statics.map((s, c) => { const k = w.boxes?.[c]; const b = { c, kind: s.kind, x: s.x, y: s.y, z: s.z, key: s.key, gen: k?.gen || 0, looted: k?.looted || 0, items: k ? k.items.map(it => ({ ...it })) : roll(c, 0), seen: 0 }; layout(b); return b; });
     S.byId = new Map(S.boxes.map(b => [b.c, b]));
     for (const d of w.dyn || []) apply(d);
     genStop?.(); genStop = null; if (S.gen) startGen();
   }
-  const worldState = () => ({ seed: S.seed, gen: S.gen, boxes: S.boxes.filter(b => !b.dyn).map(b => ({ gen: b.gen, looted: b.looted, items: b.items.map(pack) })), dyn: S.dyn });
+  const worldState = () => ({ seed: S.seed, gen: S.gen, genF: +S.genF.toFixed(3), boxes: S.boxes.filter(b => !b.dyn).map(b => ({ gen: b.gen, looted: b.looted, items: b.items.map(pack) })), dyn: S.dyn });
   S.startHost = () => {   // solo or hosting: this device owns the world
     let w = null; try { w = JSON.parse(localStorage.getItem(WORLD_KEY)); } catch {}
     load(w?.seed ? w : { seed: (Math.random() * 2 ** 31) | 0 });
@@ -171,9 +172,10 @@ export function makeSurvival(o) {
       layout(b); S.boxes.push(b); S.byId.set(b.c, b); S.dyn.push(m); return;
     }
     if (m.op === 'del') { const b = S.byId.get(m.c); if (b?.dyn) removeBox(b); return; }
+    if (m.op === 'genf') { S.genF = Math.min(GEN_TANK, Math.max(0, m.f)); if (!m.on && S.gen) { S.gen = false; genStop?.(); genStop = null; if (Math.hypot(GEN.x - o.P.x, GEN.z - o.P.z) < 80) o.msg('The yard generator coughs and stops: out of diesel'); } o.dirty(); return; }
     if (m.op === 'refill') { const b = S.byId.get(m.c); if (!b || b.dyn) return; b.gen = m.gen; b.looted = 0; b.items = roll(b.c, m.gen); b.seen = 0; layout(b); o.dirty(); return; }
     if (m.op === 'ev') {
-      if (m.k === 'gen' && !S.gen) { S.gen = true; startGen(); }
+      if (m.k === 'gen' && !S.gen && S.genF > .05) { S.gen = true; startGen(); }
       if (m.k === 'flare') launchFlare(m);
     }
   }
@@ -196,6 +198,7 @@ export function makeSurvival(o) {
     if (m.op === 'box') return num(m.c) && BOXES[m.kind] && num(m.x) && num(m.y) && num(m.z) && Array.isArray(m.items) && m.items.length < 80 && m.items.every(okIt);
     if (m.op === 'del') return num(m.c);
     if (m.op === 'refill') return num(m.c) && num(m.gen);
+    if (m.op === 'genf') return num(m.f);
     if (m.op === 'ev') return ['gen', 'flare'].includes(m.k) && num(m.x) && num(m.z);
     if (m.op === 'world') return num(m.seed) && Array.isArray(m.boxes) && m.boxes.length === statics.length && m.boxes.every(b => Array.isArray(b?.items) && b.items.every(okIt)) && Array.isArray(m.dyn) && m.dyn.length < 400;
     return false;
@@ -227,13 +230,28 @@ export function makeSurvival(o) {
     return { x: A.x + g.x - shed.w / 2 - 1.2, z: A.z + g.z, pos: { x: A.x + g.x, y: o.heightAt(A.x + g.x, A.z + g.z) + .8, z: A.z + g.z } }; })();
   let genHold = 0;
   S.useGen = (dt, holding) => {   // hold to start the yard generator (its shed needs the key); it runs from then on, loud
-    if (S.gen) { if (holding && !genHold) o.msg('The generator is running'); genHold = holding ? 1 : 0; return; }
+    if (S.gen) { if (holding && !genHold) o.msg(`The generator is running · ${S.genF.toFixed(1)} of ${GEN_TANK} l of diesel`); genHold = holding ? 1 : 0; return; }
+    if (holding && S.genF <= .05 && S.has('keyGen')) { if (!genHold) o.msg('The tank is dry: it runs on diesel'); genHold = .001; return; }
     if (!holding) { genHold = 0; return; }
     if (!S.has('keyGen')) { if (!genHold) o.msg('Shed locked (Key: yard generator shed)'); genHold = .001; return; }
     genHold += dt; o.msg(`Starting the generator… ${Math.min(100, Math.round(genHold / 4 * 100))}%`);
     if (genHold > 4) { genHold = 0; send({ op: 'ev', k: 'gen', x: GEN.x, z: GEN.z }); }
   };
   function startGen() { genStop?.(); genStop = audio.engine(GEN.pos); }
+  // the yard set is a 20 kVA diesel: 60 l tank, ~1.8 l/h at the light load of the yard (a quarter of its rating)
+  function pourGen(can) {
+    if (!S.has('keyGen')) { o.msg('Shed locked (Key: yard generator shed)'); return; }
+    const have = can.n ?? ITEMS.diesel.full, room = GEN_TANK - S.genF; if (room < .2) { o.msg('The tank is full'); return; }
+    const l = Math.min(room, have); can.n = +(have - l).toFixed(2);
+    send({ op: 'genf', f: +(S.genF + l).toFixed(2), on: S.gen }); o.msg(`Poured ${l.toFixed(1)} l of diesel · tank ${S.genF.toFixed(1)} of ${GEN_TANK} l`); audio.mech('cloth', GEN.pos); S.touch?.();
+  }
+  let genSync = 0;
+  function genTick(dt) {   // the host burns the diesel and tells the others now and then
+    if (!S.gen) return;
+    S.genF = Math.max(0, S.genF - GEN_BURN * dt / 3600);
+    if (S.genF <= 0) { send({ op: 'genf', f: 0, on: false }); return; }
+    if ((genSync += dt) > 30) { genSync = 0; send({ op: 'genf', f: +S.genF.toFixed(3), on: true }); }
+  }
 
   // ---- using an item from the gear: medicine, batteries, a flare
   S.use = it => {
@@ -241,7 +259,8 @@ export function makeSurvival(o) {
     if (I.k === 'med' || I.k === 'food') { const r = o.body.treat(it.id); if (!r) { o.msg('Not needed now'); return; } removeItem(it); o.msg(r); audio.mech('cloth'); }
     else if (I.k === 'battery') { const old = S.battery; S.battery = it.n ?? 100; it.n = old; o.msg('Flashlight cells changed'); audio.mech('round'); if (it.n < 2) removeItem(it); }
     else if (I.k === 'flare') { removeItem(it); const P = o.P; o.camera.getWorldDirection(_f); send({ op: 'ev', k: 'flare', x: P.x, y: P.y + 1.8, z: P.z, vx: _f.x * 6, vz: _f.z * 6 }); }
-    else if (I.k === 'tool' || I.k === 'place' || it.id === 'padlock' || it.id === 'fuel' || it.id === 'kerosene') o.onUse?.(it);   // the hammer and padlock work on the buildings (build.js); lamps, the generator, cables and fuel on things (things.js)
+    else if (it.id === 'diesel' && Math.hypot(GEN.x - o.P.x, GEN.z - o.P.z) < 2.6) pourGen(it);
+    else if (I.k === 'tool' || I.k === 'place' || it.id === 'padlock' || it.id === 'fuel' || it.id === 'kerosene' || it.id === 'diesel') o.onUse?.(it);   // the hammer and padlock work on the buildings (build.js); lamps, the generator, cables and fuel on things (things.js)
     else o.msg(I.k === 'key' ? 'Keys work by being carried' : 'Nothing to do with it here');
     o.dirty();
   };
@@ -263,7 +282,7 @@ export function makeSurvival(o) {
     }
     if (!S.on) return;
     if (flashOn) S.battery = Math.max(0, S.battery - dt * 100 / (40 * 60));   // cells last ~40 min on high
-    if (net.role !== 'join') hostTick(dt);
+    if (net.role !== 'join') { hostTick(dt); genTick(dt); }
     if ((saveT += dt) > SAVE_S) { saveT = 0; saveWorld(); if (S.alive) S.saveMe(); }
   };
   addEventListener('pagehide', () => { saveWorld(); if (S.alive) S.saveMe(); });

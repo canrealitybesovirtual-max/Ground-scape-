@@ -36,6 +36,7 @@ export const ITEMS = {
   docs: { n: 'Military documents', w: 2, h: 1, kg: .2, v: 38000, k: 'loot' },
   binocs: { n: 'Binoculars (BPC 8x30)', w: 2, h: 1, kg: .7, v: 21000, k: 'loot' },
   fuel: { n: 'Petrol can (10 l)', w: 2, h: 3, kg: 1.6, per: .74, full: 10, v: 6000, k: 'loot' },   // petrol is 0.74 kg a litre
+  diesel: { n: 'Diesel jerrycan (20 l)', s: 'Diesel can', w: 2, h: 3, kg: 3.6, per: .84, full: 20, v: 9500, k: 'loot' },   // diesel 0.84 kg a litre; a steel 20 l can weighs 3.6 kg empty
   kerosene: { n: 'Kerosene (1 l bottle)', s: 'Kerosene', w: 1, h: 2, kg: .1, per: .8, full: 1, v: 900, k: 'loot' },
   // building (src/build.js): a hammer to build with, boards and nails to build from, a padlock for a door
   hammer: { n: 'Claw hammer', s: 'Hammer', w: 1, h: 2, kg: .7, v: 3500, k: 'tool' },
@@ -55,7 +56,7 @@ export const ITEMS = {
 // loot pools: [item id, weight]; containers draw 1-cap items from their pool
 export const POOLS = {
   low: [['boards', 4], ['nails', 4], ['sheet', 2], ['hammer', 1], ['tushonka', 6], ['water', 4], ['cigs', 6], ['matches', 5], ['vodka', 3], ['tools', 3], ['ammo9', 4], ['battery', 3], ['dressing', 3], ['saw', 3], ['fuel', 1], ['roubles', 1], ['walllamp', 2], ['lantern', 2], ['cable', 3], ['kerosene', 3]],
-  mid: [['boards', 2], ['nails', 3], ['sheet', 1], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1], ['generator', 1], ['worklight', 2], ['walllamp', 2], ['cable', 2], ['fuel', 2]],
+  mid: [['boards', 2], ['nails', 3], ['sheet', 1], ['padlock', 2], ['hammer', 1], ['ammo9', 5], ['mag9', 3], ['ammo762', 4], ['clip762', 3], ['battery', 4], ['dressing', 4], ['analgin', 3], ['vodka', 3], ['watch', 2], ['medal', 2], ['radio', 3], ['roubles', 3], ['flare', 1], ['keySafe', 1], ['generator', 1], ['worklight', 2], ['walllamp', 2], ['cable', 2], ['fuel', 2], ['diesel', 1]],
   med: [['dressing', 6], ['tourniquet', 4], ['splint', 3], ['analgin', 5], ['ai2', 3], ['water', 2]],
   mil: [['ammo762', 6], ['clip762', 5], ['mag9', 3], ['ammo9', 4], ['flare', 3], ['tourniquet', 2], ['ai2', 2], ['binocs', 2], ['docs', 2], ['keyBunkerE', 1], ['battery', 3]],
   high: [['chain', 3], ['docs', 3], ['watch', 3], ['roubles', 4], ['keyBunkerE', 2], ['flare', 2], ['binocs', 2], ['medal', 2]],
@@ -74,7 +75,7 @@ export const BOXES = {   // container kinds: grid size, pool, items, search seco
 
 export const itemKg = it => { const I = ITEMS[it.id]; return I.kg + (I.per || 0) * (it.n ?? I.full ?? 0); };   // what is in it weighs too
 export const itemV = it => { const I = ITEMS[it.id]; return I.stack ? Math.round(I.v * (it.n || 0) / I.stack) : I.v; };
-export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : it.id === 'fuel' || it.id === 'kerosene' ? `${I.s || 'Petrol can'} (${(it.n ?? I.full).toFixed(2)} l)` : it.id === 'generator' ? `${I.n}, ${(it.n ?? 0).toFixed(1)} l in the tank` : it.id === 'lantern' ? `${I.n}, ${(it.n ?? 16).toFixed(1)} h of kerosene` : I.n; };
+export const itemLabel = it => { const I = ITEMS[it.id]; return I.cap || I.stack ? `${I.n} (${it.n})` : I.k === 'battery' ? `${I.n} ${Math.round(it.n ?? 100)}%` : it.id === 'fuel' || it.id === 'kerosene' || it.id === 'diesel' ? `${I.s || 'Petrol can'} (${(it.n ?? I.full).toFixed(2)} l)` : it.id === 'generator' ? `${I.n}, ${(it.n ?? 0).toFixed(1)} l in the tank` : it.id === 'lantern' ? `${I.n}, ${(it.n ?? 16).toFixed(1)} h of kerosene` : I.n; };
 
 // seeded random (mulberry32)
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

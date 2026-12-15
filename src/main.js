@@ -533,7 +533,7 @@ const debug = new URLSearchParams(location.search).has('debug') ? makeDebug() : 
 const scopeEl = document.getElementById('scope');
 const hintEl = document.getElementById('hint'); let hintTxt = '';
 function hint(t) {   // what E would do, for what is in reach
-  const s = build.on ? '' : things.hint() || build.hint() || (torchNearPC() ? 'E · pick up the flashlight' : !t ? '' : t.gen ? (surv.gen ? 'generator running' : 'hold E · start the generator') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`);
+  const s = build.on ? '' : things.hint() || build.hint() || (torchNearPC() ? 'E · pick up the flashlight' : !t ? '' : t.gen ? (surv.gen ? `generator running · ${surv.genF.toFixed(1)} l of diesel` : surv.genF > .05 ? 'hold E · start the generator' : 'generator · the tank is dry (diesel)') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`);
   if (s !== hintTxt) { hintTxt = s; hintEl.textContent = s; }
 }
 

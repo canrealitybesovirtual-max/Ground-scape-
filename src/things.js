@@ -166,6 +166,7 @@ export function makeThings(o) {
     const k = BY_ITEM[it.id];
     if (k) { T.hold = it; T.rot = 0; o.msg(o.xr() ? `${THINGS[k].n}: right trigger place · right grip turn · B cancel` : `${THINGS[k].n}: click place · R turn · Esc cancel`, 4); return; }
     if (it.id === 'cable') { o.msg('Look at a lamp and press E to run a cable from it'); return; }
+    if (it.id === 'diesel') { o.msg('Diesel is for the yard\'s diesel generator; this one runs on petrol, lanterns on kerosene'); return; }
     if (it.id === 'fuel' || it.id === 'kerosene') { const b = aimed();
       if (!b || (b.k !== 'gen' && b.k !== 'lantern')) { o.msg(`Look at a ${it.id === 'fuel' ? 'generator' : 'lantern'} to fill it`); return; }
       if (b.k === 'lantern' && it.id === 'fuel') { o.msg('Petrol would flare up in a wick lantern: it takes kerosene'); return; }
