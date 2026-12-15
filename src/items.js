@@ -1,5 +1,6 @@
 // Items found in a raid (BRIEF 5, step 7): real objects of the late-Soviet logging region, real sizes and
-// weights. w x h = grid cells (one cell ~ a pocket), kg = mass, v = trade value (roubles), n = count for
+// weights. w x h = grid cells (one cell ~ a pocket), kg = mass, v = trade value (roubles), carry = too big for
+// any bag (a generator, a bundle of boards, an iron sheet, a work light, a jerrycan): one at a time, in both hands; n = count for
 // stacks / rounds / charge. Loot pools are rolled from the raid seed, so every client rolls the same crates.
 
 export const ITEMS = {
@@ -36,17 +37,17 @@ export const ITEMS = {
   docs: { n: 'Military documents', w: 2, h: 1, kg: .2, v: 38000, k: 'loot' },
   binocs: { n: 'Binoculars (BPC 8x30)', w: 2, h: 1, kg: .7, v: 21000, k: 'loot' },
   fuel: { n: 'Petrol can (10 l)', w: 2, h: 3, kg: 1.6, per: .74, full: 10, v: 6000, k: 'loot' },   // petrol is 0.74 kg a litre
-  diesel: { n: 'Diesel jerrycan (20 l)', s: 'Diesel can', w: 2, h: 3, kg: 3.6, per: .84, full: 20, v: 9500, k: 'loot' },   // diesel 0.84 kg a litre; a steel 20 l can weighs 3.6 kg empty
+  diesel: { n: 'Diesel jerrycan (20 l)', s: 'Diesel can', w: 2, h: 3, kg: 3.6, per: .84, full: 20, v: 9500, k: 'loot', carry: 1 },   // diesel 0.84 kg a litre; a steel 20 l can weighs 3.6 kg empty
   kerosene: { n: 'Kerosene (1 l bottle)', s: 'Kerosene', w: 1, h: 2, kg: .1, per: .8, full: 1, v: 900, k: 'loot' },
   // building (src/build.js): a hammer to build with, boards and nails to build from, a padlock for a door
   hammer: { n: 'Claw hammer', s: 'Hammer', w: 1, h: 2, kg: .7, v: 3500, k: 'tool' },
-  boards: { n: 'Boards (3 x 2 m, pine)', s: 'Boards', w: 1, h: 4, kg: 12, v: 2400, k: 'build' },
+  boards: { n: 'Boards (3 x 2 m, pine)', s: 'Boards', w: 1, h: 4, kg: 12, v: 2400, k: 'build', carry: 1 },
   nails: { n: 'Box of nails (1 kg)', s: 'Nails', w: 1, h: 1, kg: 1, v: 900, k: 'build' },
-  sheet: { n: 'Corrugated iron sheet (1 x 2 m)', s: 'Iron sheet', w: 2, h: 3, kg: 8.5, v: 1800, k: 'build' },
+  sheet: { n: 'Corrugated iron sheet (1 x 2 m)', s: 'Iron sheet', w: 2, h: 3, kg: 8.5, v: 1800, k: 'build', carry: 1 },
   padlock: { n: 'Padlock with key', s: 'Padlock', w: 1, h: 1, kg: .3, v: 6000, k: 'build' },
   // things to place (src/things.js): a generator, lamps on cables, a lantern
-  generator: { n: 'Petrol generator (2.8 kW)', s: 'Generator', w: 3, h: 3, kg: 38, per: .74, v: 48000, k: 'place' },
-  worklight: { n: 'Halogen work light (500 W)', s: 'Work light', w: 2, h: 4, kg: 4.5, v: 7000, k: 'place' },
+  generator: { n: 'Petrol generator (2.8 kW)', s: 'Generator', w: 3, h: 3, kg: 38, per: .74, v: 48000, k: 'place', carry: 1 },
+  worklight: { n: 'Halogen work light (500 W)', s: 'Work light', w: 2, h: 4, kg: 4.5, v: 7000, k: 'place', carry: 1 },
   walllamp: { n: 'Bulkhead wall lamp (60 W)', s: 'Wall lamp', w: 2, h: 2, kg: 1.3, v: 3500, k: 'place' },
   lantern: { n: 'Kerosene hurricane lantern', s: 'Lantern', w: 2, h: 2, kg: 1, v: 4000, k: 'place' },
   cable: { n: 'Extension cable (20 m)', s: 'Cable', w: 2, h: 2, kg: 2.4, v: 2600, k: 'place' },

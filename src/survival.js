@@ -10,7 +10,9 @@ import { psx, gltfMat } from './world.js';
 import { CRATES } from './crates.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'Pockets', w: 4, h: 1 }, { g: 'bp', n: 'Backpack', w: 5, h: 6 }];
+export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'Pockets', w: 4, h: 1 }, { g: 'bp', n: 'Backpack', w: 5, h: 6 },
+  { g: 'hand', n: 'In both hands', w: 3, h: 4, carry: true, x: 360, y: 96 }];   // one bulky thing, carried (no gun meanwhile)
+const takes = (G, inv, it) => !!ITEMS[it.id].carry === !!G.carry && (!G.carry || !inv.some(i => i.g === G.g));
 // container models (assets/models, restyled CC0 scans; ASSETS.md) at real size, scale where the scan is off
 const BOX_GLB = { crate: 1, bag: 1, cabinet: .75, medbox: 1, milbox: 1, safe: 1, armory: 1, generator: 1 };
 const BOX_SIZE = { crate: [.8, .6, .6], bag: [.7, .3, .35], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.6, .7, .6], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
@@ -107,10 +109,11 @@ export function makeSurvival(o) {
 
   // ---- own gear: rig, pockets, backpack
   function addItem(it) {
-    for (const G of GRIDS) { const own = S.inv.filter(i => i.g === G.g); if (place(own, G.w, G.h, it)) { it.g = G.g; S.inv.push(it); return true; } }
+    for (const G of GRIDS) { if (!takes(G, S.inv, it)) continue; const own = S.inv.filter(i => i.g === G.g); if (place(own, G.w, G.h, it)) { it.g = G.g; S.inv.push(it); return true; } }
     return false;
   }
-  const fits = it => GRIDS.some(G => place(S.inv.filter(i => i.g === G.g), G.w, G.h, { ...it }));
+  const fits = it => GRIDS.some(G => takes(G, S.inv, it) && place(S.inv.filter(i => i.g === G.g), G.w, G.h, { ...it }));
+  S.carrying = () => S.inv.find(i => i.g === 'hand') || null;
   const removeItem = it => { const i = S.inv.indexOf(it); if (i >= 0) S.inv.splice(i, 1); };
   S.weight = () => S.inv.reduce((a, it) => a + itemKg(it), 0);
   S.has = id => S.inv.some(it => it.id === id);
@@ -147,7 +150,7 @@ export function makeSurvival(o) {
     if (net.role === 'join') { if (msg.op !== 'take') apply(msg); net.rsend(msg); }
     else if (apply(msg) !== false && net.role === 'host') net.rsend(msg);
   }
-  S.take = (b, it) => { if (!fits(it)) { o.msg('No room'); return; } send({ op: 'take', c: b.c, u: it.u, by: net.slot }); };
+  S.take = (b, it) => { if (!fits(it)) { const c = S.carrying(); o.msg(ITEMS[it.id].carry && c ? `Your hands are full (${ITEMS[c.id].s || ITEMS[c.id].n}): drop it first` : 'No room'); return; } send({ op: 'take', c: b.c, u: it.u, by: net.slot }); };
   S.put = (b, it) => { removeItem(it); send({ op: 'put', c: b.c, it: pack(it), by: net.slot }); };
   function drop(items, kind = 'pile') {   // a pile (or your body) on the ground that everyone can see and loot
     const P = o.P, f = kind === 'pile' ? .6 : 0;

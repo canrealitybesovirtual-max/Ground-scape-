@@ -69,7 +69,7 @@ export function makeInvUI({ world: raid, msg, audio, emit, P }) {
     label(`GEAR · ${raid.weight().toFixed(1)} kg carried`, LX, 34, 600, 16);
     label(`flashlight cells ${Math.round(raid.battery)}%`, LX, 56, 640, 12, DIM);
     let y = 96;
-    for (const G of GRIDS) { grid(LX, y, G.w, G.h, G.n); for (const it of raid.inv) if (it.g === G.g) item(it, LX + it.x * CELL, y + it.y * CELL, 'me'); y += G.h * CELL + 34; }
+    for (const G of GRIDS) { const gx = G.x ?? LX, gy = G.y ?? y; grid(gx, gy, G.w, G.h, G.n); for (const it of raid.inv) if (it.g === G.g) item(it, gx + it.x * CELL, gy + it.y * CELL, 'me'); if (G.y == null) y += G.h * CELL + 34; }
     const b = U.box;
     if (b) {
       const B = BOXES[b.kind];

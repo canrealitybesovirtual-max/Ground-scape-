@@ -5,6 +5,7 @@
 // PC: viewmodel on the camera, hip / aim down sights / 3.5x scope. VR: the gun in the right hand, drawn from
 // a hip holster or the back, magazines and clips taken from the belt with the left hand, bolt and slide worked by hand.
 import * as THREE from 'three';
+import { ITEMS } from './items.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { psx } from './world.js';
 import { WIND } from './perception.js';
@@ -284,7 +285,8 @@ export function makeWeapons(o) {
     if (!W.ready()) return; const gn = g(), cap = D().cap, f = gn.mag / cap;
     o.msg(`${f === 0 ? 'Empty' : f < .3 ? 'Almost empty' : f < .7 ? 'About half' : f < 1 ? 'Nearly full' : 'Full'}${gn.chamber === 'live' ? ', one in the chamber' : ''} · ${W.cur === 'pistol' ? o.inv.spareMags() + ' spare magazines' : o.inv.rounds() + ' rifle rounds'}`);
   };
-  W.select = type => { if (W.task) return; W.want = W.cur === type ? null : type; };
+  const full = () => { const c = o.carrying?.(); if (c) o.msg(`Your hands are full: put down the ${(ITEMS[c.id].s || ITEMS[c.id].n).toLowerCase()} first`); return !!c; };
+  W.select = type => { if (W.task || full()) return; W.want = W.cur === type ? null : type; };
   W.trigger = down => { if (down && !W.trig) pull(); if (!down && W.trig && W.cur === 'rifle' && W.guns.rifle.boltReady && !o.renderer.xr.isPresenting) cycleBolt(); W.trig = down; };
   W.carried = () => .95 + 4.6;   // both guns (magazines and rounds weigh in the inventory)
   W.flags = () => (W.cur === 'pistol' ? 4 : W.cur === 'rifle' ? 8 : 0) | (W.aim > .5 ? 16 : 0);
@@ -301,7 +303,8 @@ export function makeWeapons(o) {
       const fy = o.floorY(c.mesh.position.x, c.mesh.position.z, c.mesh.position.y + .5);
       if (c.mesh.position.y < fy + .006) { c.mesh.position.y = fy + .006; c.mesh.rotation.x = 0; c.mesh.rotation.z = Math.PI / 2; c.landed = true; c.t = 0;
         camera.getWorldPosition(_v3); const d = _v3.distanceTo(c.mesh.position); if (d < 15) audio.mech('tink', c.mesh.position, -d); } }
-    // draw / holster: the gun comes up from below (PC) or out of the holster (VR)
+    // draw / holster: the gun comes up from below (PC) or out of the holster (VR); away while both hands carry something
+    if (W.want && o.carrying?.() && !W.task) W.want = null;
     if (W.want !== W.cur) { W.draw -= dt / .35; if (W.draw <= 0) { W.draw = 0; if (W.cur) g().holder && (g().holder.visible = false); W.cur = W.want; if (W.cur) audio.mech('cloth'); } }
     else if (W.cur) W.draw = Math.min(1, W.draw + dt / (W.cur === 'rifle' ? 1.1 : .6));
     runTask(dt);
@@ -356,8 +359,8 @@ export function makeWeapons(o) {
     // right grip: draw from / return to the holster or the back
     if (gp.edge('right', 1) && !full.right) {
       if (W.cur) { if (_v.distanceTo(W.cur === 'pistol' ? _hip : _back) < .28) { if (g().holder) g().holder.visible = false; W.cur = W.want = null; W.draw = 0; audio.mech('cloth'); } }
-      else if (_v.distanceTo(_hip) < .25) { W.cur = W.want = 'pistol'; W.draw = 1; audio.mech('cloth'); }
-      else if (_v.distanceTo(_back) < .3) { W.cur = W.want = 'rifle'; W.draw = 1; audio.mech('cloth'); }
+      else if (_v.distanceTo(_hip) < .25) { if (!full()) { W.cur = W.want = 'pistol'; W.draw = 1; audio.mech('cloth'); } }
+      else if (_v.distanceTo(_back) < .3) { if (!full()) { W.cur = W.want = 'rifle'; W.draw = 1; audio.mech('cloth'); } }
     }
     W.trigV = gp.value('right', 0);
     const gn = W.cur && g(), h = gn?.holder;

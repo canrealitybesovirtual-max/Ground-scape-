@@ -217,7 +217,7 @@ const vrMsgC = document.createElement('canvas'); vrMsgC.width = 1024; vrMsgC.hei
 const vrMsgT = new THREE.CanvasTexture(vrMsgC), vrMsgM = new THREE.Mesh(new THREE.PlaneGeometry(.64, .04), new THREE.MeshBasicMaterial({ map: vrMsgT, transparent: true, depthTest: false, fog: false }));
 vrMsgM.position.set(0, -.2, -.7); vrMsgM.renderOrder = 11; vrMsgM.visible = false; camera.add(vrMsgM);
 function vrMsg(t) { const g = vrMsgC.getContext('2d'); g.clearRect(0, 0, 1024, 64); g.font = '26px ui-monospace,monospace'; g.fillStyle = '#c9c8d6'; g.textAlign = 'center'; g.fillText(t, 512, 40, 1000); vrMsgT.needsUpdate = true; vrMsgM.visible = true; }
-const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt: groundAt, floorY, solids, treesNear, avatars, msg, inv: surv.gunInv,
+const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt: groundAt, floorY, solids, treesNear, avatars, msg, inv: surv.gunInv, carrying: () => surv.carrying(),
   onSolidHit: (m, E) => build.hit(m, E),
   onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); },
   onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
