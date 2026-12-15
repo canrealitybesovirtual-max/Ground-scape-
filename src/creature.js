@@ -30,8 +30,8 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0 };
   let ms0 = 0;   // own clock (s) for cool-downs
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root); root.visible = false;
-  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, stepPh = 0, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, tilt = 0;
-  const W = { scr: 0, air: 0, hunch: 0 };
+  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, stepPh = 0, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0;
+  const W = { scr: 0, air: 0, hunch: 0, run: 0 };
 
   new GLTFLoader().loadAsync('assets/models/creature.glb').then(g => {
     const m = g.scene; m.updateMatrixWorld(true);
@@ -48,6 +48,8 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     const clip = k => g.animations.find(c => norm(c.name).startsWith(k));
     A.idle = mixer.clipAction(clip('idle')); A.walk = mixer.clipAction(clip('walk'));
     A.idle.play(); A.walk.play(); A.walk.weight = 0;
+    const runC = clip('run'); if (runC) { A.run = mixer.clipAction(runC); A.run.play(); A.run.weight = 0; }   // mocap sprint retargeted onto its rig
+    A.walk.timeScale = 0; if (A.run) A.run.timeScale = 0;   // both cycles are driven from one stride phase (draw)
     for (const k of ['attackl', 'attackr', 'hit']) { const a = mixer.clipAction(clip(k)); a.setLoop(THREE.LoopOnce, 1); A[k] = a; }
     // held poses layered on top (additive frames of its own clips): arms flung out to scream, both claws
     // reaching forward in a leap, the hunched crouch of the flinch for sprinting and clinging to a trunk
@@ -67,19 +69,20 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     A.scrL = pose('attackl', .3, 'scrL'); A.scrR = pose('attackr', .25, 'scrR');
     A.airL = pose('attackl', .5, 'airL'); A.airR = pose('attackr', .45, 'airR');
     A.hunch = pose('hit', .4, 'hunch');
-    walkV = strideSpeed(m, clip('walk')) * s || 1.7;   // ground speed the walk clip shows at this size
+    const fw = stride(m, clip('walk')); walkV = fw.v * s || 1.7; wDur = clip('walk').duration;   // ground speed each clip shows at this size
+    if (A.run) { const fr = stride(m, runC); runV = fr.v * s || 7; rDur = runC.duration; rOff = fr.ph - fw.ph; }   // same foot forward at the same phase
     mixer.addEventListener('finished', e => { if (e.action === one) { one.fadeOut(.25); one = null; } });
     C.ready = true; root.visible = true;
   });
-  // how fast the feet go backwards during stance in the walk clip (model units / s)
-  function strideSpeed(m, clip) {
+  // how fast the feet go backwards during stance (model units / s) and the phase where the first foot is furthest forward
+  function stride(m, clip) {
     const feet = []; m.traverse(o => { const n = norm(o.name); if (o.isBone && /^(foot|toes)/.test(n)) feet.push(o); });
-    if (!feet.length) return 0;
+    if (!feet.length) return { v: 0, ph: 0 };
     const mx = new THREE.AnimationMixer(m), a = mx.clipAction(clip); a.play();
     const p = new THREE.Vector3(), n = 48, zs = feet.slice(0, 2).map(() => []);
     for (let i = 0; i <= n; i++) { mx.setTime(clip.duration * i / n); m.updateMatrixWorld(true); feet.slice(0, 2).forEach((f, j) => zs[j].push(m.worldToLocal(f.getWorldPosition(p)).z)); }
     a.stop(); mx.uncacheRoot(m);
-    return Math.max(...zs.map(z => Math.max(...z) - Math.min(...z))) * 2 / clip.duration;
+    return { v: Math.max(...zs.map(z => Math.max(...z) - Math.min(...z))) * 2 / clip.duration, ph: zs[0].indexOf(Math.max(...zs[0])) / n };
   }
 
   // the players as the host sees them (own body and the others' interpolated avatars)
@@ -259,8 +262,9 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       else C.sw = 0;
     }
     const turn = ang(want - C.yaw), tr = C.ph === 'turn' || C.mode === 'rush' ? 7 : running() ? 3.5 : 1.2;
-    C.yaw += THREE.MathUtils.clamp(turn, -dt * tr, dt * tr);
-    C.spd += (v * Math.max(running() && C.ph === 'run' ? .8 : 0, Math.cos(turn)) - C.spd) * Math.min(1, dt * (v > C.spd ? 2.5 : 6));   // stops dead
+    yawV += (THREE.MathUtils.clamp(turn * 5, -tr, tr) - yawV) * Math.min(1, dt * 9);   // turn rate builds and settles, no whip
+    C.yaw += THREE.MathUtils.clamp(yawV * dt, -Math.abs(turn), Math.abs(turn));
+    C.spd += (v * Math.max(running() && C.ph === 'run' ? .8 : 0, Math.cos(turn)) - C.spd) * Math.min(1, dt * (v > C.spd ? 2.5 : 3.5));   // digs in and stops
     let nx = C.x + Math.sin(C.yaw) * C.spd * dt, nz = C.z + Math.cos(C.yaw) * C.spd * dt;
     for (const c of treesNear(nx, nz, 2, _trees)) {   // slips past the trunks
       const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + .5;
@@ -277,13 +281,21 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     if (!C.ready) return;
     const g = heightAt(C.x, C.z), sprint = THREE.MathUtils.clamp((C.spd - walkV * 1.5) / (SPRINT - walkV * 1.5), 0, 1);
     const ground = C.pose === POSE.ground, scr = C.pose === POSE.scream;
-    tilt = ease(tilt, scr ? -.3 : C.pose === POSE.air ? .55 : C.pose === POSE.cling ? .12 : .34 * sprint, dt, 8);
+    tilt = ease(tilt, scr ? -.3 : C.pose === POSE.air ? .55 : C.pose === POSE.cling ? .12 : .34 * sprint * (1 - .6 * W.run), dt, 8);
     root.position.set(C.x, g + C.h, C.z);
-    root.rotation.set(tilt, C.yaw, scr ? (Math.random() - .5) * .05 : 0);   // shudders while it screams
-    W.scr = ease(W.scr, scr ? 1 : 0, dt, 9); W.air = ease(W.air, C.pose === POSE.air ? 1 : 0, dt, 10); W.hunch = ease(W.hunch, C.pose === POSE.cling ? 1 : ground ? .7 * sprint : 0, dt, 6);
+    const dy = ang(C.yaw - vYaw); vYaw += Math.abs(dy) > 2.6 ? dy : dy * Math.min(1, dt * 10);   // drawn heading eases (snaps to a trunk, net corrections)
+    bank = ease(bank, ground ? THREE.MathUtils.clamp(-dy * 10 * Math.min(1, C.spd / 4), -.22, .22) : 0, dt, 5);   // leans into its turns
+    landT = Math.max(0, landT - dt);
+    root.rotation.set(tilt + landT * .5, vYaw, bank + (scr ? (Math.random() - .5) * .05 : 0));   // shudders while it screams
+    W.scr = ease(W.scr, scr ? 1 : 0, dt, 9); W.air = ease(W.air, C.pose === POSE.air ? 1 : 0, dt, 10); W.run = ease(W.run, ground && A.run ? THREE.MathUtils.clamp((C.spd - walkV * 1.3) / (walkV * 1.7), 0, 1) : 0, dt, 4);
+    W.hunch = ease(W.hunch, C.pose === POSE.cling ? 1 : ground ? .7 * sprint * (1 - W.run) + landT * 2 : 0, dt, 6);
     A.scrL.weight = A.scrR.weight = W.scr; A.airL.weight = A.airR.weight = W.air; A.hunch.weight = W.hunch;
     const w = ground ? THREE.MathUtils.clamp(C.spd / (walkV * .4), 0, 1) : 0;
-    A.walk.weight = w; A.idle.weight = 1 - w; A.walk.timeScale = THREE.MathUtils.clamp(C.spd / walkV, .2, 4.6);
+    A.walk.weight = w * (1 - W.run); A.idle.weight = 1 - w; if (A.run) A.run.weight = w * W.run;
+    // one stride phase for both cycles: cycles per second from the blended stride length, so the feet never skate
+    const cyc = C.spd / ((1 - W.run) * walkV * wDur + W.run * runV * rDur);
+    gait = (gait + THREE.MathUtils.clamp(cyc, .2 / wDur, 1.9 / rDur) * dt) % 1;
+    A.walk.time = gait * wDur; if (A.run) A.run.time = (((gait + rOff) % 1) + 1) % 1 * rDur;
     A.idle.timeScale = C.mode === 'stalk' && C.spd < .05 ? .08 : scr ? 2.5 : 1;   // standing still as a tree: barely breathing
     if (C.actN !== lastAct) {   // a one-shot: blow left / right, flinch
       lastAct = C.actN; const a = [null, A.attackl, A.attackr, A.hit][C.act];
@@ -301,7 +313,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (scr && hearMargin('scream', C.x, C.z, P.x, P.z) > -6) audio.beast?.('scream', { ...pos, y: g + 5 }, loss('scream'));
       if (C.pose === POSE.air) audio.beast?.('crack', pos, loss('run'));
       if (C.pose === POSE.cling) audio.beast?.('grip', pos, loss('run'));
-      if (C.pose === POSE.ground && lastPose === POSE.air) audio.beast?.('land', pos, loss('metal'));
+      if (C.pose === POSE.ground && lastPose === POSE.air) { audio.beast?.('land', pos, loss('metal')); landT = .35; }   // absorbs the drop
       lastPose = C.pose;
     }
     if (!ground) return;
@@ -320,7 +332,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     move(dt); draw(dt);
     if ((sendT -= dt) <= 0 && net.role === 'host') { sendT = 1 / SEND_HZ; net.creature({ x: C.x, z: C.z, h: C.h, yaw: C.yaw, spd: C.spd, m: MODE.indexOf(C.mode), p: C.pose, a: C.act, n: C.actN }); }
   };
-  C.info = () => ({ walkV, mode: C.mode, ph: C.ph, pose: C.pose, x: C.x, z: C.z, h: C.h, spd: C.spd, hops: C.hops, ready: C.ready });
+  C.info = () => ({ walkV, runV, mode: C.mode, ph: C.ph, pose: C.pose, x: C.x, z: C.z, h: C.h, spd: C.spd, hops: C.hops, ready: C.ready });
   C.receive = d => { rx = d; if (!C.rxOnce) { C.rxOnce = true; C.x = d.x; C.z = d.z; C.h = d.h; C.yaw = d.yaw; lastAct = d.n; } };
   return C;
 }
