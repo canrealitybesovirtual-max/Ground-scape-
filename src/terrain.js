@@ -58,11 +58,16 @@ export const LAKE = smoothPath([...MAP.lake, MAP.lake[0]]);
 export const LAKE_LEVEL = Math.min(...LAKE.map(([x, z]) => heightAt(x, z))) - .4;
 {
   const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]);
-  for (let j = Math.floor(gi(Math.min(...zs))); j <= Math.ceil(gi(Math.max(...zs))); j++) for (let i = Math.floor(gi(Math.min(...xs))); i <= Math.ceil(gi(Math.max(...xs))); i++) {
+  const W = 60;   // the shore rises from the water over up to 60 m (a bank that meets the hills, not a wall at a fixed distance)
+  for (let j = Math.floor(gi(Math.min(...zs) - W)); j <= Math.ceil(gi(Math.max(...zs) + W)); j++) for (let i = Math.floor(gi(Math.min(...xs) - W)); i <= Math.ceil(gi(Math.max(...xs) + W)); i++) {
+    if (i < 0 || j < 0 || i >= N || j >= N) continue;
     const x = -EXT + i * STEP, z = -EXT + j * STEP; let dmin = 1e9;
-    for (const [px, pz] of LAKE) dmin = Math.min(dmin, Math.hypot(px - x, pz - z));
+    for (let k = 0; k < LAKE.length - 1; k++) {   // distance to the shore line itself (its segments, not its points)
+      const [ax, az] = LAKE[k], [bx, bz] = LAKE[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      dmin = Math.min(dmin, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    }
     if (inPoly(x, z, LAKE)) H[j * N + i] = Math.min(H[j * N + i], LAKE_LEVEL - .5 - Math.min(4, dmin * .09));
-    else if (dmin < 8) H[j * N + i] = Math.max(LAKE_LEVEL + .15 + dmin * .06, Math.min(H[j * N + i], LAKE_LEVEL + 1.4 + dmin * .2));   // gentle shore
+    else if (dmin < W) H[j * N + i] = Math.max(LAKE_LEVEL + .15 + dmin * .05, Math.min(H[j * N + i], LAKE_LEVEL + .4 + dmin * .14 + dmin * dmin * .006));   // gentle shore, steepening up into the hills
   }
 }
 // flooded pits (site plan 'pool'): a bowl dug below the ground's lowest point round it, rainwater standing 0.3 m under that rim
