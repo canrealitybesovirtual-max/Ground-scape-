@@ -18,7 +18,8 @@ import { makeAvatars } from './avatars.js';
 import { makeVoice } from './voice.js';
 import { makeCreature } from './creature.js';
 import { makeBody, PARTS, KIT_KG } from './body.js';
-import { makeWeapons } from './weapons.js';
+import { makeWeapons, toH } from './weapons.js';
+import { makeArms } from './arms.js';
 import { makeSurvival } from './survival.js';
 import { makeInvUI } from './invui.js';
 import { ITEMS } from './items.js';
@@ -72,6 +73,7 @@ const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;  
 const spill = new THREE.SpotLight(0xfff2dc, 0, .6, 1.4, 1, 2); spill.position.set(0, 0, -.19); spill.target.position.set(0, 0, -1.2); torchVM.add(spill, spill.target);   // a little spill out of the bezel, forward only: lights the fingers round the head, nothing behind the lens
 let torchMesh = null; torchModel(m => gltfMat(m)).then(t => { torchMesh = t; torchVM.add(t); t.visible = TORCH.at !== 'head'; });
 const glove = pbrMat('leather', { color: 0x4a4440, n: 1.2 });
+const arms = makeArms(camera, m => gltfMat(m)), FOREND = toH('rifle', .08, -.006), BOLT = toH('rifle', -.18, .03, .035);   // PC: the jacket-and-glove arms hold the guns
 const HAND = {}; for (const side of ['left', 'right']) makeHand(side, glove).then(h => { HAND[side] = h; if (side === 'right') W.hand = h; });
 // where the flashlight is: 'left' / 'right' hand, 'chest' (VR strap clip), 'ground' (rests where it fell); 'head' on PC: a headlamp
 const TORCH = { at: 'left', vy: 0, rest: false, yaw: 0 };
@@ -324,6 +326,7 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
   if (torchMesh && (TORCH.at === 'left' || TORCH.at === 'right')) torchMesh.rotation.z = TORCH.at === 'left' ? Math.PI / 2 : -Math.PI / 2;   // its switch under the thumb
   for (const side of ['left', 'right']) {
     const H = HAND[side]; if (!H) continue;
+    H.obj.visible = !!xr || !arms.ready;   // PC: the arms model draws the hands; the gloved hand only marks where the right one grips
     if (side === 'right' && W.cur && W.guns[W.cur].holder?.visible) continue;   // on the gun (weapons.js mounts it)
     if (TORCH.at === side) H.attach(torchVM, 'torch');
     else if (xr && handOf[side]) { H.attach(handOf[side].grip, 'rest'); H.trigger(handOf[side].src.gamepad?.buttons[0]?.value || 0); }   // empty: on the controller, index on its trigger
@@ -589,7 +592,7 @@ function frame(now) {
   body.tick(dt, { gait, load: load(), aiming: W.cur ? (xr ? .4 : .25 + .75 * W.aim) : 0, gunKg: W.cur === 'rifle' ? 4.6 : W.cur ? .95 : 0, hold: !xr && keys.Space && W.aim > .5 });
   audio.breathe(body.breathPh, body.dead ? 0 : body.breathDepth);
   W.update(dt, xr, P);
-  torchTick(dt, xr);
+  torchTick(dt, xr); arms.update(W, HAND.right, xr, FOREND, BOLT);
   if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
   if ((msgT -= dt) <= 0) { msgEl.textContent = ''; vrMsgM.visible = false; }
   // the world: flares, the cells in the flashlight, upkeep and saving; the gear screen

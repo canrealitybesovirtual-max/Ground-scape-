@@ -44,7 +44,7 @@ export function wrapGun(type, scene) {
   return holder;
 }
 // gun-space point -> holder space
-const toH = (type, x, y, z = 0, out = new THREE.Vector3()) => { const g = GUNS[type].grip; return out.set(z - (g[2] || 0), y - g[1], -(x - g[0])); };
+export const toH = (type, x, y, z = 0, out = new THREE.Vector3()) => { const g = GUNS[type].grip; return out.set(z - (g[2] || 0), y - g[1], -(x - g[0])); };
 
 // launch angle above the sight line so the round crosses it again at the zero range (drag-aware drop)
 function zeroAngle(D) {
