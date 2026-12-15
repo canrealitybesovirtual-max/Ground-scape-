@@ -6,7 +6,7 @@ from PIL import Image, ImageEnhance
 src = sys.argv[1]; out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'tex')
 SETS = {   # Poly Haven id -> game name
   'forest_ground_04': 'ground', 'rock_face_03': 'rock', 'gravel_road': 'gravel', 'muddy_tracks': 'mud',
-  'pine_bark': 'bark', 'grass_ground': 'turf', 'forrest_ground_03': 'duff',
+  'pine_bark': 'bark', 'grass_ground': 'turf', 'forrest_ground_03': 'duff', 'wood_chips': 'chips',
   'wood_planks_grey': 'planks', 'rusty_corrugated_iron': 'iron', 'hessian_380': 'canvas', 'rusty_painted_metal': 'metal', 'fabric_leather_02': 'leather',
   'concrete_floor_worn_001': 'slab', 'concrete_wall_008': 'concrete', 'red_brick_03': 'brick', 'rusty_metal_02': 'steel', 'corrugated_iron_02': 'cladding',
 }

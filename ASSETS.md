@@ -5,6 +5,7 @@
 | assets/tex/ground_{d,n,r}.jpg | Poly Haven "Forest Ground 04" | CC0 | PBR set: colour 1024 px at 60 % saturation, normal 1024, roughness 512 (tools/prep_textures.py) |
 | assets/tex/rock_{d,n,r}.jpg | Poly Haven "Rock Face 03" | CC0 | PBR set, blended onto slopes |
 | assets/tex/turf_{d,n,r}.jpg | Poly Haven "Grass Ground" (Charlotte Baglioni) | CC0 | PBR set: worn dry grass in the clearings |
+| assets/tex/chips_{d,n,r}.jpg | Poly Haven "Wood Chips" (eye-candy.xyz) | CC0 | PBR set: the Timber Yard chip pile |
 | assets/tex/duff_{d,n,r}.jpg | Poly Haven "Forest Ground 03" (Rob Tuytel) | CC0 | PBR set: pine-needle forest floor |
 | assets/tex/groundatlas_{d,n}.jpg | turf, duff and rock above | CC0 | packed by tools/make_ground_atlas.py (colour; normal xy + roughness) so the terrain shader stays within 16 textures |
 | assets/tex/gravel_{d,n,r}.jpg | Poly Haven "Gravel Road" | CC0 | PBR set, roads |

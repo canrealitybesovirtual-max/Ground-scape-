@@ -344,6 +344,7 @@ export function buildWorld(scene) {
   builtStructures(scene, mats, solids);
   builtPaths(scene, mats, solids);
   loadModels(scene, solids);
+  chipPiles(scene, solids);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
   const GRID = 8, cellsOf = new Map(), colliders = [];
@@ -510,6 +511,25 @@ function chainTex() {
 }
 
 const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
+// wood-chip piles under the chipper conveyors: a cone at the chips' angle of repose (~38 deg) with a rounded crown, slumps and
+// lumps, its foot on the real ground; the scanned chip set, rounds stop in it (measured: chips are wood)
+function chipPiles(scene, solids) {
+  const mat = pbrMat('chips', { color: 0xa09486, n: 1.4 });
+  for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
+    if (it.k !== 'pile' || !/chip/.test(it.n)) continue;
+    const cx = A.x + it.x, cz = A.z + it.z, R = it.r, Hh = +(it.n.match(/(\d+) m high/)?.[1] || 6), NR = 22, NS = 48, pos = [], uv = [], idx = [];
+    const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (let i = 0; i <= NR; i++) for (let j = 0; j <= NS; j++) {
+      const t = i / NR, a = j / NS * Math.PI * 2, wob = 1 + .12 * Math.sin(a * 3 + 1.3) + .07 * Math.sin(a * 7 + .4);   // not a perfect circle: it was tipped from one side
+      const r = t * R * wob, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, u = 1 - t, crown = u > .85 ? .85 + (u - .85) * .45 : u;   // flattened where the conveyor drops
+      const lump = i > 0 && i < NR ? (hash(i, j % NS) - .5) * .35 : 0;
+      pos.push(x, heightAt(x, z) - .15 + Hh * crown / .9175 + lump, z); uv.push((x - cx) / 2.2, (z - cz) / 2.2);
+    }
+    for (let i = 0; i < NR; i++) for (let j = 0; j < NS; j++) { const a = i * (NS + 1) + j, b = a + NS + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    addSolid(scene, solids, g, mat, A.name + ' planks|chips');
+  }
+}
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
   // loose props on the site plans (not buildings, so no levelled pad): on the ground under their footprint, or afloat

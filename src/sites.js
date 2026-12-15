@@ -14,7 +14,7 @@ export const SITES = {
     { t: 'o', k: 'safe', n: 'office safe (mezzanine, NE corner)', x: 20, z: -36 },
     { t: 'b', n: 'Debarker shed', x: -62, z: -30, w: 20, d: 10, h: 7, door: 'EW' },
     { t: 'p', k: 'conveyor', n: 'log conveyor (raised 4 m)', pts: [[-52, -30], [-36, -30]] },
-    { t: 'p', k: 'conveyor', n: 'chip conveyor (raised 6 m)', pts: [[26, -30], [55, -38]] },
+    { t: 'p', k: 'conveyor', n: 'chip conveyor (raised 6 to 10 m)', pts: [[26, -30], [63, -39.5]] },   // its head over the pile
     { t: 'c', k: 'pile', n: 'wood-chip pile (8 m high)', x: 64, z: -40, r: 9 },
     { t: 'b', n: 'Admin block', x: 70, z: 25, w: 18, d: 10, f: 2, h: 7, door: 'W', note: 'manager office: generator key' },
     { t: 'o', k: 'key', n: 'generator key', x: 74, z: 22 },

@@ -44,7 +44,7 @@ export function buildPaths(add) {
     else if (it.t === 'p' && it.k === 'wire' && /barbed/.test(it.n)) barbed(add, pts);
     else if (it.t === 'p' && it.k === 'sandbags') sandbags(add, pts, r);
     else if (it.t === 'p' && it.k === 'pier') pier(add, pts, r);
-    else if (it.t === 'p' && it.k === 'conveyor') /heating/.test(it.n) ? heating(add, pts) : conveyor(add, pts, it.n.match(/raised (\d+) m/)?.[1] || null);
+    else if (it.t === 'p' && it.k === 'conveyor') /heating/.test(it.n) ? heating(add, pts) : conveyor(add, pts, it.n.match(/raised (\d+) m/)?.[1] || it.n.match(/raised (\d+) to/)?.[1] || null, it.n.match(/to (\d+) m/)?.[1]);
     else if (it.t === 'p' && it.k === 'rail') /crane/.test(it.n) || (it.n === '' && A.id === 1) ? craneRail(add, pts) : track(add, pts, .75, 'planks', -.03);
     else if (it.t === 'o' && it.k === 'mast' && /lattice/.test(it.n)) mast(add, A.x + it.x, A.z + it.z, (SITES[A.id].items.filter(q => q.k === 'wire' && /guy/.test(q.n) || (q.k === 'wire' && q.n === '' && A.id === 3))).map(q => [A.x + q.pts[1][0], A.z + q.pts[1][1]]));
   }
@@ -111,8 +111,8 @@ function sandbags(add, pts, r) {   // 0.6 x 0.35 x 0.15 m bags, stretcher bond, 
     }
   });
 }
-function conveyor(add, pts, rise) {   // ends: a fixed height over the ground, or (quarry) from the floor up to the rim
-  const [a, b] = [pts[0], pts[pts.length - 1]], ya = H(...a) + (rise ? +rise : 1), yb = H(...b) + (rise ? +rise : 1.5);
+function conveyor(add, pts, rise, rise2) {   // ends: a fixed height over the ground (or rising to rise2 at the head), or (quarry) from the floor up to the rim
+  const [a, b] = [pts[0], pts[pts.length - 1]], ya = H(...a) + (rise ? +rise : 1), yb = H(...b) + (rise2 ? +rise2 : rise ? +rise : 1.5);
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = uz, nz = -ux, Y = t => ya + (yb - ya) * t / L;
   for (const s of [-1, 1]) member(add, 'steel', [a[0] + nx * s * .55, ya, a[1] + nz * s * .55], [b[0] + nx * s * .55, yb, b[1] + nz * s * .55], .1, .25);
   for (let t = 0; t < L; t += 1.2) {
