@@ -107,11 +107,12 @@ function fogCull() {
     for (const m of solids) if (m.userData.c) add(m, m.userData.c, m.userData.r);
     for (const m of scene.getObjectByName('terrain')?.children || []) { m.geometry.computeBoundingSphere(); add(m, m.geometry.boundingSphere.center, m.geometry.boundingSphere.radius); }
   }
-  const R = fogR();
+  const R = fogR(); let near = false;
   for (const e of FOGC.list) {
-    const far = Math.hypot(e.c.x - P.x, e.c.z - P.z) - e.r > R;
-    if (far !== e.far) { e.far = far; for (const m of e.ms) m.layers.mask = far ? 2 : 1; }
+    const far = Math.hypot(e.c.x - P.x, e.c.z - P.z) - e.r > (e.o.userData.interior ? 35 : R);   // rooms and stairs: only from close by (walls hide them)
+    if (far !== e.far) { e.far = far; for (const m of e.ms) m.layers.mask = far ? 2 : 1; if (!far && e.o.userData.interior) near = true; }
   }
+  if (near) shadows.world();   // rooms coming into range join the shadow maps
 }
 const STEP = .45, BODY_R = .3;
 const _near = [], _n = new THREE.Vector3();

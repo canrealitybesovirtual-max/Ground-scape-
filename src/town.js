@@ -48,6 +48,7 @@ function windowFrame(add, k, u0, u1, y0, y1, place, r) {   // a frame in the ope
 }
 
 function panelBlock(it, r, add) {
+  const inn = (k, ...a) => add(k + ':in', ...a);   // interior: drawn only near the building (main.js fogCull)
   const w = it.w, d = it.d, F = 2.8, NF = it.f || 5, t = .35, top = NF * F, bay = 3.2, ix = w / 2 - t, iz = d / 2 - t;
   const wells = [-3, -1, 1, 3].map(k => k * d / 8), WZ = 1.35, xL = -ix, xF = xL + 1.5, xM = xF + 2.24, xB = xM + 1.2;   // stairwell bands
   const bays = []; for (let u = -d / 2 + bay; u <= d / 2 - bay + .01; u += bay) bays.push(u);
@@ -70,21 +71,21 @@ function panelBlock(it, r, add) {
       for (const dz of [-1.38, 1.38]) box(add, 'concrete', 1.1, 1, .08, w / 2 + .55, y0 + .5, u + dz);
     }
     // floor slab with the stairwell holes (flights and the mid landing), interior: section walls, stairwell walls, flats
-    slabWithHoles(add, 'slab', -ix, ix, -iz, iz, y0 + .02, .22, f ? wells.map(z => [xF, xB, z - WZ, z + WZ]) : []);
-    for (const z of [-d / 4, 0, d / 4]) box(add, 'concrete', 2 * ix, F - .2, .15, 0, y0 + F / 2, z);
+    slabWithHoles(inn, 'slab', -ix, ix, -iz, iz, y0 + .02, .22, f ? wells.map(z => [xF, xB, z - WZ, z + WZ]) : []);
+    for (const z of [-d / 4, 0, d / 4]) box(inn, 'concrete', 2 * ix, F - .2, .15, 0, y0 + F / 2, z);
     for (const zc of wells) {
-      for (const s of [-1, 1]) holedWall(add, 'concrete', xB - xL, F - .2, .2, [[-(xB - xL) / 2 + .25, -(xB - xL) / 2 + 1.15, 0, 2.05]], g => g.translate((xL + xB) / 2, y0, zc + s * WZ));
-      box(add, 'concrete', .2, F - .2, 2 * WZ, xB, y0 + (F - .2) / 2, zc);
+      for (const s of [-1, 1]) holedWall(inn, 'concrete', xB - xL, F - .2, .2, [[-(xB - xL) / 2 + .25, -(xB - xL) / 2 + 1.15, 0, 2.05]], g => g.translate((xL + xB) / 2, y0, zc + s * WZ));
+      box(inn, 'concrete', .2, F - .2, 2 * WZ, xB, y0 + (F - .2) / 2, zc);
       for (const s of [-1, 1]) {   // flat: a wall across with a door between the front and back rooms, a table, a bed frame
         const fz = zc + s * (WZ + (d / 8 - WZ) / 2);
-        holedWall(add, 'concrete', d / 8 - WZ - .1, F - .2, .12, [[-.4, .45, 0, 2.05]], g => g.rotateY(Math.PI / 2).translate(1.5, y0, fz));
-        if (r() < .7) { box(add, 'planks', 1, .05, .7, 3.8, y0 + .75, fz); for (const [dx, dz] of [[-.45, -.3], [.45, -.3], [-.45, .3], [.45, .3]]) box(add, 'planks', .04, .72, .04, 3.8 + dx, y0 + .38, fz + dz); }
-        if (r() < .6) box(add, 'steel', 1.9, .35, .85, -1, y0 + .2, zc + s * (WZ + .6));
+        holedWall(inn, 'concrete', d / 8 - WZ - .1, F - .2, .12, [[-.4, .45, 0, 2.05]], g => g.rotateY(Math.PI / 2).translate(1.5, y0, fz));
+        if (r() < .7) { box(inn, 'planks', 1, .05, .7, 3.8, y0 + .75, fz); for (const [dx, dz] of [[-.45, -.3], [.45, -.3], [-.45, .3], [.45, .3]]) box(inn, 'planks', .04, .72, .04, 3.8 + dx, y0 + .38, fz + dz); }
+        if (r() < .6) box(inn, 'steel', 1.9, .35, .85, -1, y0 + .2, zc + s * (WZ + .6));
       }
       // switchback: flight up along -z half toward the back, mid landing, flight back along the +z half
-      flight(add, 'concrete', xF, xM - xF, zc - WZ / 2, WZ - .05, y0, y0 + F / 2, 8);
-      box(add, 'concrete', xB - xM, .2, 2 * WZ, (xM + xB) / 2, y0 + F / 2 - .1, zc);
-      flight(add, 'concrete', xM, xF - xM, zc + WZ / 2, WZ - .05, y0 + F / 2, y0 + F, 8);
+      flight(inn, 'concrete', xF, xM - xF, zc - WZ / 2, WZ - .05, y0, y0 + F / 2, 8);
+      box(inn, 'concrete', xB - xM, .2, 2 * WZ, (xM + xB) / 2, y0 + F / 2 - .1, zc);
+      flight(inn, 'concrete', xM, xF - xM, zc + WZ / 2, WZ - .05, y0 + F / 2, y0 + F, 8);
     }
   }
   // roof: slab with the stairwell holes, parapet, exit huts over the stairs, the entrance canopies
@@ -102,6 +103,7 @@ function panelBlock(it, r, add) {
 }
 
 function school(it, r, add) {
+  const inn = (k, ...a) => add(k + ':in', ...a);
   const w = it.w, d = it.d, F = 3.6, NF = it.f || 3, t = .45, top = NF * F, ix = w / 2 - t, iz = d / 2 - t, cw = 2.6;   // corridor along x on the N side
   const win = []; for (let u = -w / 2 + 2; u < w / 2 - 2; u += 3) win.push(u);
   for (let f = 0; f < NF; f++) {
@@ -111,19 +113,19 @@ function school(it, r, add) {
     for (const s of ['E', 'W']) sideWall(add, 'brick', w, d, s, F, t, [[-.9, .9, .9, 3]], y0);
     for (const [side, list] of [['S', win.map(u => [u - .9, u + .9, .9, 3])]]) for (const [u0, u1, a, b] of list) windowFrame(add, 'planks', u0, u1, y0 + a, y0 + b, g => g.translate(0, 0, d / 2 - t / 2), r);
     // floor with the two stair holes at the ends, corridor wall with classroom doors, cross walls between classrooms
-    slabWithHoles(add, 'slab', -ix, ix, -iz, iz, y0 + .02, .25, f ? [[-ix, -ix + 3, -iz, -iz + cw], [ix - 3, ix, -iz, -iz + cw]] : []);
+    slabWithHoles(inn, 'slab', -ix, ix, -iz, iz, y0 + .02, .25, f ? [[-ix, -ix + 3, -iz, -iz + cw], [ix - 3, ix, -iz, -iz + cw]] : []);
     const cz = -iz + cw, rooms = [-ix + 3, -ix + 10, -ix + 17, -ix + 24, ix - 3];
-    holedWall(add, 'concrete', 2 * ix, F - .25, .15, rooms.slice(0, -1).map(x => [x + 1, x + 2, 0, 2.1]), g => g.translate(0, y0, cz));
-    for (const x of rooms) box(add, 'concrete', .15, F - .25, 2 * iz - cw, x, y0 + (F - .25) / 2, (cz + iz) / 2);
+    holedWall(inn, 'concrete', 2 * ix, F - .25, .15, rooms.slice(0, -1).map(x => [x + 1, x + 2, 0, 2.1]), g => g.translate(0, y0, cz));
+    for (const x of rooms) box(inn, 'concrete', .15, F - .25, 2 * iz - cw, x, y0 + (F - .25) / 2, (cz + iz) / 2);
     for (let x = -ix + 4.5; x < ix - 4; x += 1.6) for (let z = cz + 1.6; z < iz - 1; z += 1.4) if (r() < .55) {   // desks, some knocked over
-      const tip = r() < .25, put = g => { if (tip) { g.rotateZ(Math.PI / 2); g.translate(0, .6, 0); } add('planks', g, x, y0, z); };   // a desk on its legs, or knocked onto its side
+      const tip = r() < .25, put = g => { if (tip) { g.rotateZ(Math.PI / 2); g.translate(0, .6, 0); } inn('planks', g, x, y0, z); };   // a desk on its legs, or knocked onto its side
       put(slab(1.2, .04, .5).translate(0, .73, 0)); for (const [a, b] of [[-.55, -.2], [.55, -.2], [-.55, .2], [.55, .2]]) put(slab(.04, .71, .04).translate(a, .355, b));
     }
     for (const s of [-1, 1]) {   // stairs in the corridor ends, two flights each storey
       const x0 = s * (ix - 3);
-      flight(add, 'concrete', x0, s * 2.2, -iz + cw * .25, cw / 2 - .05, y0, y0 + F / 2, 10);
-      box(add, 'concrete', .8, .2, cw, x0 + s * 2.6, y0 + F / 2 - .1, -iz + cw / 2);   // half landing as deep as the hole allows
-      flight(add, 'concrete', x0 + s * 2.2, -s * 2.2, -iz + cw * .75, cw / 2 - .05, y0 + F / 2, y0 + F, 10);
+      flight(inn, 'concrete', x0, s * 2.2, -iz + cw * .25, cw / 2 - .05, y0, y0 + F / 2, 10);
+      box(inn, 'concrete', .8, .2, cw, x0 + s * 2.6, y0 + F / 2 - .1, -iz + cw / 2);   // half landing as deep as the hole allows
+      flight(inn, 'concrete', x0 + s * 2.2, -s * 2.2, -iz + cw * .75, cw / 2 - .05, y0 + F / 2, y0 + F, 10);
     }
   }
   box(add, 'concrete', w + .4, .3, d + .4, 0, top + .15, 0); sideWall(add, 'brick', w + .4, d + .4, 'N', .7, .3, [], top + .3); sideWall(add, 'brick', w + .4, d + .4, 'S', .7, .3, [], top + .3);

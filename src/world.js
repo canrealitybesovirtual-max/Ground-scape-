@@ -542,7 +542,7 @@ function builtStructures(scene, mats, solids) {   // the buildings and vehicles 
         (hol[k + '|' + Math.floor(cx / 48) + ',' + Math.floor(cz / 48)] ||= []).push(g);   // 48 m cells: what is out of view is culled
       }
     }
-    for (const key in hol) { const k = key.split('|')[0]; addSolid(scene, solids, mergeGeometries(hol[key]), weathered(mats, k), A.name + ' ' + key); }
+    for (const key in hol) { const k = key.split('|')[0], kk = k.replace(':in', ''); addSolid(scene, solids, mergeGeometries(hol[key]), weathered(mats, kk), A.name + ' ' + key); if (kk !== k) solids.at(-1).userData.interior = true; }
   }
 }
 
