@@ -28,19 +28,19 @@
 | assets/models/hand_right.glb | WebXR Input Profiles "generic-hand" right (same package) | MIT | rigged hand, gloved; posed in code: pistol / rifle grip with the index on the trigger, flashlight grip, controller fist |
 | assets/models/torch.glb | Poly Haven "Small Plastic Torch" (Abiyyu Panggalih) | CC0 | 3.3k tris, 512 px desaturated, normal + roughness kept; the flashlight, light at its lens |
 | assets/tex/leather_{d,n,r}.jpg | Poly Haven "Fabric Leather 02" (Rob Tuytel) | CC0 | PBR set, tinted dark: gloves |
-| assets/models/container.glb | Grab3D "Shipping Container" | CC0 | 20 ft ISO container, 4.2k tris, 512 px; container yard |
+| assets/models/container.glb | BlenderKit "Used Shipping Container" by Nikhil Mathavan | Royalty Free | 20 ft ISO container, 9.8k tris, 1024 px, fitted to 6.06 x 2.59 x 2.44 m; container yard |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; door, glass and furniture removed, not simplified (5.6k tris: keeps the porch stairs and every wall); textures 512 px desaturated |
 | assets/models/survivor.glb | 3dassets.dev "Gorgehold Scout" (AI-made, 74-joint rig, idle / walk / run / grasp clips) | CC0 | other players' body; simplified 98k -> 25k tris, textures 512 px desaturated |
 | assets/models/pistol.glb | Poly Haven "Service Pistol" (Mateusz Sadek) | CC0 | variant A only; slide, trigger, magazine kept as parts; 12.4k tris, 1024 px desaturated |
 | assets/models/rifle.glb | Poly Haven "Bolt Action Rifle 7.62" (Mateusz Sadek) | CC0 | bolt, scope, trigger kept as parts; 15k tris, 1024 px desaturated |
 | assets/models/crate.glb | Poly Haven "Wooden Crate 02" (James Ray Cock, Jurita Burger) | CC0 | 1.9k tris, 512 px desaturated, normal + roughness kept (tools/restyle_glb.mjs) |
-| assets/models/bag.glb | Grab3D "Duffel Bag" | CC0 | 3.7k tris, 512 px |
+| assets/models/bag.glb | BlenderKit "Wool and Leather Backpack Scan" by GL3D Gabriela Linhares | Royalty Free | photogrammetry scan, 194k -> 9.7k tris, 512 px |
 | assets/models/cabinet.glb | Poly Haven "Painted Wooden Cabinet 02" (Kirill Sannikov) | CC0 | 966 tris, drawn at 0.75 scale |
 | assets/models/medbox.glb | Poly Haven "Medical Box" (Ulan Cabanilla) | CC0 | 1.5k tris |
 | assets/models/milbox.glb | Poly Haven "Old Military Crate" (Jack Mava) | CC0 | 4.1k tris |
 | assets/models/armory.glb | Poly Haven "Wooden Military Crate" (Prabhjinder Singh) | CC0 | 2k tris |
-| assets/models/safe.glb | 3dassets.dev "Safe Small" (Bank Vault Heist Kit, AI-made) | CC0 | 456 tris; replace when a scanned CC0 safe exists |
+| assets/models/safe.glb | BlenderKit "Old Rusty Metallic Safe" by Dennis Hafemann | Royalty Free | 1 m safe, 64k -> 15k tris (rivets sloppy-simplified), 256 px |
 | assets/models/generator.glb | Poly Haven "Portable Generator" | CC0 | 5.8k tris, at every generator spot |
 | needle spray cards | drawn in code (src/world.js) | own | the scan's twig sheet has no alpha |
 
@@ -71,7 +71,6 @@ Multiplayer: PeerJS 1.5.4 (MIT) from esm.sh, loaded only when hosting or joining
 - assets/models/swings.glb: "Playground" by Deshan, CC-BY 4.0 (https://sketchfab.com/3d-models/c5075f4e4a534969ab19fd49564f65d2, same repack). Restyled, its ground plate dropped; swing set and seesaw in the workers' town courtyard. Changes by Ground-scape.
 - assets/models/logpile.glb: BlenderKit "Photogrammetry Wood Logs Stack" by Guinter Ramos (BlenderKit Royalty Free licence, free asset). Restyled by tools/restyle_glb.mjs: simplified 100k -> 10k tris, 512 px desaturated; firewood stacked by the trailer camp lodge.
 - assets/models/dieseltank.glb: "Rust pipe tank." by Fruit_Route, CC-BY 4.0 (https://sketchfab.com/3d-models/771fcf3c9d7b450b9eaa763902b41622, via the codepawl objaverse-clean-glb repack). Restyled (512 px, desaturated); 5 m rusted diesel tank on its plinth in the Timber Yard. Changes by Ground-scape.
-- assets/models/reed.glb: Grab3D "Common Reed" (CC0). Restyled (512 px, desaturated, alpha-cut, both faces) and reduced to 1.2k tris (tools/sloppy_glb.mjs); instanced in the Black Lake shallows.
 - assets/models/tanklid.glb: BlenderKit "Scan manhole cover" by Free poly, CC0 (photogrammetry, Draco removed, 4.2k tris): the town's underground fuel tank lid.
 - assets/models/culvert.glb: BlenderKit "Concrete Pipe" by REAL SCANS (photogrammetry, BlenderKit Royalty Free licence, free asset): ground patch removed, axis centred, 41k -> 5k tris, 1024 px. Culverts under the road embankments where they cross the creek (terrain.js CULVERTS), a spare one at each dump.
 - assets/models/boulder.glb, mossrocks.glb, firepit.glb, tyre.glb, barrel.glb, stump.glb: Poly Haven "Boulder 01", "Rock Moss Set 01", "Stone Fire Pit", "Old Tyre", "Barrel 03", "Tree Stump 02" (CC0, photo-scanned), simplified and 1024 / 512 px by a scratch script (weld + meshoptimizer): the forest landmarks (sites.js LANDMARKS).

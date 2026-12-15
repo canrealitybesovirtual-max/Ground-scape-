@@ -15,7 +15,7 @@ export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'P
 const takes = (G, inv, it) => !!ITEMS[it.id].carry === !!G.carry && (!G.carry || !inv.some(i => i.g === G.g));
 // container models (assets/models, restyled CC0 scans; ASSETS.md) at real size, scale where the scan is off
 const BOX_GLB = { crate: 1, bag: 1, cabinet: .75, medbox: 1, milbox: 1, safe: 1, armory: 1, generator: 1 };
-const BOX_SIZE = { crate: [.8, .6, .6], bag: [.7, .3, .35], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.6, .7, .6], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
+const BOX_SIZE = { crate: [.8, .6, .6], bag: [.31, .4, .29], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.63, 1.02, .62], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
 const REFILL_MIN = 20, NEAR_M = 60, PILE_MIN = 30, BODY_MIN = 20, SAVE_S = 15;   // loot respawn, nobody within, despawn times
 const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1', GEN_TANK = 60, GEN_BURN = 1.8;
 
