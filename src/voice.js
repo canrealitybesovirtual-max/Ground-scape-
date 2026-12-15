@@ -7,13 +7,13 @@ import { SOUND, KINDS, hearMargin } from './perception.js';
 
 const SPEAK_DB = -42, SHOUT_DB = -14, EMIT_S = .5;   // mic level (dBFS) that counts as talking / shouting
 export function makeVoice({ net, audio, avatars, P, walls, emit, msg }) {
-  const V = { mic: null, on: true, calls: new Map(), level: -100, dbg: [] };
+  const V = { mic: null, on: true, calls: new Map(), level: -100 };
   let an = null, buf = null, emitT = 0;
   const silent = () => { const d = audio.ctx.createMediaStreamDestination(); return d.stream; };   // receive-only when no microphone
 
   let peers = [], ready = null;
   net.onCall = call => (ready || Promise.resolve()).then(() => answer(call));
-  net.onPeers = list => { V.dbg.push('peers ' + JSON.stringify(list)); peers = list; if (ready) ready.then(dialAll); };
+  net.onPeers = list => { peers = list; if (ready) ready.then(dialAll); };
   const dialAll = () => { for (const [slot, id] of peers) if (slot < net.slot && !V.calls.has(slot)) dial(slot, id); };
   V.start = () => audio.ctx && (ready ??= mic().then(dialAll));   // in the host / join click (user gesture): ask for the microphone once
   async function mic() {
@@ -22,16 +22,16 @@ export function makeVoice({ net, audio, avatars, P, walls, emit, msg }) {
       an = audio.ctx.createAnalyser(); an.fftSize = 1024; buf = new Float32Array(an.fftSize);
       audio.ctx.createMediaStreamSource(V.mic).connect(an);
       msg('Voice on · V mutes your microphone', 5);
-    } catch (e) { V.dbg.push('mic ' + e); V.mic = null; msg('No microphone: you can hear others but not speak', 6); }
+    } catch { V.mic = null; msg('No microphone: you can hear others but not speak', 6); }
   }
   V.toggle = () => { if (!V.mic) return; V.on = !V.on; for (const t of V.mic.getAudioTracks()) t.enabled = V.on; msg(V.on ? 'Microphone on' : 'Microphone muted', 2); };
 
-  function dial(slot, id) { V.dbg.push('dial ' + slot); if (!net.peer) return; hook(slot, net.peer.call(id, V.mic || silent(), { metadata: { slot: net.slot } })); }
-  function answer(call) { V.dbg.push('answer ' + JSON.stringify(call.metadata)); const s = call.metadata?.slot; if (!Number.isInteger(s) || s < 0 || s > 3 || s === net.slot) { call.close(); return; } call.answer(V.mic || silent()); hook(s, call); }
+  function dial(slot, id) { if (!net.peer) return; hook(slot, net.peer.call(id, V.mic || silent(), { metadata: { slot: net.slot } })); }
+  function answer(call) { const s = call.metadata?.slot; if (!Number.isInteger(s) || s < 0 || s > 3 || s === net.slot) { call.close(); return; } call.answer(V.mic || silent()); hook(s, call); }
   function hook(slot, call) {
     V.calls.get(slot)?.close?.();
     const c = { call, close: () => { call.close(); drop(slot); } }; V.calls.set(slot, c);
-    call.on('stream', s => { V.dbg.push('stream ' + slot);
+    call.on('stream', s => {
       const ctx = audio.ctx;
       c.el = new Audio(); c.el.srcObject = s; c.el.muted = true; c.el.play().catch(() => {});   // Chrome only feeds WebRTC audio to WebAudio while an element plays it
       c.src = ctx.createMediaStreamSource(s);
