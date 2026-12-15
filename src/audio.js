@@ -4,7 +4,7 @@ import { WIND } from './perception.js';
 
 export function makeAudio() {
   const A = { ctx: null, on: false };
-  let white, brown, master, deaf, ring, ringG, windLo, windLoG, windHi, windHiG, breathF, breathG;
+  let white, brown, master, deaf, ring, ringG, windLo, windLoG, windHi, windHiG, breathF, breathG, rainHi, rainHiG, rainLo, rainLoG;
 
   A.start = () => {   // must run inside a user gesture
     if (A.ctx) { A.ctx.resume(); return; }
@@ -30,7 +30,17 @@ export function makeAudio() {
     breathF = ctx.createBiquadFilter(); breathF.type = 'bandpass'; breathF.frequency.value = 1100; breathF.Q.value = .8;
     breathG = ctx.createGain(); breathG.gain.value = 0;
     loop(white).connect(breathF).connect(breathG).connect(master);
-    A.on = true;
+    // rain: a broadband hiss of drops on needles and ground, a low patter; under a roof a dull drumming
+    rainHi = ctx.createBiquadFilter(); rainHi.type = 'bandpass'; rainHi.frequency.value = 4200; rainHi.Q.value = .35;
+    rainHiG = ctx.createGain(); rainHiG.gain.value = 0; loop(white).connect(rainHi).connect(rainHiG).connect(master);
+    rainLo = ctx.createBiquadFilter(); rainLo.type = 'lowpass'; rainLo.frequency.value = 900;
+    rainLoG = ctx.createGain(); rainLoG.gain.value = 0; loop(brown).connect(rainLo).connect(rainLoG).connect(master);
+    A.out = master; A.on = true;
+  };
+  A.rain = (r, roof) => {   // r 0..1; roof over the head: the hiss goes, a drumming on it stays
+    if (!A.on) return; const t = A.ctx.currentTime;
+    rainHiG.gain.setTargetAtTime((roof ? .006 : .05) * r, t, .6);
+    rainLoG.gain.setTargetAtTime((roof ? .09 : .05) * r, t, .6); rainLo.frequency.setTargetAtTime(roof ? 420 : 900, t, .4);
   };
 
   // listener on the head

@@ -15,6 +15,9 @@ export const KINDS = Object.keys(SOUND);
 const FOLIAGE_DB = .06, FOLIAGE_MAX = 8;   // forest excess attenuation, dB/m beyond the first 10 m; ISO 9613-2 counts at most ~200 m of foliage, low-frequency bangs carry on
 const WALL_DB = 15;       // one wall / floor between source and listener
 
+// ---- weather (src/weather.js): rain 0..1 masks sounds and washes scent away; vis = fog visibility (m)
+export const WEATHER = { rain: 0, vis: 140, wet: 0 };
+
 // ---- wind: a slow random walk of direction and mean speed, with gusts (night forest: 1-6 m/s)
 export const WIND = { dir: 2.1, mean: 2.5, speed: 2.5, x: 0, z: 0, gust: 0, t: 0 };
 let gTarget = 0, gTimer = 0, seed = 0x9e3779b9;
@@ -33,7 +36,7 @@ export function windTick(dt) {
 // excess attenuation, wind refraction (downwind carries, upwind casts a shadow zone), walls.
 export function hearMargin(kind, sx, sz, lx, lz, walls = 0) {
   const R = SOUND[kind], dx = lx - sx, dz = lz - sz, d = Math.max(1, Math.hypot(dx, dz));
-  let db = 20 * Math.log10(R / d) - Math.min(FOLIAGE_MAX, FOLIAGE_DB * Math.max(0, d - 10)) - WALL_DB * walls;
+  let db = 20 * Math.log10(R / d) - Math.min(FOLIAGE_MAX, FOLIAGE_DB * Math.max(0, d - 10)) - WALL_DB * walls - 16 * WEATHER.rain;   // heavy rain raises the night's background ~16 dB
   if (WIND.speed > .1 && d > 20) db += 6 * Math.min(1, WIND.speed / 5) * (dx * WIND.x + dz * WIND.z) / (d * WIND.speed) * Math.min(1, d / 100);
   return db;
 }
@@ -86,7 +89,7 @@ export function smell(nx, nz, t) {
     const dx = nx - c.x, dz = nz - c.z, a = dx * ux + dz * uz;            // along the wind (downwind > 0)
     if (a < -3 || a > 220) continue;
     const cr = dx * uz - dz * ux, sig = 1.5 + .18 * Math.max(0, a);
-    const v = Math.exp(-age / HALF_LIFE * Math.LN2) * Math.exp(-cr * cr / (2 * sig * sig)) / (1 + Math.max(0, a) / 40);
+    const v = Math.exp(-age / HALF_LIFE * Math.LN2 * (1 + 3 * WEATHER.rain)) * Math.exp(-cr * cr / (2 * sig * sig)) / (1 + Math.max(0, a) / 40);
     if (v > S.v) { S.v = v; S.who = c.who; S.x = c.x; S.z = c.z; }
   }
   return S.v;

@@ -2,7 +2,7 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 5;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events)
+export const NET_PROTO = 6;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice
 const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;
@@ -28,7 +28,9 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
     N.code = String(1000 + Math.floor(Math.random() * 9000)); N.role = 'host'; N.slot = 0;
     status('starting host…');
     N.peer = new Peer(PREFIX + N.code, peerOpts());
-    N.peer.on('open', () => status(`hosting · code ${N.code}`));
+    N.peer.on('open', () => { if (!N.conns.size) status(`hosting · code ${N.code}`); });
+    N.peer.on('call', c => N.onCall ? N.onCall(c) : c.close());   // voice (src/voice.js)
+    N.peer.on('disconnected', () => setTimeout(() => N.peer && !N.peer.destroyed && N.peer.reconnect(), 2000));   // lost the broker (not the players): get it back for new joiners and calls
     N.peer.on('error', e => status(e.type === 'unavailable-id' ? 'code taken, host again' : 'network error: ' + e.type));
     N.peer.on('connection', c => {
       const m = c.metadata || {};
@@ -39,7 +41,8 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
       if (slot >= MAX) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 300); }); return; }
       const p = { slot, rel: c, fast: null, peerId: c.peer, device: m.device === 'vr' ? 'vr' : 'pc' };
       N.conns.set(slot, p);
-      c.on('open', () => { c.send({ t: 'welcome', slot, proto: NET_PROTO, h: now() }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); onPeer?.(slot); });
+      c.on('open', () => { c.send({ t: 'welcome', slot, proto: NET_PROTO, h: now() }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); onPeer?.(slot);
+        broadcast({ t: 'vp', l: [[0, N.peer.id], ...[...N.conns.values()].map(q => [q.slot, q.peerId])] }); });   // voice: who to call
       c.on('data', d => hostRx(p, d));
       c.on('close', () => { N.conns.delete(slot); onLeave(slot); broadcast({ t: 'left', s: slot }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
     });
@@ -64,7 +67,10 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
     N.role = 'join'; N.code = code; status('connecting…');
     N.peer = new Peer(undefined, peerOpts());
     N.peer.on('error', e => status(e.type === 'peer-unavailable' ? 'no game with that code' : 'network error: ' + e.type));
+    N.peer.on('call', c => N.onCall ? N.onCall(c) : c.close());
+    N.peer.on('disconnected', () => setTimeout(() => N.peer && !N.peer.destroyed && N.peer.reconnect(), 2000));
     N.peer.on('open', () => {
+      if (N.rel?.open) return;   // a broker reconnect, not a new join
       const rel = N.peer.connect(PREFIX + code, { reliable: true, metadata: { proto: NET_PROTO, device } });
       N.rel = rel;
       rel.on('data', d => {
@@ -79,6 +85,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
           const rtt = now() - d.c; if (rtt < N.bestRtt * 1.2) { N.bestRtt = Math.min(N.bestRtt, rtt); N.offset = d.h + rtt / 2 - now(); }
           N.rtt = rtt;
         } else if (d.t === 'left') onLeave(d.s);
+        else if (d.t === 'vp' && Array.isArray(d.l)) N.onPeers?.(d.l.filter(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= 0 && e[0] < MAX && typeof e[1] === 'string'));
         else if (d.t === 'n' && okNoise(d) && Number.isInteger(d.s)) onNoise?.(d);
         else if (d.t === 'r' && d.m && typeof d.m === 'object') onRaid?.(d.m, -1);
         else if (d.t === 's' && okShot(d) && Number.isInteger(d.s)) onShot?.(d);

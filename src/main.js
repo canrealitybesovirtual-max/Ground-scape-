@@ -4,16 +4,18 @@ import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
-import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat } from './world.js';
+import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat, RAIN_WET } from './world.js';
+import { makeWeather } from './weather.js';
 import { groundAt, underground } from './under.js';
 import { makeHand, torchModel } from './hands.js';
-import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
+import { SOUND, KINDS, WIND, WEATHER, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
 import { drawMap, drawYou, bearing, NAV } from './map.js';
 import { makeNet } from './net.js';
 import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
+import { makeVoice } from './voice.js';
 import { makeBody, PARTS, KIT_KG } from './body.js';
 import { makeWeapons } from './weapons.js';
 import { makeSurvival } from './survival.js';
@@ -80,10 +82,11 @@ function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM
 lampOnHead();
 
 const { colliders, treesNear, solids, updateLod, trees } = buildWorld(scene);
+const weather = makeWeather({ scene, solids, isPC: !navigator.xr });
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d),
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d),
   onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : THING_OPS.has(m.op) ? things : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); net.rsend(things.snapshot(), slot); } } });
 const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']), THING_OPS = new Set(['tput', 'tset', 'tdel', 'tworld']);
 let lodT = 0;
@@ -144,6 +147,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleFlash();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'KeyV' && !e.repeat) voice.toggle();
   if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); if (!e.repeat) toggleGear(); }
   if (e.code === 'Escape' && ui.open && ui.mode === 'inv') ui.hide();
   if (e.code === 'F8') {   // crate placement: the crates.js line for a spot 1.2 m in front of you, facing you
@@ -307,10 +311,11 @@ const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('play').onclick = enter;
-document.getElementById('hostBtn').onclick = () => { audio.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
-document.getElementById('joinBtn').onclick = () => { audio.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
+const voice = makeVoice({ net, audio, avatars, P, walls: wallsBetween, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), msg });
+document.getElementById('hostBtn').onclick = () => { audio.start(); voice.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
+document.getElementById('joinBtn').onclick = () => { audio.start(); voice.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
 { const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
-renderer.domElement.addEventListener('click', () => { audio.start(); if (!renderer.xr.isPresenting && !ui.open) renderer.domElement.requestPointerLock(); });
+renderer.domElement.addEventListener('click', () => { audio.start(); if (net.role !== 'off') voice.start(); if (!renderer.xr.isPresenting && !ui.open) renderer.domElement.requestPointerLock(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
 const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false };
@@ -540,7 +545,10 @@ function hint(t) {   // what E would do, for what is in reach
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   { const c = camera.getWorldPosition(_camW), t = underground(c.x, c.y, c.z) ? 0 : 1; SKY_K.v += (t - SKY_K.v) * Math.min(1, dt * 3);
-    moon.intensity = MOON_LUX * SKY_K.v; hemi.intensity = .025 * SKY_K.v; scene.fog.color.copy(FOG_RAD).multiplyScalar(SKY_K.v); }
+    moon.intensity = MOON_LUX * SKY_K.v; hemi.intensity = .025 * SKY_K.v; scene.fog.color.copy(FOG_RAD).multiplyScalar(SKY_K.v);
+    // weather: the same spell on every client (world seed + host clock); fog thins the sight, rain soaks and drums
+    weather.update(dt, surv.seed || 1, net.hostTime(), c, SKY_K.v);
+    scene.fog.density = Math.sqrt(3) / WEATHER.vis; RAIN_WET.value = WEATHER.wet; audio.rain(WEATHER.rain * SKY_K.v, weather.cover); }
   const xr = renderer.xr.isPresenting;
   if (xr) xrUpdate(dt); else pcUpdate(dt);
   // body: exertion from the gait, the load carried, the gun held up; breath and pulse heard
@@ -568,13 +576,13 @@ function frame(now) {
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }   // trees, saplings, undergrowth tiles
   shadows.tick(dt, P.x, P.z);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
-  avatars.update(dt, net.hostTime());
+  avatars.update(dt, net.hostTime()); voice.update(dt);
   camera.getWorldPosition(sky.position);
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
   mapTick(dt);
-  if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, VIS, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
+  if (debug) debug.draw(dt, P, avatars, ht, seenRange({ x: P.x, z: P.z, yaw: P.yaw, crouch: camera.position.y < 1.3, speed: P.spd, flash: P.flash }, WEATHER.vis, P.x + Math.sin(P.yaw), P.z + Math.cos(P.yaw)));
   fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0; }
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, adapt, body, W, surv, build, things, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };
+window.__gs = { P, voice, weather, WEATHER, adapt, body, W, surv, build, things, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };
