@@ -332,6 +332,13 @@ const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('play').onclick = enter;
+// shader warm-up: compile every material in the scene, hidden ones too (muzzle flash, flare, ghosts), before it
+// first shows, so nothing stalls the frame the first time it appears; again as late models finish loading
+function warmShaders() {
+  const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } });
+  try { renderer.compile(scene, camera); } finally { for (const o of hid) o.visible = false; }
+}
+for (const t of [1500, 8000, 20000]) setTimeout(warmShaders, t);
 const voice = makeVoice({ net, audio, avatars, P, walls: wallsBetween, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), msg });
 // the creature (BRIEF 4): one, host-owned, rests in the quarry lair cave
 const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair: [-273.7, 46.5] });

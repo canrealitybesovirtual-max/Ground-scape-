@@ -67,10 +67,12 @@ function psx(mat, sway = 0, flutter = 0, extra = null, key = '') {
 }
 
 // ---------- textures ----------
-const loader = new THREE.TextureLoader();
-function tex(url, srgb = true) {
-  const t = loader.load(url); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+const loader = new THREE.TextureLoader(), _tex = new Map();
+function tex(url, srgb = true) {   // one image per file on the GPU: later uses are clones sharing its source (own repeat / offset)
+  let t = _tex.get(url);
+  if (t) return t.clone();
+  t = loader.load(url); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; _tex.set(url, t); return t;
 }
 // a scanned PBR surface (tools/prep_textures.py): colour, normal relief, roughness. Under a flashlight at a
 // low angle the relief and the wet / dry sheen are what make ground, bark and concrete read as real.
