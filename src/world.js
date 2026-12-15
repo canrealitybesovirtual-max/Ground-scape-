@@ -375,11 +375,11 @@ export function buildWorld(scene) {
   // splintered top, the tops lie thrown forward along the flight line.
   const snapLines = MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.k === 'track' && /^snapped/.test(it.n)).map(it => it.pts.map(([x, z]) => [A.x + x, A.z + z])));
   const snapped = [];
-  function snapOf(x, z) {   // { h: break height share of the tree, dx, dz: flight direction } for a tree under the wings
+  function snapOf(x, z) {   // { m: break height, dx, dz: flight direction } for a tree under the wings
     for (const L of snapLines) { const [a, b] = [L[0], L[L.length - 1]], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
       const t = ((x - a[0]) * ex + (z - a[1]) * ez) / (l * l), side = Math.abs((x - a[0]) * ez - (z - a[1]) * ex) / l;
-      if (t < -.6 || t > 1 || side > 19 - 6 * Math.max(0, -t)) continue;   // a tail of broken crowns back along the descent
-      return { h: THREE.MathUtils.clamp(.62 - .5 * t + side * .012, .12, .8), dx: ex / l, dz: ez / l };
+      if (t < -.6 || t > 1 || side > 13 - 5 * Math.max(0, -t)) continue;   // the fuselage and inner wings: the outer wings only lopped tops
+      return { m: 1.3 + 4.5 * THREE.MathUtils.clamp(.4 - t, 0, 1) + side * .08, dx: ex / l, dz: ez / l };   // break height (m): lower toward the wreck
     }
     return null;
   }
@@ -423,7 +423,7 @@ export function buildWorld(scene) {
     g.translate(0, .5, 0); g.computeVertexNormals(); return g; })();
   const nSnap = snapped.length, trunksS = nSnap && batch([...keys.map(k => variants[k].trunk), splG], mats.bark, nSnap * 3), crownsS = nSnap && batch(keys.map(k => variants[k].detail), mats.needles, nSnap);
   for (const [vk, x, y, z, s, a, sn] of snapped) {
-    const ki = keys.indexOf(vk), H = variants[vk].h * s, hb = H * sn.h, r0 = H * .0095;
+    const ki = keys.indexOf(vk), H = variants[vk].h * s, hb = Math.min(sn.m, H * .45), r0 = H * .0095; sn.h = hb / H;
     if (ki < 0) continue;
     // stump: the trunk scaled down to the break (its taper is a little steep; nobody measures a broken spruce)
     q.setFromAxisAngle(yAx, a); m4.compose(pv.set(x, y, z), q, sv.set(s, s * sn.h, s)); trunksS.bm.setMatrixAt(trunksS.bm.addInstance(trunksS.ids[ki]), m4);
@@ -431,7 +431,8 @@ export function buildWorld(scene) {
     // the broken-off rest: a whole tree of that height lying along the flight line, butt 1-3 m past the stump
     const Lr = H - hb, sr = Lr / variants[vk].h, fx = x + sn.dx * (1 + hb * .25), fz = z + sn.dz * (1 + hb * .25), yaw = Math.atan2(sn.dx, sn.dz) + (a - Math.PI) * .12;
     const tx = fx + Math.sin(yaw) * Lr, tz = fz + Math.cos(yaw) * Lr, y0 = heightAt(fx, fz), y1 = heightAt(tx, tz);
-    q.setFromEuler(_e.set(Math.PI / 2 - Math.atan2(y1 - y0, Lr), yaw, 0, 'YXZ')).multiply(_q2.setFromAxisAngle(yAx, a));   // laid along the line, rolled about its own axis m4.compose(pv.set(fx, y0 + r0 * .6, fz), q, sv.set(sr, sr, sr));
+    q.setFromEuler(_e.set(Math.PI / 2 - Math.atan2(y1 - y0, Lr), yaw, 0, 'YXZ')).multiply(_q2.setFromAxisAngle(yAx, a));   // laid along the line, rolled about its own axis
+    m4.compose(pv.set(fx, y0 + r0 * .6, fz), q, sv.set(sr, sr, sr));
     trunksS.bm.setMatrixAt(trunksS.bm.addInstance(trunksS.ids[ki]), m4); crownsS.bm.setMatrixAt(crownsS.bm.addInstance(crownsS.ids[ki]), m4);
   }
   const sapId = crowns.ids[crowns.ids.length - 1];
@@ -628,7 +629,13 @@ function loadModels(scene, solids) {
         o.userData.mk = GLB_PEN[it.glb] || 'metal';   // rounds: the models are surfaces, so a wall or skin thickness per model (weapons.js)
         solids.push(o);
       });
-      root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
+      root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z);
+      if (it.tilt) {   // set into the slope (a lid in its collar): square to the ground, centred on it
+        const x = P.A.x + it.x, z = P.A.z + it.z, e = .6, n = new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
+        root.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -(it.r || 0)));
+        root.position.y = heightAt(x, z) + (it.lift || 0);
+      }
+      root.updateMatrixWorld(true);
       root.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere;
         o.userData.c = bs.center.clone().applyMatrix4(o.matrixWorld); o.userData.r = bs.radius * o.matrixWorld.getMaxScaleOnAxis(); });
       scene.add(root);

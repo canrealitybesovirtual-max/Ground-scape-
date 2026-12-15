@@ -163,7 +163,7 @@ export const SITES = {
     { t: 'o', k: 'loot', n: 'store and pharmacy', x: -54, z: 15 },
     { t: 'b', n: 'Fuel station canopy', x: -50, z: -15, w: 12, d: 8, h: 5, k: 'steel', note: 'two pumps under it' },
     { t: 'b', n: 'Fuel station kiosk', x: -62, z: -15, w: 5, d: 4, h: 3, door: 'E' },
-    { t: 'c', k: 'tank', n: 'underground fuel tank lid', x: -42, z: -4, r: .5, glb: 'tanklid', lift: .1 },
+    { t: 'c', k: 'tank', n: 'underground fuel tank lid', x: -42, z: -4, r: .5, glb: 'tanklid', lift: .03, tilt: true },
     { t: 'b', n: 'Bus shelter', x: -12, z: 0, w: 4, d: 1.5, h: 2.4, k: 'concrete' },
     { t: 'b', n: 'Boiler house', x: -62, z: 45, w: 18, d: 12, h: 8, door: 'E', note: 'coal boilers, heats the whole town' },
     { t: 'o', k: 'mast', n: 'brick chimney (40 m, outside ladder: sniper perch, landmark)', x: -76, z: 45 },
