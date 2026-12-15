@@ -59,7 +59,8 @@ export function makeThings(o) {
     b.light = t.at.clone().applyMatrix4(g.matrixWorld); b.ldir = t.dir.clone().transformDirection(g.matrixWorld);
     b.plug = new THREE.Vector3(0, b.k === 'wall' ? .03 : .08, b.k === 'wall' ? .05 : 0).applyMatrix4(g.matrixWorld);
     g.traverse(m => { if (!m.isMesh) return; m.userData.thing = b; T.sol.push(m); if (THINGS[b.k].cd) m.userData.noCast = true;   // a lamp's housing would shadow its own light
-      if (THINGS[b.k].solid) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; m.userData.c = s.center.clone().applyMatrix4(m.matrixWorld); m.userData.r = s.radius * 1.05; o.solids.push(m); } });
+      if (THINGS[b.k].solid) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; m.userData.c = s.center.clone().applyMatrix4(m.matrixWorld); m.userData.r = s.radius * 1.05;
+        m.userData.mk = THINGS[b.k].cost?.boards ? 'boards' : 'metal'; o.solids.push(m); } });   // rounds: furniture is boards, the rest sheet steel
     glow(b); cables();
   }
   function undress(b) {

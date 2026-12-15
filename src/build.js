@@ -203,7 +203,8 @@ export function makeBuild(o) {
   function solid(b) {
     b.mesh.updateMatrixWorld(true); b.solid = [];
     b.mesh.traverse(m => { if (!m.isMesh || m.userData.noSolid) return; m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere;
-      m.userData.c = _c.copy(s.center).applyMatrix4(m.matrixWorld).clone(); m.userData.r = s.radius * 1.05; m.userData.build = b; o.solids.push(m); b.solid.push(m); B.sol.push(m); if (b.t === 'door') B.doors.push(m); });
+      m.userData.c = _c.copy(s.center).applyMatrix4(m.matrixWorld).clone(); m.userData.r = s.radius * 1.05; m.userData.build = b;
+      m.userData.mk = m.material === mats.iron ? 'iron' : m.material === mats.block ? 'concrete' : m.material === mats.metal ? 'metal' : m.material === scanMat ? 'boards' : 'planks'; o.solids.push(m); b.solid.push(m); B.sol.push(m); if (b.t === 'door') B.doors.push(m); });
   }
   function unsolid(b) { for (const m of b.solid || []) for (const L of [o.solids, B.sol, B.doors]) { const i = L.indexOf(m); if (i >= 0) L.splice(i, 1); } b.solid = []; }
 

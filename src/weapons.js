@@ -120,18 +120,32 @@ export function makeWeapons(o) {
 
   // ---- projectiles
   const shots = [];
-  for (let i = 0; i < 32; i++) shots.push({ alive: false, p: new THREE.Vector3(), v: new THREE.Vector3(), k: 0, m: 0, cal: 0, mine: true, pen: 0, life: 0, passed: false });
+  for (let i = 0; i < 32; i++) shots.push({ alive: false, p: new THREE.Vector3(), v: new THREE.Vector3(), k: 0, m: 0, cal: 0, A: 0, tum: false, mine: true, pen: 0, life: 0, passed: false });
   const wantK = D => RHO * D.cd * Math.PI * D.d * D.d / 4 / (2 * D.m);
   function fire(type, from, dir, mine, slot = -1) {
     const s = shots.find(s => !s.alive) || shots[0], D = GUNS[type];
-    s.alive = true; s.p.copy(from); s.v.copy(dir).multiplyScalar(D.v0); s.k = wantK(D); s.m = D.m; s.cal = D.d; s.mine = mine; s.slot = slot; s.pen = 1; s.life = 4; s.passed = false;
+    s.alive = true; s.p.copy(from); s.v.copy(dir).multiplyScalar(D.v0); s.k = wantK(D); s.m = D.m; s.cal = D.d; s.mine = mine; s.slot = slot; s.pen = 4; s.life = 4; s.passed = false; s.A = Math.PI * D.d * D.d / 4; s.tum = false;
   }
   W.remoteShot = (d) => {   // another player's round: the same flight here, so holes, cracks and impacts match; only the shooter decides hits
     const type = TYPES[d.w]; if (!type) return;
     fire(type, _v.set(d.x, d.y, d.z), _v2.set(d.dx, d.dy, d.dz).normalize(), false, d.s);
   };
   const ray = new THREE.Raycaster(), _hits = [], _tn = [], _seg = new THREE.Vector3(), _hp = new THREE.Vector3(), _hn = new THREE.Vector3(), _near = [];
-  const hit = { t: 1, kind: '', obj: null, slot: -1, part: '' };
+  const hit = { t: 1, kind: '', obj: null, slot: -1, part: '', ch: 0 };
+  // what a round must spend to get through: k (J per m^3 of path per m^2 of the round's cross-section, so E = k A t) and, for sheets
+  // and models drawn as single surfaces, the thickness t (m); else t is measured through the mesh. Calibrated on penetration tests:
+  // 9 mm FMJ (~490 J) through ~10 cm of pine, one course of brick stops it; 7.62x54R (~3300 J) through ~80 cm of pine, a log wall,
+  // ~8 mm of mild steel, not through a cast concrete wall
+  const PEN = { planks: { k: 8e7 }, logs: { k: 8e7 }, litter: { k: 8e7 }, wood: { k: 1e8 }, boards: { k: 8e7, t: .044 }, logwall: { k: 8e7, t: .22 },
+    brick: { k: 6e8 }, brickwall: { k: 6e8, t: .25 }, concrete: { k: 1.2e9 }, slab: { k: 1.2e9 },
+    steel: { k: 8e9 }, iron: { k: 8e9, t: .0006 }, cladding: { k: 8e9, t: .0007 }, metal: { k: 8e9, t: .003 }, heavy: { k: 8e9, t: .012 },
+    box: { k: 8e9, t: .002 }, hull: { k: 3.2e9, t: .002 }, rubber: { k: 8e9, t: .004 }, canvas: { k: 2e7, t: .001 }, chain: { k: 0, t: 0 } };
+  const matOf = m => m.userData.mk ??= (k => PEN[k] ? k : '')((m.name || '').split(' ').pop().split('|')[0]);   // world solids are named '<area> <material>|<cell>'
+  const _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
+  function thickness(m, p, d, probe = 1.5) {   // path length to where the round comes out: a ray back from beyond meets the exit faces (they face along the path)
+    ray.set(_ro.copy(d).multiplyScalar(probe).add(p), _rd.copy(d).negate()); ray.far = probe; _hits.length = 0; ray.intersectObject(m, false, _hits);
+    let t = -1; for (const h of _hits) { const a = probe - h.distance; if (a > .003 && (t < 0 || a < t)) t = a; } return t;   // -1: thicker than the probe
+  }
   // nearest thing a segment A -> A+S crosses: ground, tree trunks, buildings, other players
   function trace(A, S, len, mine) {
     hit.t = 1; hit.kind = '';
@@ -147,7 +161,7 @@ export function makeWeapons(o) {
       if (!c.r) continue; const ox = c.x - A.x, oz = c.z - A.z, tc = ox * ux + oz * uz, px = ox - ux * tc, pz = oz - uz * tc, d2 = px * px + pz * pz;
       if (d2 > c.r * c.r) continue; const tt = (tc - Math.sqrt(c.r * c.r - d2)) / L2;
       if (tt < 0 || tt >= hit.t) continue; const y = A.y + S.y * tt; if (y > o.heightAt(c.x, c.z) + 14) continue;
-      hit.t = tt; hit.kind = 'tree'; hit.cx = c.x; hit.cz = c.z;
+      hit.t = tt; hit.kind = 'tree'; hit.cx = c.x; hit.cz = c.z; hit.ch = 2 * Math.sqrt(c.r * c.r - d2) * len / L2;   // path through the trunk
     }
     _near.length = 0;
     for (const m of o.solids) { const c = m.userData.c; if (!c || m.userData.walkOnly) continue;   // buildings by bounding sphere first (not hidden walking ramps)
@@ -183,11 +197,25 @@ export function makeWeapons(o) {
           if (hit.kind === 'ground') { const e = .5; _hn.set(o.heightAt(_hp.x - e, _hp.z) - o.heightAt(_hp.x + e, _hp.z), 2 * e, o.heightAt(_hp.x, _hp.z - e) - o.heightAt(_hp.x, _hp.z + e)).normalize(); }
           else if (hit.kind === 'tree') _hn.set(_hp.x - hit.cx, 0, _hp.z - hit.cz).normalize();
           if (_hn.dot(s.v) > 0) _hn.negate();
+          if (hit.kind === 'solid' && matOf(hit.obj) === 'chain') { s.p.copy(_hp).addScaledVector(_e1.copy(s.v).normalize(), .01); continue; }   // chain-link: through the mesh
           hole(_hp, _hn, s.cal); puff(_hp, _hn, hit.kind !== 'ground');
           if (hit.kind === 'solid') o.onSolidHit?.(hit.obj, E);   // player-built pieces wear down (build.js)
           camera.getWorldPosition(_v3); if (_v3.distanceTo(_hp) < 40) audio.mech('hit', _hp, -_v3.distanceTo(_hp) * .4);
-          // a fast heavy round goes on through a board wall, slowed
-          if (hit.kind === 'solid' && E > 1500 && s.pen-- > 0) { s.v.multiplyScalar(.55); s.p.copy(_hp).addScaledVector(s.v, .2 / s.v.length()); hole(s.p, _v3.copy(_hn).negate(), s.cal * 1.4); continue; }
+          // through it if the round has the energy for the path (slower, tumbling after anything solid, turned a little)
+          if ((hit.kind === 'solid' || hit.kind === 'tree') && s.pen-- > 0) {
+            const dir = _e1.copy(s.v).normalize(), mk = hit.kind === 'tree' ? 'wood' : matOf(hit.obj), M = PEN[mk];
+            const t = !M ? -1 : hit.kind === 'tree' ? hit.ch : M.t ?? thickness(hit.obj, _hp, dir);
+            const C = t < 0 ? Infinity : M.k * s.A * t * (M.k > 1e9 ? Math.min(1, t / .005) ** .6 : 1);   // thin plates shear out a plug: cheaper per mm
+            if (C < E * .97) {
+              const f = Math.sqrt(1 - C / E), r = Math.sin(_hp.x * 12.9898 + _hp.y * 78.233 + _hp.z * 37.719) * 43758.5453, a = (1 - f) * .14 * (r - Math.floor(r)), b = r * 7.1;
+              _e2.set(dir.z, 0, -dir.x); if (_e2.lengthSq() < 1e-6) _e2.set(1, 0, 0); _e2.normalize(); _ro.crossVectors(dir, _e2);   // turned by a seeded amount: the same on every client
+              s.v.copy(dir).addScaledVector(_e2, Math.cos(b) * a).addScaledVector(_ro, Math.sin(b) * a).normalize().multiplyScalar(f * s.v.length());
+              s.p.copy(_hp).addScaledVector(dir, t + .004);
+              hole(_v3.copy(_hp).addScaledVector(dir, t), dir, s.cal * (s.tum ? 2.4 : 1.6)); puff(_v3, dir, mk !== 'concrete' && mk !== 'brick');   // the exit tears wider
+              if (!s.tum && M.k * t > 2e6) { s.tum = true; s.A *= 2.5; s.k *= 3; }   // anything thicker than a board sets it tumbling
+              continue;
+            }
+          }
           s.alive = false; break;
         }
         s.p.add(S);

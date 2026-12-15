@@ -497,6 +497,7 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
+const GLB_PEN = { collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
   for (const P of PADS) {
@@ -508,6 +509,7 @@ function loadModels(scene, solids) {
       root.traverse(o => {
         if (!o.isMesh) return;
         o.material = gltfMat(o.material, THREE.DoubleSide); o.material.vertexColors = !!o.geometry.attributes.color;   // the wreck's soot is in its vertex colours
+        o.userData.mk = GLB_PEN[it.glb] || 'metal';   // rounds: the models are surfaces, so a wall or skin thickness per model (weapons.js)
         solids.push(o);
       });
       root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z); root.updateMatrixWorld(true);
