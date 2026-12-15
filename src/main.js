@@ -314,7 +314,7 @@ const enter = () => { audio.start(); start.style.display = 'none'; renderer.domE
 document.getElementById('play').onclick = enter;
 const voice = makeVoice({ net, audio, avatars, P, walls: wallsBetween, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), msg });
 // the creature (BRIEF 4): one, host-owned, rests in the quarry lair cave
-const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, lair: [-273.7, 46.5] });
+const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair: [-273.7, 46.5] });
 document.getElementById('hostBtn').onclick = () => { audio.start(); voice.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('joinBtn').onclick = () => { audio.start(); voice.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
 { const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }

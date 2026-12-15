@@ -2,7 +2,7 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 7;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice, 7: the creature
+export const NET_PROTO = 8;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice, 7: the creature, 8: its leaps and screams
 const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;
@@ -14,7 +14,7 @@ function peerOpts() {   // ?broker=host:port uses a self-hosted PeerJS server in
 const okNum = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
 const okNoise = d => Number.isInteger(d.k) && d.k >= 0 && d.k < 32 && okNum(d.x) && okNum(d.y) && okNum(d.z) && okNum(d.h);
 const okShot = d => (d.w === 0 || d.w === 1) && (d.sup === 0 || d.sup === 1) && ['x', 'y', 'z', 'dx', 'dy', 'dz', 'h'].every(k => okNum(d[k]));
-const okCre = d => ['x', 'z', 'yaw', 'spd'].every(k => okNum(d[k])) && Number.isInteger(d.m) && Number.isInteger(d.a) && Number.isInteger(d.n);
+const okCre = d => ['x', 'z', 'h', 'yaw', 'spd'].every(k => okNum(d[k])) && Number.isInteger(d.p) && Number.isInteger(d.m) && Number.isInteger(d.a) && Number.isInteger(d.n);
 const okHit = d => Number.isInteger(d.to) && d.to >= 0 && d.to < 4 && Number.isInteger(d.p) && d.p >= 0 && d.p < 7 && okNum(d.d) && d.d >= 0 && d.d < 500;
 
 export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onRaid, onPeer, onCreature }) {

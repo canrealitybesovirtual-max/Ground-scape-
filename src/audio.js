@@ -198,6 +198,27 @@ export function makeAudio() {
       for (let i = 0; i < 3; i++) burst(out, t + .04 + Math.random() * .2, 'highpass', 3000, .7, .2, .001, .01);
     } else if (what === 'swing') {   // a limb sweeping through the air
       burst(out, t, 'bandpass', 500, .8, .6, .18, .25, brown); burst(out, t + .1, 'bandpass', 1400, .6, .25, .1, .2);
+    } else if (what === 'scream') {   // not an animal: a split, tearing shriek over a wooden groan, falling away, with a long echo off the hills
+      const d = 2.3, sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 6); }
+      sh.curve = curve; const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.55, t + .12); g.gain.setValueAtTime(.55, t + d * .45); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      sh.connect(g).connect(out);
+      for (const [f0, f1, type, a] of [[620, 430, 'sawtooth', .5], [930, 690, 'sawtooth', .35], [1340, 980, 'square', .18], [95, 62, 'sawtooth', .6]]) {   // two shrill bands, a harsh overtone, the groan under it
+        const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0 * .85, t); o.frequency.linearRampToValueAtTime(f0, t + .15); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+        const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 7 + Math.random() * 5; vg.gain.value = f0 * .045; vib.connect(vg).connect(o.frequency);
+        const og = ctx.createGain(); og.gain.value = a; o.connect(og).connect(sh); o.start(t); o.stop(t + d + .05); vib.start(t); vib.stop(t + d + .05);
+      }
+      for (const f of [1100, 2600]) burst(out, t, 'bandpass', f, 1.5, .35, .08, d * .9);   // breath and rasp
+      for (const [dl, k] of [[.45, .3], [1.1, .16], [1.9, .08]]) {   // the forest answering
+        const e = ctx.createDelay(3); e.delayTime.value = dl; const eg = ctx.createGain(); eg.gain.value = k; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
+        g.connect(e).connect(lp).connect(eg).connect(out);
+      }
+    } else if (what === 'grip') {   // claws biting into bark, the trunk taking the weight
+      burst(out, t, 'bandpass', 1600, 2, .5, .002, .06); burst(out, t + .03, 'bandpass', 2400, 3, .3, .002, .05); thump(out, t, 90, 50, .45, .15);
+      burst(out, t + .05, 'bandpass', 500, 6, .18, .05, .5);
+    } else if (what === 'land') {   // tons coming down on the forest floor
+      thump(out, t, 48, 24, 1, .5); burst(out, t, 'lowpass', 220, .7, .8, .004, .4, brown);
+      for (let i = 0; i < 6; i++) burst(out, t + Math.random() * .12, 'highpass', 2000 + Math.random() * 3000, .7, .25, .001, .01);
     } else if (what === 'hit') {   // a round into wet wood
       burst(out, t, 'bandpass', 900, 3, .6, .001, .05); thump(out, t, 140, 60, .4, .08); burst(out, t + .01, 'highpass', 3500, .7, .3, .001, .03);
     }
