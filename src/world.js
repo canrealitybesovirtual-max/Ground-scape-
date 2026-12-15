@@ -509,14 +509,14 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
+const GLB_PEN = { logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
   // loose props on the site plans (not buildings, so no levelled pad): on the ground under their footprint, or afloat
   const loose = MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.glb && it.t !== 'b').map(it => {
     const x = A.x + it.x, z = A.z + it.z, R = .4 * (it.s || 1); let y = Infinity;
     for (const [dx, dz] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) y = Math.min(y, heightAt(x + dx, z + dz));   // the lowest corner: never hanging over a dip
-    return { A, it, y: it.float ? LAKE_LEVEL - it.float + .05 : y };
+    return { A, it, y: (it.float ? LAKE_LEVEL - it.float + .05 : y) + (it.lift || 0) };   // lift: stacked on another
   }));
   for (const P of [...PADS, ...loose]) {
     const it = P.it; if (!it.glb) continue;

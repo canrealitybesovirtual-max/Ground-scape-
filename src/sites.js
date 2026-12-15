@@ -104,6 +104,7 @@ export const SITES = {
     { t: 'b', n: 'Camp lodge (log cabin)', x: 30, z: 25, w: 11, d: 21, h: 8.5, door: 'W', glb: 'forest_cabin', s: 1.15, note: 'foreman\'s cabin, enterable (model in game)' },
     { t: 'b', n: 'Outhouse', x: -38, z: -4, w: 1.2, d: 1.2, h: 2.2 },
     { t: 'c', k: 'pile', n: 'firewood stack', x: 18, z: 36, r: 3 },
+    ...[[16.6, 36, .1], [17.5, 36.2, -.05], [18.4, 35.9, .12], [17.1, 36.1, 3.1, .52]].map(([x, z, r, y]) => ({ t: 'o', k: 'prop', n: '', x, z, r, s: 1.35, glb: 'logpile', lift: y || 0 })),   // split rounds stacked by the lodge
     { t: 'o', k: 'loot', n: 'low-value loot (trailers, tents)', x: -6, z: -26 },
     { t: 'p', k: 'road', n: 'logging road west (Logging road extract 120 m)', pts: [[0, 0], [-70, 18], [-120, 30]] },
   ] },
