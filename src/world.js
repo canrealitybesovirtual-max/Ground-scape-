@@ -87,9 +87,11 @@ function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js 
 ${CAVE_GLSL}
 // atlas tiles (tools/make_ground_atlas.py): k = 0 turf, 1 duff, 2 rock; 1024 px each with 64 px wrapped margins; the footprint capped at the margin
 vec2 gaUv(vec2 uv, float k) { return vec2((fract(uv.x) * 1024. + 64. + k * 1152.) / 3456., uv.y); }
-vec4 gaS(sampler2D t, vec2 uv, float k) { vec2 gx = dFdx(uv), gy = dFdy(uv); float l = max(length(gx), length(gy)); if (l > .06) { gx *= .06 / l; gy *= .06 / l; }
-  vec2 a = vec2(1024. / 3456., 1.); return textureGrad(t, gaUv(uv, k), gx * a, gy * a); }
-vec3 gaNrm(vec2 uv, float k, out float r) { vec4 n = gaS(gaN, uv, k); r = n.b; vec2 xy = n.rg * 2. - 1.; return vec3(n.rg, sqrt(max(0., 1. - dot(xy, xy))) * .5 + .5); }
+vec4 gaG(vec2 uv) { vec2 gx = dFdx(uv), gy = dFdy(uv); float l = max(length(gx), length(gy)); if (l > .06) { gx *= .06 / l; gy *= .06 / l; } return vec4(gx, gy) * vec4(1024. / 3456., 1., 1024. / 3456., 1.); }
+vec4 gaSG(sampler2D t, vec2 uv, float k, vec4 g) { return textureGrad(t, gaUv(uv, k), g.xy, g.zw); }   // gradients taken outside any branch
+vec4 gaS(sampler2D t, vec2 uv, float k) { return gaSG(t, uv, k, gaG(uv)); }
+vec3 gaN3(vec4 n, out float r) { r = n.b; vec2 xy = n.rg * 2. - 1.; return vec3(n.rg, sqrt(max(0., 1. - dot(xy, xy))) * .5 + .5); }
+vec3 gaNrm(vec2 uv, float k, out float r) { return gaN3(gaS(gaN, uv, k), r); }
 ` + sh.fragmentShader
     .replace('#include <map_fragment>', `for (int i = 0; i < 8; i++) if (vWXZ.x > uHole[i].x && vWXZ.x < uHole[i].z && vWXZ.y > uHole[i].y && vWXZ.y < uHole[i].w) discard;
  if (inCave(vec3(vWXZ.x, vWY, vWXZ.y))) discard;
@@ -97,10 +99,16 @@ vec3 gaNrm(vec2 uv, float k, out float r) { vec4 n = gaS(gaN, uv, k); r = n.b; v
  float vm = vVeg + (gn - .5) * .35 + (texture2D(map, vMapUv * .23).r - .5) * .15;   // ragged edges, not the 2 m mask cells
  float wB = smoothstep(.62, .82, vm), wD = 1. - smoothstep(.16, .36, vm), wT = 1. - wB - wD;
  vec2 uT = vMapUv * 1.4, uR = vMapUv * .5; float rT, rD, rR;
- vec3 nT = gaNrm(uT, 0., rT), nD = gaNrm(vMapUv, 1., rD), nR = gaNrm(uR, 2., rR);
+ vec3 nT = gaNrm(uT, 0., rT), nD = gaNrm(vMapUv, 1., rD), nR = vec3(.5, .5, 1.); rR = .5; vec3 cR = vec3(0.);
+ // rock: projected from the side it faces (triplanar), not smeared down a cliff from above; only fetched where there is rock
+ vec3 aw = pow(abs(normalize(vWN)), vec3(4.)); aw /= aw.x + aw.y + aw.z;
+ vec2 uX = vec2(vWXZ.y, -vWY) / 6., uZ = vec2(vWXZ.x, -vWY) / 6.; vec4 gR = gaG(uR), gX = gaG(uX), gZ = gaG(uZ);
+ if (rk > .002) { float r1, r2, r3;
+   nR = gaN3(gaSG(gaN, uR, 2., gR), r1) * aw.y + gaN3(gaSG(gaN, uX, 2., gX), r2) * aw.x + gaN3(gaSG(gaN, uZ, 2., gZ), r3) * aw.z; rR = r1 * aw.y + r2 * aw.x + r3 * aw.z;
+   cR = gaSG(gaD, uR, 2., gR).rgb * aw.y + gaSG(gaD, uX, 2., gX).rgb * aw.x + gaSG(gaD, uZ, 2., gZ).rgb * aw.z; }
  vec3 gNrm = mix(texture2D(normalMap, vMapUv).xyz * wB + nT * wT + nD * wD, nR, rk);
  float gRgh = mix(texture2D(roughnessMap, vMapUv).g * wB + rT * wT + rD * wD, rR, rk);
- vec4 sampledDiffuseColor = vec4(mix(texture2D(map, vMapUv).rgb * wB + gaS(gaD, uT, 0.).rgb * wT + gaS(gaD, vMapUv, 1.).rgb * wD, gaS(gaD, uR, 2.).rgb, rk), 1.);
+ vec4 sampledDiffuseColor = vec4(mix(texture2D(map, vMapUv).rgb * wB + gaS(gaD, uT, 0.).rgb * wT + gaS(gaD, vMapUv, 1.).rgb * wD, cR, rk), 1.);
  sampledDiffuseColor.rgb *= .78 + .44 * gn;
  diffuseColor *= sampledDiffuseColor;`)
     .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'gNrm'))   // (the chunks are still #includes here)
