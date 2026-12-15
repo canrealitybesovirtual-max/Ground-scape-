@@ -129,7 +129,9 @@ for (const r of ROADS) for (const [x, z] of r.samp) { mark(x, z, r.w / 2 + 1.5);
 for (const [x, z] of resample(MAP.power, 3)) mark(x, z, 13);
 for (const st of STREAMS) for (const [x, z] of st.pts) { mark(x, z, st.half + 2); mark(x, z, st.half, 2); }
 for (const [x, z] of resample(MAP.rail, 3)) { mark(x, z, 4); mark(x, z, 2, 2); }
-for (const [x, z] of resample(MAP.narrow, 3)) { mark(x, z, 3); mark(x, z, 1.2, 2); }
+for (const [x, z] of resample(MAP.narrow, 3)) { mark(x, z, 4.5); mark(x, z, 1.2, 2); }   // a 9 m cut: spruce branches clear the loading gauge
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k === 'rail' && /narrow-gauge/.test(it.n))   // site spurs: the same cleared corridor and ballast
+  for (const [x, z] of resample(it.pts.map(([px, pz]) => [A.x + px, A.z + pz]), 3)) { mark(x, z, 4.5); mark(x, z, 1.2, 2); }
 { const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]); for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) if (inPoly(x, z, LAKE)) mark(x, z, 4, 2); }
 for (const P of PADS) { mark(P.A.x + P.it.x, P.A.z + P.it.z, Math.hypot(P.it.w, P.it.d) / 2 + 2); const it = P.it, c = Math.cos(it.r || 0), sn = Math.sin(it.r || 0), cx = P.A.x + it.x, cz = P.A.z + it.z;   // the footprint itself bare (floors, inside)
   for (let u = -it.w / 2 - 1; u <= it.w / 2 + 1; u += 1.5) for (let v = -it.d / 2 - 1; v <= it.d / 2 + 1; v += 1.5) mark(cx + u * c - v * sn, cz + u * sn + v * c, 1.1, 2); }

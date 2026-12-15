@@ -169,9 +169,9 @@ export const SITES = {
     { t: 'o', k: 'mast', n: 'brick chimney (40 m, outside ladder: sniper perch, landmark)', x: -76, z: 45 },
     { t: 'p', k: 'conveyor', n: 'heating pipes on stilts (arch over the street)', pts: [[-53, 45], [-20, 40], [19, 30], [19, -30]] },
     { t: 'b', n: 'Garage row (8 bays)', x: 80, z: -10, w: 6, d: 24, h: 2.6, door: 'W' },
-    { t: 'p', k: 'rail', n: 'narrow-gauge line from the Timber Yard', pts: [[-135, -110], [-95, -70], [-74, -50], [-62, -32]] },
-    { t: 'b', n: 'Engine shed (depot)', x: -84, z: -60, w: 10, d: 30, r: -.8, h: 7, door: 'S', note: 'narrow-gauge locomotive, workshop' },
-    { t: 'b', n: 'Shunting locomotive', x: -85.43, z: -61.39, w: 2.6, d: 11.2, r: -.8, h: 3.8, k: 'steel', glb: 'shunter', note: 'centre-cab diesel shunter on the 750 mm depot track (model in game)' },   // 2 m in from the shed centre, on its rails
+    { t: 'p', k: 'rail', n: 'narrow-gauge line from the Timber Yard', pts: [[-135, -110], [-99.1, -74.6]] },   // ends on the shed's own rails, 6 m out of its door
+    { t: 'b', n: 'Engine shed (depot)', x: -84, z: -60, w: 10, d: 30, r: 2.3416, h: 7, door: 'S', note: 'narrow-gauge locomotive, workshop' },
+    { t: 'b', n: 'Shunting locomotive', x: -85.43, z: -61.39, w: 2.6, d: 11.2, r: 2.3416, h: 3.8, k: 'steel', glb: 'shunter', note: 'centre-cab diesel shunter on the 750 mm depot track (model in game)' },   // 2 m in from the shed centre, on its rails
     { t: 'b', n: 'Station hut', x: -60, z: -48, w: 8, d: 6, h: 3.5, door: 'W' },
     { t: 'o', k: 'loot', n: 'depot office', x: -60, z: -48 },
   ] },
