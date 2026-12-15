@@ -3,6 +3,7 @@
 // the restyled CC0 models where a plan names one. Physical light units; the look comes from look.js.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
 import { heightAt, isClear, isBare, vegMask, waterLevelMap, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL, CULVERTS, CULVERT_R } from './terrain.js';
@@ -68,6 +69,20 @@ function psx(mat, sway = 0, flutter = 0, extra = null, key = '') {
 
 // ---------- textures ----------
 const loader = new THREE.TextureLoader(), _tex = new Map();
+// VR (a browser that can start a headset session): the scan sets as GPU-compressed KTX2 (UASTC, mips,
+// tools/ktx2_scans.mjs), about a quarter of the texture memory and bandwidth of the JPGs. Loaded before the
+// world is built; tex() then hands them out like the JPGs. ?ktx2=0 / ?ktx2=1 forces it.
+export async function vrTextures(renderer) {
+  const q = new URLSearchParams(location.search).get('ktx2');
+  const vr = q ? q === '1' : await navigator.xr?.isSessionSupported('immersive-vr').catch(() => false);
+  if (!vr) return false;
+  try {
+    const names = await (await fetch('assets/tex/vr/index.json')).json();
+    const kl = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/').detectSupport(renderer);
+    await Promise.all(names.map(async n => { const t = await kl.loadAsync(`assets/tex/vr/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; _tex.set(`assets/tex/${n}.jpg`, t); }));
+    kl.dispose(); return true;
+  } catch (e) { console.warn('KTX2 textures unavailable, using JPG', e); _tex.clear(); return false; }
+}
 function tex(url, srgb = true) {   // one image per file on the GPU: later uses are clones sharing its source (own repeat / offset)
   let t = _tex.get(url);
   if (t) return t.clone();

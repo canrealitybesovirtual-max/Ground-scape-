@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
-import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat, RAIN_WET } from './world.js';
+import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat, RAIN_WET, vrTextures } from './world.js';
 import { makeWeather } from './weather.js';
 import { groundAt, underground } from './under.js';
 import { makeHand, torchModel } from './hands.js';
@@ -34,6 +34,7 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFramebufferScaleFactor(.75);              // fewer, bigger pixels in the headset (and Quest headroom)
 document.body.prepend(renderer.domElement);
+await vrTextures(renderer);   // headset browsers: compressed scan textures, before anything uses them
 const post = makePost(renderer);
 
 const scene = new THREE.Scene();
@@ -331,7 +332,7 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
-document.getElementById('play').onclick = enter;
+{ const pb = document.getElementById('play'); pb.onclick = enter; pb.disabled = false; pb.textContent = 'ENTER'; }   // ready: the world is built
 // shader warm-up: compile every material in the scene, hidden ones too (muzzle flash, flare, ghosts), before it
 // first shows, so nothing stalls the frame the first time it appears; again as late models finish loading
 function warmShaders() {
