@@ -152,6 +152,8 @@ for (const st of STREAMS) for (const [x, z] of st.pts) { mark(x, z, st.half + 2)
 for (const [x, z] of resample(MAP.rail, 3)) { mark(x, z, 4); mark(x, z, 2, 2); }
 for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && it.k === 'path')   // footpaths: a trodden earth line under a 3 m gap in the trees
   for (const [x, z] of resample(it.pts.map(([px, pz]) => world(A, px, pz)), 2)) { mark(x, z, 1.8); mark(x, z, 1.05, 2); }
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && it.k === 'trench')   // dug trenches: spoil and trampled ground round them, nothing grows in them
+  for (const [x, z] of resample(it.pts.map(([px, pz]) => world(A, px, pz)), 1)) { mark(x, z, 2.5); mark(x, z, 1.3, 2); }
 for (const [x, z] of resample(MAP.narrow, 3)) { mark(x, z, 4.5); mark(x, z, 1.2, 2); }   // a 9 m cut: spruce branches clear the loading gauge
 for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k === 'rail' && /narrow-gauge/.test(it.n))   // site spurs: the same cleared corridor and ballast
   for (const [x, z] of resample(it.pts.map(([px, pz]) => [A.x + px, A.z + pz]), 3)) { mark(x, z, 4.5); mark(x, z, 1.2, 2); }

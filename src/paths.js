@@ -11,6 +11,7 @@ import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 import { heightAt, LAKE_LEVEL, ROADS } from './terrain.js';
 import { slab } from './buildings.js';
+import { PARAPETS } from './trench.js';
 
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
 function member(add, k, a, b, sx, sz = sx) {   // a square member between two world points
@@ -64,6 +65,7 @@ export function buildPaths(add) {
     else if (it.t === 'p' && it.k === 'rail') /crane/.test(it.n) || (it.n === '' && A.id === 1) ? craneRail(add, pts) : track(add, pts, .75, 'planks', -.03);
     else if (it.t === 'o' && it.k === 'mast' && /lattice/.test(it.n)) mast(add, A.x + it.x, A.z + it.z, (SITES[A.id].items.filter(q => q.k === 'wire' && /guy/.test(q.n) || (q.k === 'wire' && q.n === '' && A.id === 3))).map(q => [A.x + q.pts[1][0], A.z + q.pts[1][1]]));
   }
+  for (const p of PARAPETS) sandbags(add, p, r, 3);   // the trenches' parapets: three courses on the outer lip
   track(add, MAP.narrow, .75, 'planks', -.03);
   railway(add, MAP.rail);
   powerLine(add, MAP.power);
@@ -120,12 +122,12 @@ function barbed(add, pts) {
       if (open((x0 + x1) / 2, (z0 + z1) / 2, 1)) continue;
       for (let s = 0; s < 5; s++) member(add, 'steel', [x0, H(x0, z0) + .3 + s * .27, z0], [x1, H(x1, z1) + .3 + s * .27 - .04, z1], .008); } });
 }
-function sandbags(add, pts, r) {   // 0.6 x 0.35 x 0.15 m bags, stretcher bond, the top course a little ragged
+function sandbags(add, pts, r, courses = 8) {   // 0.6 x 0.35 x 0.15 m bags, stretcher bond, the top course a little ragged
   segs(pts, ([ax, az], [bx, bz]) => {
     const L = Math.hypot(bx - ax, bz - az), h = Math.atan2(bx - ax, bz - az);
-    for (let c = 0; c < 8; c++) for (const off of [-.2, .2]) for (let t = (c % 2) * .3; t < L - .3; t += .6) {
+    for (let c = 0; c < courses; c++) for (const off of [-.2, .2]) for (let t = (c % 2) * .3; t < L - .3; t += .6) {
       const x = ax + (bx - ax) * t / L + Math.cos(h) * off, z = az + (bz - az) * t / L - Math.sin(h) * off;
-      if (c === 7 && r() < .3) continue;
+      if (c === courses - 1 && r() < .3) continue;
       const g = slab(.36, .15, .58); g.rotateZ((r() - .5) * .08); put(add, 'canvas', g, x, H(x, z) + .08 + c * .15, z, h + (r() - .5) * .08);
     }
   });

@@ -10,6 +10,7 @@ import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
 import { CAVE_U, CAVE_GLSL, buildCaves } from './caves.js';
 import { waterMaterial, waterPatch } from './water.js';
+import { TRENCH_U, TRENCH_GLSL, buildTrenches } from './trench.js';
 import { buildPaths } from './paths.js';
 import { MAP } from './mapdata.js';
 import { SITES, LANDMARKS } from './sites.js';
@@ -87,10 +88,11 @@ function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js 
   sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m }; sh.uniforms.watL = { value: GROUND.w };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
   sh.uniforms.uCaveA = CAVE_U.a; sh.uniforms.uCaveB = CAVE_U.b;   // cave mouths cut in the quarry faces
-  sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b;
+  sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b; sh.uniforms.uTrS = TRENCH_U;
   sh.vertexShader = 'uniform sampler2D vegM, watL; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r; vWet = texture2D(watL, (vWXZ + 500.) / 1000.).r - vWY;');   // vWet: water level over this point (linear over a triangle: exact per pixel)
   sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4];
 ${CAVE_GLSL}
+${TRENCH_GLSL}
 bool inCulvert(vec3 p) { for (int i = 0; i < 4; i++) { if (uCvB[i].z < .1) continue; vec2 d = p.xz - uCvA[i].xy; if (abs(dot(d, uCvA[i].zw)) > uCvB[i].y) continue;
   float b = d.x * uCvA[i].w - d.y * uCvA[i].z, v = p.y - uCvB[i].x; if (b * b + v * v < uCvB[i].z * uCvB[i].z) return true; } return false; }
 // atlas tiles (tools/make_ground_atlas.py): k = 0 turf, 1 duff, 2 rock; 1024 px each with 64 px wrapped margins; the footprint capped at the margin
@@ -102,7 +104,7 @@ vec3 gaN3(vec4 n, out float r) { r = n.b; vec2 xy = n.rg * 2. - 1.; return vec3(
 vec3 gaNrm(vec2 uv, float k, out float r) { return gaN3(gaS(gaN, uv, k), r); }
 ` + sh.fragmentShader
     .replace('#include <map_fragment>', `for (int i = 0; i < 8; i++) if (vWXZ.x > uHole[i].x && vWXZ.x < uHole[i].z && vWXZ.y > uHole[i].y && vWXZ.y < uHole[i].w) discard;
- if (inCave(vec3(vWXZ.x, vWY, vWXZ.y)) || inCulvert(vec3(vWXZ.x, vWY, vWXZ.y))) discard;
+ if (inCave(vec3(vWXZ.x, vWY, vWXZ.y)) || inCulvert(vec3(vWXZ.x, vWY, vWXZ.y)) || inTrench(vWXZ)) discard;
  float rk = smoothstep(.8, .6, normalize(vWN).y), gn = texture2D(map, vMapUv * .061 + .37).g;
  float vm = vVeg + (gn - .5) * .35 + (texture2D(map, vMapUv * .23).r - .5) * .15;   // ragged edges, not the 2 m mask cells
  float wB = smoothstep(.62, .82, vm), wD = 1. - smoothstep(.16, .36, vm), wT = 1. - wB - wD;
@@ -372,6 +374,7 @@ export function buildWorld(scene) {
   burnScars(scene);
   reedBeds(scene);
   buildCaves(scene, solids, pbrMat);
+  buildTrenches(scene, solids, pbrMat);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
   const GRID = 8, cellsOf = new Map(), colliders = [];

@@ -15,6 +15,7 @@ import { SITES } from './sites.js';
 import { heightAt, PADS } from './terrain.js';
 import { slab } from './buildings.js';
 import { caveAt } from './caves.js';
+import { trenchAt } from './trench.js';
 
 const G = .5, H = 2.6, CW = 1, X0 = -27, Z0 = -25, NX = 108, NZ = 120;   // grid (area-local), corridor half width
 const RISE = .18, TREAD = .28, HEAD = -1.2;   // main stair, head 1.2 m in from the blockhouse's north wall
@@ -75,7 +76,8 @@ export function cellAt(x, z) {   // the bunker cell under a world point, or null
 // the ground a point at height y stands on: the forest floor, except in a bunker shaft or below the surface in it
 export function groundAt(x, z, y = Infinity) {
   const h = heightAt(x, z), u = cellAt(x, z);
-  if (!u) { const c = y < h ? caveAt(x, z) : null; return c && y < c.fl + c.H + .3 ? c.fl : h; }   // in a quarry cave: its floor
+  if (!u) { const c = y < h ? caveAt(x, z) : null; if (c && y < c.fl + c.H + .3) return c.fl;   // in a quarry cave: its floor
+    const t = trenchAt(x, z); return t ?? h; }   // in a trench: its floor (or the wall's foot)
   return u.c.shaft || y < h - .8 ? u.y + u.c.fl - .05 : h;
 }
 export const underground = (x, y, z) => { const u = cellAt(x, z); return (u ? !u.c.shaft : !!caveAt(x, z)) && y < heightAt(x, z) - .5; };
