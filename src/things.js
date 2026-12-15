@@ -46,7 +46,8 @@ export function makeThings(o) {
 
   // ---- lights: a fixed pool, given to the nearest lit lamps
   const POOL = [];
-  for (let i = 0; i < 6; i++) { const L = new THREE.SpotLight(0xffffff, 0, 0, 1, .7, 2); L.castShadow = false; o.scene.add(L, L.target); POOL.push(L); }
+  for (let i = 0; i < 4; i++) { const L = new THREE.SpotLight(0xffffff, 0, 0, 1, .7, 2); o.scene.add(L, L.target); POOL.push(L); }   // each casts a shadow (shadows.js): 4 keeps the shader's texture units in budget
+  T.pool = POOL;
   const cableMat = new THREE.MeshStandardMaterial({ color: 0x161514, roughness: .55 });
   const ghostOk = new THREE.MeshBasicMaterial({ color: 0x9ab0c8, transparent: true, opacity: .3, depthWrite: false }), ghostNo = ghostOk.clone(); ghostNo.color.set(0xc87060);
 
@@ -57,7 +58,7 @@ export function makeThings(o) {
     o.scene.add(g); g.updateMatrixWorld(true); b.mesh = g;
     b.light = t.at.clone().applyMatrix4(g.matrixWorld); b.ldir = t.dir.clone().transformDirection(g.matrixWorld);
     b.plug = new THREE.Vector3(0, b.k === 'wall' ? .03 : .08, b.k === 'wall' ? .05 : 0).applyMatrix4(g.matrixWorld);
-    g.traverse(m => { if (!m.isMesh) return; m.userData.thing = b; T.sol.push(m);
+    g.traverse(m => { if (!m.isMesh) return; m.userData.thing = b; T.sol.push(m); if (THINGS[b.k].cd) m.userData.noCast = true;   // a lamp's housing would shadow its own light
       if (THINGS[b.k].solid) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; m.userData.c = s.center.clone().applyMatrix4(m.matrixWorld); m.userData.r = s.radius * 1.05; o.solids.push(m); } });
     glow(b); cables();
   }
@@ -78,7 +79,7 @@ export function makeThings(o) {
   function lights() {
     const P = o.P, on = T.list.filter(b => b.mesh && THINGS[b.k].cd && lit(b));
     on.sort((a, b) => (a.x - P.x) ** 2 + (a.z - P.z) ** 2 - (b.x - P.x) ** 2 - (b.z - P.z) ** 2);
-    const n = o.xr() ? 4 : 6;
+    const n = POOL.length;
     POOL.forEach((L, i) => {
       const b = i < n ? on[i] : null; if (!b) { L.intensity = 0; return; }
       const d = THINGS[b.k]; L.color.set(d.col); L.angle = d.ang; L.position.copy(b.light); L.target.position.copy(b.light).add(b.ldir); L.target.updateMatrixWorld();

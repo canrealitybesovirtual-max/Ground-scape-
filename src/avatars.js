@@ -21,6 +21,7 @@ export function makeAvatars(scene) {
     const l = new THREE.SpotLight(0xfff2dc, 0, 0, THREE.MathUtils.degToRad(24), .95, 2);
     scene.add(l, l.target); lights.push(l);
   }
+  A.torches = [...lights];   // their flashlights cast shadows (shadows.js)
   const glove = new THREE.BoxGeometry(.085, .045, .11), gloveM = psx(new THREE.MeshLambertMaterial({ color: 0x3a3a36 }));
 
   function make(slot) {

@@ -21,6 +21,7 @@ import { makeInvUI } from './invui.js';
 import { ITEMS } from './items.js';
 import { makeBuild, PID } from './build.js';
 import { makeThings } from './things.js';
+import { makeShadows } from './shadows.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -78,7 +79,7 @@ function lampOnHead() { camera.add(torchVM); torchVM.position.set(-.14, -.15, -.
 function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(0, 0, 0); }
 lampOnHead();
 
-const { colliders, treesNear, solids, updateLod } = buildWorld(scene);
+const { colliders, treesNear, solids, updateLod, trees } = buildWorld(scene);
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
@@ -228,6 +229,9 @@ const aimFrom = (p, d) => { const r = renderer.xr.isPresenting && XRAY.right; if
 // placed things (things.js): the generator, lamps on cables, the lantern, furniture
 const things = makeThings({ scene, solids, heightAt, floorY, surv, net, msg, audio, P, pid: PID, aimFrom, xr: () => renderer.xr.isPresenting, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
 const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio, P, xr: () => renderer.xr.isPresenting, aimFrom, things });
+// walls, roofs, doors and crowns stop the moon, lamps and flashlights; the map is redrawn when the world changes
+const shadows = makeShadows({ renderer, scene, moon, solids, trees, lamps: things.pool, torches: [flash, ...avatars.torches],
+  sig: () => { let k = 0; for (const b of build.list) if (b.open) k++; return solids.length * 1000 + k; } });
 const load = () => KIT_KG + W.carried() + surv.weight();
 const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
 const deadEl = document.getElementById('dead');
@@ -562,6 +566,7 @@ function frame(now) {
   audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
   LOOK.uExp.value = adapt.exp * (.3 + .7 * Math.max(0, body.bloodFrac()) ** .6); LOOK.uFrame.value++;   // blood loss dims the world
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }   // trees, saplings, undergrowth tiles
+  shadows.tick(dt, P.x, P.z);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime());
   camera.getWorldPosition(sky.position);

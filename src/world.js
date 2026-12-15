@@ -415,7 +415,7 @@ export function buildWorld(scene) {
     streamer(batch([twigG], mats.litter, 121 * 11, false), 11, .3, 1.8, 303, 1),
   ];
   updateLod(0, 0);
-  return { colliders, treesNear, solids, updateLod };
+  return { colliders, treesNear, solids, updateLod, trees: [trunks.bm, crowns.bm, logs.bm] };   // trees: shadow casters (shadows.js)
 }
 
 function streamer(B, per, sMin, sMax, seed, twig) {
