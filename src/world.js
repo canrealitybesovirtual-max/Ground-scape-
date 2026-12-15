@@ -370,18 +370,32 @@ export function buildWorld(scene) {
     const h = k === 'pine' ? 22 : k === 'spruce' ? 20 : 14;
     variants[k + v] = { trunk: trunkGeo(k, h), crown: crownGeo(k, h, 11 + v * 7 + k.length), detail: crownDetailGeo(k, h, 11 + v * 7 + k.length), h }; placed[k + v] = [];
   }
+  // the crash's approach (sites.js 'snapped trees'): the plane came in low over the forest, its 38 m wings
+  // clipping the trees; the further from the wreck, the higher they broke. Snapped trunks keep standing with a
+  // splintered top, the tops lie thrown forward along the flight line.
+  const snapLines = MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.k === 'track' && /^snapped/.test(it.n)).map(it => it.pts.map(([x, z]) => [A.x + x, A.z + z])));
+  const snapped = [];
+  function snapOf(x, z) {   // { h: break height share of the tree, dx, dz: flight direction } for a tree under the wings
+    for (const L of snapLines) { const [a, b] = [L[0], L[L.length - 1]], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
+      const t = ((x - a[0]) * ex + (z - a[1]) * ez) / (l * l), side = Math.abs((x - a[0]) * ez - (z - a[1]) * ex) / l;
+      if (t < -.6 || t > 1 || side > 19 - 6 * Math.max(0, -t)) continue;   // a tail of broken crowns back along the descent
+      return { h: THREE.MathUtils.clamp(.62 - .5 * t + side * .012, .12, .8), dx: ex / l, dz: ez / l };
+    }
+    return null;
+  }
   const cell = 4.2;
   for (let gx = -HALF + 2; gx < HALF - 2; gx += cell) for (let gz = -HALF + 2; gz < HALF - 2; gz += cell) {
     if (rnd() < .42) continue;
     const x = gx + rnd() * cell, z = gz + rnd() * cell;
     if (isClear(x, z) || slopeAt(x, z) > 1.1 || fbm(x * .03 + 50, z * .03) < .32) continue;
     let u = rnd(), k = 'spruce'; for (const [kk, w] of kinds) { if (u < w) { k = kk; break; } u -= w; }
-    const vk = k + (rnd() < .5 ? 0 : 1), s = .55 + rnd() * .6;
+    const vk = k + (rnd() < .5 ? 0 : 1), s = .55 + rnd() * .6, sn = snapOf(x, z);
+    if (sn) { snapped.push([vk, x, heightAt(x, z) - .2, z, s, rnd() * Math.PI * 2, sn]); addCollider({ x, z, r: variants[vk].h * s * .0095 + .04, cr: 0, cb: 99 }); continue; }   // the stump still blocks
     placed[vk].push([x, heightAt(x, z) - .2, z, s, rnd() * Math.PI * 2]);
     const h = variants[vk].h * s;   // trunk; crown radius and the height its lowest branches start (for building next to it)
     addCollider({ x, z, r: h * .0095 + .04, cr: k === 'spruce' ? h * .2 : k === 'pine' ? h * .13 : 0, cb: k === 'spruce' ? h * .14 : h * .66 });
   }
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
+  const _e = new THREE.Euler(), _q2 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAx = new THREE.Vector3(0, 1, 0);
   // Every tree, sapling, fern, grass tuft, twig and log is one instance of a BatchedMesh: one draw call per
   // material, instances outside the view skipped per frame, instances beyond the fog switched off.
   const batch = (geos, mat, maxInst, sort = true) => {
@@ -402,6 +416,24 @@ export function buildWorld(scene) {
     const inst = crowns.bm.addInstance(crowns.ids[ki * 2 + 1]); crowns.bm.setMatrixAt(inst, m4);
     items.push({ x, z, inst, trunk, near: crowns.ids[ki * 2], far: crowns.ids[ki * 2 + 1], cur: crowns.ids[ki * 2 + 1], vis: true, max: 170 });
   }));
+  // snapped trees: the stump is the trunk cut at the break; the broken-off rest lies beyond it along the flight
+  // line, its butt end on the ground, rolled a little; a splintered crown of shards on each stump
+  const splG = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 9, 1, true), p = g.attributes.position; let r = 9;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { r = (r * 16807) % 2147483647; p.setY(i, .5 + (r % 1000) / 1000 * 1.6); p.setX(i, p.getX(i) * .55); p.setZ(i, p.getZ(i) * .55); }
+    g.translate(0, .5, 0); g.computeVertexNormals(); return g; })();
+  const nSnap = snapped.length, trunksS = nSnap && batch([...keys.map(k => variants[k].trunk), splG], mats.bark, nSnap * 3), crownsS = nSnap && batch(keys.map(k => variants[k].detail), mats.needles, nSnap);
+  for (const [vk, x, y, z, s, a, sn] of snapped) {
+    const ki = keys.indexOf(vk), H = variants[vk].h * s, hb = H * sn.h, r0 = H * .0095;
+    if (ki < 0) continue;
+    // stump: the trunk scaled down to the break (its taper is a little steep; nobody measures a broken spruce)
+    q.setFromAxisAngle(yAx, a); m4.compose(pv.set(x, y, z), q, sv.set(s, s * sn.h, s)); trunksS.bm.setMatrixAt(trunksS.bm.addInstance(trunksS.ids[ki]), m4);
+    m4.compose(pv.set(x, y + hb - .05, z), q, sv.set(r0 * (1 - sn.h * .8), .25 + sn.h * .2, r0 * (1 - sn.h * .8))); trunksS.bm.setMatrixAt(trunksS.bm.addInstance(trunksS.ids[keys.length]), m4);
+    // the broken-off rest: a whole tree of that height lying along the flight line, butt 1-3 m past the stump
+    const Lr = H - hb, sr = Lr / variants[vk].h, fx = x + sn.dx * (1 + hb * .25), fz = z + sn.dz * (1 + hb * .25), yaw = Math.atan2(sn.dx, sn.dz) + (a - Math.PI) * .12;
+    const tx = fx + Math.sin(yaw) * Lr, tz = fz + Math.cos(yaw) * Lr, y0 = heightAt(fx, fz), y1 = heightAt(tx, tz);
+    q.setFromEuler(_e.set(Math.PI / 2 - Math.atan2(y1 - y0, Lr), yaw, 0, 'YXZ')).multiply(_q2.setFromAxisAngle(yAx, a));   // laid along the line, rolled about its own axis m4.compose(pv.set(fx, y0 + r0 * .6, fz), q, sv.set(sr, sr, sr));
+    trunksS.bm.setMatrixAt(trunksS.bm.addInstance(trunksS.ids[ki]), m4); crownsS.bm.setMatrixAt(crownsS.bm.addInstance(crownsS.ids[ki]), m4);
+  }
   const sapId = crowns.ids[crowns.ids.length - 1];
   for (const [x, z, s, a] of saps) {
     q.setFromAxisAngle(yAx, a); m4.compose(pv.set(x, heightAt(x, z) - .05, z), q, sv.set(s, s, s));
@@ -409,7 +441,7 @@ export function buildWorld(scene) {
   }
   // fallen logs (global, few)
   const logG = new THREE.CylinderGeometry(.22, .26, 7, 10); logG.rotateZ(Math.PI / 2);
-  const logs = batch([logG], mats.litter, 700, false), _e = new THREE.Euler();
+  const logs = batch([logG], mats.litter, 700, false);
   for (let n = 0; n < 700;) {
     const x = (rnd() - .5) * HALF * 1.96, z = (rnd() - .5) * HALF * 1.96; if (isClear(x, z) || slopeAt(x, z) > .5) continue;
     const a = rnd() * 6.28, dx = Math.cos(a) * 3.5, dz = -Math.sin(a) * 3.5, h0 = heightAt(x - dx, z - dz), h1 = heightAt(x + dx, z + dz), hm = heightAt(x, z);
@@ -435,7 +467,7 @@ export function buildWorld(scene) {
     streamer(batch([twigG], mats.litter, 121 * 11, false), 11, .3, 1.8, 303, 1),
   ];
   updateLod(0, 0);
-  return { colliders, treesNear, solids, updateLod, trees: [trunks.bm, crowns.bm, logs.bm] };   // trees: shadow casters (shadows.js)
+  return { colliders, treesNear, solids, updateLod, trees: [trunks.bm, crowns.bm, logs.bm, ...(nSnap ? [trunksS.bm, crownsS.bm] : [])] };   // trees: shadow casters (shadows.js)
 }
 
 function streamer(B, per, sMin, sMax, seed, twig, open = 0, shade = 1) {   // share kept in clearings (open: weeds grow back thicker in the light; never on roads, pads or water) and under the trees (shade)
@@ -517,7 +549,7 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy' };
+const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy', tanklid: 'iron' };
 // reed beds on the Black Lake shallows (site plan 'reeds'): common reed clumps, 1.8-3 m, only where the bed is from
 // 0.9 m under the water to just over the shore line; one instanced draw per bed, swaying in the wind
 function reedBeds(scene) {
