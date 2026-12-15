@@ -43,7 +43,6 @@ export function drawPlan(id) {
     if (it.k === 'pit') { g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); for (let a = 0; a < 6.28; a += .06) { g.beginPath(); g.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.lineTo(x + Math.cos(a) * (R - 14), y + Math.sin(a) * (R - 14)); g.lineWidth = 1.3; g.stroke(); } }
     else if (it.k === 'scar') { const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(30,24,18,.55)'); gr.addColorStop(1, 'rgba(30,24,18,0)'); g.fillStyle = gr; g.fill(); }
     else if (it.k === 'pool') { g.fillStyle = 'rgba(120,160,178,.8)'; g.fill(); g.strokeStyle = BLUE; g.lineWidth = 2; g.stroke(); }
-    else if (it.k === 'reeds') { g.strokeStyle = 'rgba(52,70,44,.8)'; g.lineWidth = 1.5; for (let i = 0; i < 40; i++) { const a = r() * 6.28, d = R * Math.sqrt(r()), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (r() - .5) * 6, py - 10); g.stroke(); } }
     else if (it.k === 'graves') { g.strokeStyle = INK; g.lineWidth = 1.5; g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]); for (let i = 0; i < 18; i++) { const px = x + (r() - .5) * R * 1.3, py = y + (r() - .5) * R * 1.3; g.beginPath(); g.moveTo(px, py - 6); g.lineTo(px, py + 6); g.moveTo(px - 4, py - 2); g.lineTo(px + 4, py - 2); g.stroke(); } }
     else { g.fillStyle = it.k === 'tank' ? 'rgba(42,36,28,.85)' : 'rgba(120,90,50,.45)'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); }
   }

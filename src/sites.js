@@ -4,7 +4,7 @@
 //   b: building / structure  {n, x, z, w, d, r (rad), f floors, h height, door: 'NSEW', k: style, note}
 //   p: line  {n, k: road|track|fence|wire|rail|conveyor|sandbags|path|pier|under, pts}
 //   o: point {n, k: loot|safe|key|gen|extract|spawn|lookout|cave|well|fire|mast|boat|barrier, x, z}
-//   c: round {n, k: pile|tank|scar|pool|reeds|graves|pit, x, z, r}
+//   c: round {n, k: pile|tank|scar|pool|graves|pit, x, z, r}
 export const SITES = {
   1: { ext: 260, items: [
     { t: 'p', k: 'fence', n: 'yard fence (2.2 m, chain-link)', pts: [[-112, -72], [-10, -72], [10, -72], [112, -72], [112, 72], [-112, 72], [-112, 8], [-112, -8], [-112, -72]] },
@@ -117,7 +117,6 @@ export const SITES = {
     { t: 'b', n: 'Boathouse', x: 158, z: -66, w: 10, d: 6, h: 4, door: 'W' },
     { t: 'o', k: 'boat', n: 'rowing boat tied at the pier end', x: 142.3, z: -28, s: 4.2, float: .22, glb: 'boat' },
     { t: 'p', k: 'path', n: 'shore path', pts: [[-284, -24], [-232, -60], [-160, -78], [-80, -84], [0, -74], [80, -64], [120, -72], [175, -58], [215, -30]] },
-    ...[[-250, 40, 18], [-40, 74, 22], [200, 20, 16]].map(([x, z, r]) => ({ t: 'c', k: 'reeds', n: 'reeds', x, z, r })),
   ] },
   9: { ext: 200, items: [
     { t: 'p', k: 'road', n: 'road east from the loop (Roadblock extract 120 m)', pts: [[-20, -20], [60, 10], [120, 22]] },

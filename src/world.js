@@ -372,7 +372,6 @@ export function buildWorld(scene) {
   loadModels(scene, solids);
   chipPiles(scene, solids);
   burnScars(scene);
-  reedBeds(scene);
   buildCaves(scene, solids, pbrMat);
   buildTrenches(scene, solids, pbrMat, mats.ground);
 
@@ -574,26 +573,6 @@ function chainTex() {
 }
 
 const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy', tanklid: 'iron', culvert: 'concrete', boulder: 'concrete', mossrocks: 'concrete', firepit: 'concrete', stump: 'logwall', tyre: 'rubber', barrel: 'metal' };
-// reed beds on the Black Lake shallows (site plan 'reeds'): common reed clumps, 1.8-3 m, only where the bed is from
-// 0.9 m under the water to just over the shore line; one instanced draw per bed, swaying in the wind
-function reedBeds(scene) {
-  new GLTFLoader().loadAsync('assets/models/reed.glb').then(g => {
-    let src = null; g.scene.traverse(o => { if (o.isMesh && !src) src = o; });
-    const mat = psx(new THREE.MeshLambertMaterial({ map: src.material.map, alphaTest: .5, side: THREE.DoubleSide }), .004, .01);
-    for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
-      if (it.k !== 'reeds') continue;
-      const cx = A.x + it.x, cz = A.z + it.z, rnd = mulberry(Math.round(cx * 31 + cz * 17)), pts = [];
-      for (let k = 0; k < 4000 && pts.length < it.r * 1.8; k++) {   // the bed follows the real shallows round its plan spot
-        const a = rnd() * 6.28, d = Math.sqrt(rnd()) * it.r * 2.4, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = heightAt(x, z);
-        if (h > LAKE_LEVEL - .9 && h < LAKE_LEVEL + .4 && !pts.some(p => (p[0] - x) ** 2 + (p[1] - z) ** 2 < 1.1)) pts.push([x, z, Math.max(h, LAKE_LEVEL - .9), 1.15 + rnd() * .7, rnd() * 6.28]);
-      }
-      if (!pts.length) continue;
-      const im = new THREE.InstancedMesh(src.geometry, mat, pts.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-      pts.forEach(([x, z, y, s, a], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y - .1, z), q.setFromEuler(e.set((rnd() - .5) * .12, a, (rnd() - .5) * .12)), new THREE.Vector3(s, s * (1 + rnd() * .4), s))));
-      im.computeBoundingSphere(); scene.add(im);
-    }
-  });
-}
 // burn scars (crash site): scorched, ash-grey ground draped on the terrain, stretched along the line the burning wreck
 // slid in on (from the SW), its edge ragged and fading into the grass
 function burnScars(scene) {
