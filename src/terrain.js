@@ -99,22 +99,28 @@ for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
   PADS.push({ A, it, y: m });
 }
 
-// ---------- vegetation mask (2 m cells over the playable square): 1 = keep clear ----------
+// ---------- vegetation mask (2 m cells over the playable square): 1 = no trees (clearings: grass and weeds grow back), 2 = bare (roads, pads, water, rails) ----------
 const MC = 500, CLEAR = new Uint8Array(MC * MC), mi = x => Math.floor((x + HALF) / 2);
-const mark = (x, z, r) => { for (let j = mi(z - r); j <= mi(z + r); j++) for (let i = mi(x - r); i <= mi(x + r); i++) if (i >= 0 && j >= 0 && i < MC && j < MC && Math.hypot(i * 2 - HALF + 1 - x, j * 2 - HALF + 1 - z) <= r) CLEAR[j * MC + i] = 1; };
+const mark = (x, z, r, v = 1) => { for (let j = mi(z - r); j <= mi(z + r); j++) for (let i = mi(x - r); i <= mi(x + r); i++) if (i >= 0 && j >= 0 && i < MC && j < MC && Math.hypot(i * 2 - HALF + 1 - x, j * 2 - HALF + 1 - z) <= r) CLEAR[j * MC + i] = Math.max(CLEAR[j * MC + i], v); };
 for (const A of MAP.areas) {
   if (A.w) { for (let z = A.z - A.h / 2; z <= A.z + A.h / 2; z += 2) for (let x = A.x - A.w / 2; x <= A.x + A.w / 2; x += 2) mark(x, z, 1.5); }
   else if (A.r && A.clear) mark(A.x, A.z, A.r * .92);
 }
-for (const r of ROADS) for (const [x, z] of r.samp) mark(x, z, r.w / 2 + 1.5);
+for (const r of ROADS) for (const [x, z] of r.samp) { mark(x, z, r.w / 2 + 1.5); mark(x, z, r.w / 2 + .3, 2); }
 for (const [x, z] of resample(MAP.power, 3)) mark(x, z, 13);
-for (const st of STREAMS) for (const [x, z] of st.pts) mark(x, z, st.half + 2);
-for (const [x, z] of resample(MAP.rail, 3)) mark(x, z, 4);
-for (const [x, z] of resample(MAP.narrow, 3)) mark(x, z, 3);
-{ const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]); for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) if (inPoly(x, z, LAKE)) mark(x, z, 4); }
-for (const P of PADS) mark(P.A.x + P.it.x, P.A.z + P.it.z, Math.hypot(P.it.w, P.it.d) / 2 + 2);
-for (const sp of MAP.spawns) mark(sp.x, sp.z, 7);   // spawn points: a small open spot
-export function isClear(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] === 1; }
+for (const st of STREAMS) for (const [x, z] of st.pts) { mark(x, z, st.half + 2); mark(x, z, st.half, 2); }
+for (const [x, z] of resample(MAP.rail, 3)) { mark(x, z, 4); mark(x, z, 2, 2); }
+for (const [x, z] of resample(MAP.narrow, 3)) { mark(x, z, 3); mark(x, z, 1.2, 2); }
+{ const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]); for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) if (inPoly(x, z, LAKE)) mark(x, z, 4, 2); }
+for (const P of PADS) { mark(P.A.x + P.it.x, P.A.z + P.it.z, Math.hypot(P.it.w, P.it.d) / 2 + 2); const it = P.it, c = Math.cos(it.r || 0), sn = Math.sin(it.r || 0), cx = P.A.x + it.x, cz = P.A.z + it.z;   // the footprint itself bare (floors, inside)
+  for (let u = -it.w / 2 - 1; u <= it.w / 2 + 1; u += 1.5) for (let v = -it.d / 2 - 1; v <= it.d / 2 + 1; v += 1.5) mark(cx + u * c - v * sn, cz + u * sn + v * c, 1.1, 2); }
+for (const sp of MAP.spawns) mark(sp.x, sp.z, 7, 2);   // spawn points: a small open spot
+export function isClear(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] > 0; }
+export function vegMask() {   // the mask for the ground shader: 0 forest floor, .5 clearing (grass come back), 1 bare (roads, pads, water); 2 m cells
+  const d = new Uint8Array(MC * MC); for (let i = 0; i < d.length; i++) d[i] = CLEAR[i] * 127;
+  const t = new THREE.DataTexture(d, MC, MC, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+export function isBare(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] === 2; }
 export function slopeAt(x, z) { return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2; }
 
 // ---------- meshes: ground chunks (100 m, culled), lake and stream water, road and track surfaces ----------

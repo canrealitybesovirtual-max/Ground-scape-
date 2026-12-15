@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
-import { heightAt, isClear, slopeAt, buildTerrain, PADS, HALF } from './terrain.js';
+import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
 import { buildPaths } from './paths.js';
@@ -76,19 +76,31 @@ const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/
   roughnessMap: tex(`assets/tex/${name}_r.jpg`, false), metalness: 0, normalScale: new THREE.Vector2(o.n ?? 1, o.n ?? 1), color: o.color ?? 0xffffff, side: o.side ?? THREE.FrontSide });
 // forest floor: rock shows through where the ground is steep (cliffs, the quarry, cuttings); a low-frequency
 // tint from the same scan breaks up its 3 m repeat
-const ROCK = { d: null, n: null, r: null };
-function groundBlend(sh) {
-  sh.uniforms.rockD = { value: ROCK.d }; sh.uniforms.rockN = { value: ROCK.n }; sh.uniforms.rockR = { value: ROCK.r };
+const GROUND = { d: null, n: null, m: null };
+function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js vegMask): pine-needle duff under the trees, worn dry grass in clearings, the bare scan on roads, pads and shores; rock on steep ground
+  sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
-  sh.vertexShader = 'varying vec3 vWN; varying vec2 vWXZ;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vWXZ = (modelMatrix * vec4(position, 1.)).xz;');
-  sh.fragmentShader = 'varying vec3 vWN; varying vec2 vWXZ; uniform sampler2D rockD, rockN, rockR; uniform vec4 uHole[8];\n' + sh.fragmentShader
+  sh.vertexShader = 'uniform sampler2D vegM; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vWXZ = (modelMatrix * vec4(position, 1.)).xz; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r;');
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg; uniform sampler2D gaD, gaN; uniform vec4 uHole[8];
+// atlas tiles (tools/make_ground_atlas.py): k = 0 turf, 1 duff, 2 rock; 1024 px each with 64 px wrapped margins; the footprint capped at the margin
+vec2 gaUv(vec2 uv, float k) { return vec2((fract(uv.x) * 1024. + 64. + k * 1152.) / 3456., uv.y); }
+vec4 gaS(sampler2D t, vec2 uv, float k) { vec2 gx = dFdx(uv), gy = dFdy(uv); float l = max(length(gx), length(gy)); if (l > .06) { gx *= .06 / l; gy *= .06 / l; }
+  vec2 a = vec2(1024. / 3456., 1.); return textureGrad(t, gaUv(uv, k), gx * a, gy * a); }
+vec3 gaNrm(vec2 uv, float k, out float r) { vec4 n = gaS(gaN, uv, k); r = n.b; vec2 xy = n.rg * 2. - 1.; return vec3(n.rg, sqrt(max(0., 1. - dot(xy, xy))) * .5 + .5); }
+` + sh.fragmentShader
     .replace('#include <map_fragment>', `for (int i = 0; i < 8; i++) if (vWXZ.x > uHole[i].x && vWXZ.x < uHole[i].z && vWXZ.y > uHole[i].y && vWXZ.y < uHole[i].w) discard;
- float rk = smoothstep(.8, .6, normalize(vWN).y);
- vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(rockD, vMapUv * .5), rk);
- sampledDiffuseColor.rgb *= .78 + .44 * texture2D(map, vMapUv * .061 + .37).g;
+ float rk = smoothstep(.8, .6, normalize(vWN).y), gn = texture2D(map, vMapUv * .061 + .37).g;
+ float vm = vVeg + (gn - .5) * .35 + (texture2D(map, vMapUv * .23).r - .5) * .15;   // ragged edges, not the 2 m mask cells
+ float wB = smoothstep(.62, .82, vm), wD = 1. - smoothstep(.16, .36, vm), wT = 1. - wB - wD;
+ vec2 uT = vMapUv * 1.4, uR = vMapUv * .5; float rT, rD, rR;
+ vec3 nT = gaNrm(uT, 0., rT), nD = gaNrm(vMapUv, 1., rD), nR = gaNrm(uR, 2., rR);
+ vec3 gNrm = mix(texture2D(normalMap, vMapUv).xyz * wB + nT * wT + nD * wD, nR, rk);
+ float gRgh = mix(texture2D(roughnessMap, vMapUv).g * wB + rT * wT + rD * wD, rR, rk);
+ vec4 sampledDiffuseColor = vec4(mix(texture2D(map, vMapUv).rgb * wB + gaS(gaD, uT, 0.).rgb * wT + gaS(gaD, vMapUv, 1.).rgb * wD, gaS(gaD, uR, 2.).rgb, rk), 1.);
+ sampledDiffuseColor.rgb *= .78 + .44 * gn;
  diffuseColor *= sampledDiffuseColor;`)
-    .replace('texture2D( normalMap, vNormalMapUv ).xyz', 'mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(rockN, vNormalMapUv * .5).xyz, rk)')
-    .replace('texture2D( roughnessMap, vRoughnessMapUv )', 'mix(texture2D(roughnessMap, vRoughnessMapUv), texture2D(rockR, vRoughnessMapUv * .5), rk)');
+    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'gNrm'))   // (the chunks are still #includes here)
+    .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'vec4(gRgh)'));
 }
 // Weathering for everything built in code: walls are never one clean colour. Mud splashed up the base
 // (ragged, ~0.4-0.8 m), dark rain streaks running down, and broad uneven grime, all in world space so
@@ -303,7 +315,7 @@ function trunkGeo(kind, h) {
 
 export function buildWorld(scene) {
   const mats = {};
-  Object.assign(ROCK, { d: tex('assets/tex/rock_d.jpg'), n: tex('assets/tex/rock_n.jpg', false), r: tex('assets/tex/rock_r.jpg', false) });
+  Object.assign(GROUND, { d: tex('assets/tex/groundatlas_d.jpg'), n: tex('assets/tex/groundatlas_n.jpg', false), m: vegMask() });
   mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
   mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
   mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
@@ -410,7 +422,7 @@ export function buildWorld(scene) {
   // undergrowth streamed in 16 m tiles round the player (deterministic per tile, so it is always the same)
   const twigG = new THREE.CylinderGeometry(.012, .02, 1, 4); twigG.rotateZ(Math.PI / 2);
   const streams = [
-    streamer(batch([grassGeo()], mats.grass, 121 * 22, false), 22, .7, 1.4, 101, 0),
+    streamer(batch([grassGeo()], mats.grass, 121 * 60, false), 60, .7, 1.4, 101, 0, .8, .37),
     streamer(batch([fernGeo(5)], mats.fern, 121 * 7, false), 7, .6, 1.2, 202, 0),
     streamer(batch([twigG], mats.litter, 121 * 11, false), 11, .3, 1.8, 303, 1),
   ];
@@ -418,7 +430,7 @@ export function buildWorld(scene) {
   return { colliders, treesNear, solids, updateLod, trees: [trunks.bm, crowns.bm, logs.bm] };   // trees: shadow casters (shadows.js)
 }
 
-function streamer(B, per, sMin, sMax, seed, twig) {
+function streamer(B, per, sMin, sMax, seed, twig, open = 0, shade = 1) {   // share kept in clearings (open: weeds grow back thicker in the light; never on roads, pads or water) and under the trees (shade)
   const T = 16, R = 5, W = 2 * R + 1, slot = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
   for (let k = 0; k < W * W; k++) { const ids = []; for (let i = 0; i < per; i++) { const id = B.bm.addInstance(B.ids[0]); B.bm.setVisibleAt(id, false); ids.push(id); } slot.push({ ti: 1e9, tj: 1e9, ids }); }
   return { update(px, pz) {
@@ -429,7 +441,7 @@ function streamer(B, per, sMin, sMax, seed, twig) {
       sl.ti = ni; sl.tj = nj; const r = mulberry(seed ^ Math.imul(ni, 73856093) ^ Math.imul(nj, 19349663));
       for (const id of sl.ids) {
         const x = (ni + r()) * T, z = (nj + r()) * T, sc = sMin + r() * (sMax - sMin), a = r() * 6.28, tilt = (r() - .5) * .2;
-        if (isClear(x, z) || Math.abs(x) > HALF - 2 || Math.abs(z) > HALF - 2) { B.bm.setVisibleAt(id, false); continue; }
+        const keep = r(); if ((isClear(x, z) ? isBare(x, z) || keep > open || slopeAt(x, z) > .7 : keep > shade) || Math.abs(x) > HALF - 2 || Math.abs(z) > HALF - 2) { B.bm.setVisibleAt(id, false); continue; }
         q.setFromEuler(e.set(twig ? tilt : 0, a, twig ? tilt : 0));
         m4.compose(p.set(x, heightAt(x, z) + (twig ? .015 : -.05), z), q, twig ? s.set(sc, 1 + sc * .6, 1 + sc * .6) : s.set(sc, sc, sc));
         B.bm.setMatrixAt(id, m4); B.bm.setVisibleAt(id, true);
