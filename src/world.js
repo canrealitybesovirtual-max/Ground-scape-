@@ -374,7 +374,7 @@ export function buildWorld(scene) {
   burnScars(scene);
   reedBeds(scene);
   buildCaves(scene, solids, pbrMat);
-  buildTrenches(scene, solids, pbrMat);
+  buildTrenches(scene, solids, pbrMat, mats.ground);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
   const GRID = 8, cellsOf = new Map(), colliders = [];

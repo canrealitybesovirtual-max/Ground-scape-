@@ -7,6 +7,9 @@
 | assets/tex/turf_{d,n,r}.jpg | Poly Haven "Grass Ground" (Charlotte Baglioni) | CC0 | PBR set: worn dry grass in the clearings |
 | assets/tex/chips_{d,n,r}.jpg | Poly Haven "Wood Chips" (eye-candy.xyz) | CC0 | PBR set: the Timber Yard chip pile |
 | assets/tex/burnt_{d,n,r}.jpg | Poly Haven "Burned Ground 01" (Rob Tuytel) | CC0 | PBR set: the crash site burn scar |
+| assets/tex/soilwall_{d,n,r}.jpg | Poly Haven "Excavated Soil Wall" (Amal Kumar) | CC0 | PBR set 1k: the bunker trenches' spade-cut earth walls |
+| assets/tex/oldplanks_{d,n,r}.jpg | Poly Haven "Old Planks 02" (Rob Tuytel) | CC0 | PBR set 1k: trench revetment boards and duckboards (one plank of the scan per board) |
+| assets/tex/wetmud_{d,n,r}.jpg | Poly Haven "Brown Mud 02" (Rob Tuytel) | CC0 | PBR set 1k: the trench floors |
 | assets/tex/duff_{d,n,r}.jpg | Poly Haven "Forest Ground 03" (Rob Tuytel) | CC0 | PBR set: pine-needle forest floor |
 | assets/tex/groundatlas_{d,n}.jpg | turf, duff and rock above | CC0 | packed by tools/make_ground_atlas.py (colour; normal xy + roughness) so the terrain shader stays within 16 textures |
 | assets/tex/gravel_{d,n,r}.jpg | Poly Haven "Gravel Road" | CC0 | PBR set, roads |

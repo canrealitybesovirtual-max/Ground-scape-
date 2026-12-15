@@ -11,7 +11,6 @@ import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 import { heightAt, LAKE_LEVEL, ROADS } from './terrain.js';
 import { slab } from './buildings.js';
-import { PARAPETS } from './trench.js';
 
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
 function member(add, k, a, b, sx, sz = sx) {   // a square member between two world points
@@ -65,7 +64,6 @@ export function buildPaths(add) {
     else if (it.t === 'p' && it.k === 'rail') /crane/.test(it.n) || (it.n === '' && A.id === 1) ? craneRail(add, pts) : track(add, pts, .75, 'planks', -.03);
     else if (it.t === 'o' && it.k === 'mast' && /lattice/.test(it.n)) mast(add, A.x + it.x, A.z + it.z, (SITES[A.id].items.filter(q => q.k === 'wire' && /guy/.test(q.n) || (q.k === 'wire' && q.n === '' && A.id === 3))).map(q => [A.x + q.pts[1][0], A.z + q.pts[1][1]]));
   }
-  for (const p of PARAPETS) sandbags(add, p, r, 3);   // the trenches' parapets: three courses on the outer lip
   track(add, MAP.narrow, .75, 'planks', -.03);
   railway(add, MAP.rail);
   powerLine(add, MAP.power);
