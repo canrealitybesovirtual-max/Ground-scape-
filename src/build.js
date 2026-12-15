@@ -19,20 +19,20 @@ import { slab, logGeo } from './buildings.js';
 
 const S = 3, H = 2.7, DOOR_W = .9, DOOR_H = 2.05, WIN = [1.05, 1.95, 1, 1.9], HALF = 1.1;   // side, storey, openings
 const AP = { sq: S / 2, tri: S / (2 * Math.sqrt(3)) };   // apothem: centre to edge
-// cost in carried items; hp in joules of bullet energy (a 7.62x54R round ~3.3 kJ, a 9 mm ~0.5 kJ)
+// cost in carried items (a bundle of boards covers ~6 m2: a wall is planked both sides on a stud frame); hp in joules of bullet energy (a 7.62x54R round ~3.3 kJ, a 9 mm ~0.5 kJ)
 export const PIECES = {
   floor: { n: 'Floor', cost: { boards: 3, nails: 1 }, hp: 90000, deck: 'sq' },
   floorTri: { n: 'Triangle floor', cost: { boards: 2, nails: 1 }, hp: 60000, deck: 'tri' },
   platform: { n: 'Platform on posts', cost: { boards: 4, nails: 1 }, hp: 80000, deck: 'sq' },
   wall: { n: 'Wall', cost: { boards: 3, nails: 1 }, hp: 60000, edge: true },
   doorway: { n: 'Doorway', cost: { boards: 2, nails: 1 }, hp: 50000, edge: true },
-  window: { n: 'Window', cost: { boards: 2, nails: 1 }, hp: 50000, edge: true },
-  half: { n: 'Half wall / railing', cost: { boards: 1, nails: 1 }, hp: 30000, edge: true },
+  window: { n: 'Window', cost: { boards: 3, nails: 1 }, hp: 50000, edge: true },
+  half: { n: 'Half wall / railing', cost: { boards: 2, nails: 1 }, hp: 30000, edge: true },
   door: { n: 'Door', cost: { boards: 1, nails: 1 }, hp: 30000 },
   stairs: { n: 'Stairs', cost: { boards: 3, nails: 1 }, hp: 50000 },
   ceiling: { n: 'Ceiling', cost: { boards: 3, nails: 1 }, hp: 70000, deck: 'sq' },
   ceilTri: { n: 'Triangle ceiling', cost: { boards: 2, nails: 1 }, hp: 50000, deck: 'tri' },
-  roof: { n: 'Iron roof', cost: { boards: 1, sheet: 2, nails: 1 }, hp: 40000 },
+  roof: { n: 'Iron roof', cost: { boards: 2, sheet: 6, nails: 1 }, hp: 40000 },   // 3 x 3 m of 1 x 2 m sheets, lapped: six, on purlins
   table: { n: 'Table', cost: { boards: 3, nails: 1 }, thing: true },   // furniture: placed by things.js on any level place
   chair: { n: 'Chair', cost: { boards: 1, nails: 1 }, thing: true },
   rack: { n: 'Shelf rack', cost: { sheet: 1, nails: 1 }, thing: true },
@@ -214,7 +214,12 @@ export function makeBuild(o) {
   const decksAt = y => B.list.filter(b => (isDeck(b.t) || b.t === 'roof') && Math.abs(b.y - y) < .3);   // a roof takes a ceiling's place
   const overlapsDeck = (sh, x, y, z) => decksAt(y).some(b => Math.hypot(b.x - x, b.z - z) < (AP[sh] + AP[PIECES[b.t].deck || 'sq']) * .93);
   const edgeAt = (x, y, z, f = isEdge) => B.list.find(b => f(b.t) && same(b, x, y, z));
-  const wallUnder = b => edgesOf(b).some(e => edgeAt(e.x, b.y - H, e.z, t => t === 'wall' || t === 'doorway' || t === 'window'));
+  const bearer = t => t === 'wall' || t === 'doorway' || t === 'window';
+  // a ceiling or roof rests on walls under two opposite sides (its joists span between them; a triangle on any two):
+  // one wall alone, or a deck hung off its neighbour, would be a 3 m cantilever of boards
+  const bears = (b, under) => { const w = edgesOf(b.t === 'roof' ? { ...b, t: 'ceiling' } : b).map(e => under(e.x, b.y - H, e.z));
+    return w.length === 4 ? (w[0] && w[2]) || (w[1] && w[3]) : w.filter(Boolean).length >= 2; };
+  const wallUnder = b => bears(b, (x, y, z) => !!edgeAt(x, y, z, bearer));
   // what holds a piece up, from the ground (floors, platforms) through what stands on them; the rest falls
   function supportedSet() {
     const ok = new Set(B.list.filter(b => b.t === 'floor' || b.t === 'floorTri' || b.t === 'platform'));
@@ -225,10 +230,7 @@ export function makeBuild(o) {
         if (isEdge(b.t)) s = [...ok].some(d => isDeck(d.t) && Math.abs(d.y - b.y) < .3 && edgesOf(d).some(e => near2(e, b.x, b.z, .25)));
         else if (b.t === 'door') s = [...ok].some(d => d.t === 'doorway' && same(d, b.x, b.y, b.z));
         else if (b.t === 'stairs') s = [...ok].some(d => isDeck(d.t) && same(d, b.x, b.y, b.z, .3));
-        else if (high(b.t)) {
-          s = edgesOf(b.t === 'roof' ? { ...b, t: 'ceiling' } : b).some(e => [...ok].some(w => (w.t === 'wall' || w.t === 'doorway' || w.t === 'window') && same(w, e.x, b.y - H, e.z)));
-          if (!s && b.t !== 'roof') s = [...ok].some(d => isDeck(d.t) && Math.abs(d.y - b.y) < .3 && edgesOf(d).some(e => edgesOf(b).some(f => near2(e, f.x, f.z, .25))));
-        }
+        else if (high(b.t)) s = bears(b, (x, y, z) => [...ok].some(w => bearer(w.t) && same(w, x, y, z)));
         if (s) { ok.add(b); more = true; }
       }
     }
@@ -302,6 +304,7 @@ export function makeBuild(o) {
         if (tr) no(Math.hypot(tr.x - q.x, tr.z - q.z) < R + tr.r ? 'A tree is in the way' : 'Tree branches are in the way');
         else if (o.solids.some(m => !m.userData.build && m.userData.c && Math.hypot(m.userData.c.x - q.x, m.userData.c.z - q.z) < m.userData.r + 1)) no('Too close to another building');
       }
+      if (high(t) && q.ok && !wallUnder({ t, x: q.x, y: q.y, z: q.z, r: q.r })) no(sh === 'tri' ? 'Needs walls under two of its sides' : 'Needs walls under two opposite sides');
       if (high(t) && B.list.some(b => b.t === 'stairs' && same(b, q.x, q.y - H, q.z, .3))) no('Stairs come up here: leave it open');
     } else if (isEdge(t)) { if (edgeAt(q.x, q.y, q.z)) no('There is a wall here'); }
     else if (t === 'door') { if (B.list.some(b => b.t === 'door' && same(b, q.x, q.y, q.z))) no('There is a door here'); }
