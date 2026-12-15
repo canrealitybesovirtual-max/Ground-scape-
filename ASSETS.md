@@ -41,6 +41,8 @@
 | assets/models/milbox.glb | Poly Haven "Old Military Crate" (Jack Mava) | CC0 | 4.1k tris |
 | assets/models/armory.glb | Poly Haven "Wooden Military Crate" (Prabhjinder Singh) | CC0 | 2k tris |
 | assets/models/safe.glb | BlenderKit "Old Rusty Metallic Safe" by Dennis Hafemann | Royalty Free | 1 m safe, 64k -> 15k tris (rivets sloppy-simplified), 256 px |
+| assets/models/well.glb | BlenderKit "Well" by Dovydas Alytas | Royalty Free | stone well, shingled roof, windlass; 22k tris, 256 px; chapel village |
+| assets/models/firewood.glb | BlenderKit "Photogrammetry Wood Logs Stack" by Guinter Ramos | Royalty Free | photogrammetry scan, 100k -> 6k tris, 512 px; trailer camp woodpile |
 | assets/models/generator.glb | Poly Haven "Portable Generator" | CC0 | 5.8k tris, at every generator spot |
 | needle spray cards | drawn in code (src/world.js) | own | the scan's twig sheet has no alpha |
 

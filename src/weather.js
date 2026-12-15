@@ -18,7 +18,7 @@ function spell(seed, i) {
 }
 
 export function makeWeather({ scene, solids, isPC }) {
-  const N = isPC ? 3200 : 1600, BOX = new THREE.Vector3(22, 14, 22), FALL = 7.5;   // drops 2-3 mm fall at ~7 m/s
+  const N = isPC ? 4000 : 2000, BOX = new THREE.Vector3(13, 9, 13), FALL = 7.5;   // drops 2-3 mm fall at ~7 m/s
   const U = { uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uFall: { value: FALL }, uT: { value: 0 }, uDrift: { value: new THREE.Vector2() } };
   // each streak: 4 corners (x: across, y: along the fall) and a random start in the box
   const pos = new Float32Array(N * 12), seed = new Float32Array(N * 12), idx = [];
@@ -40,12 +40,13 @@ export function makeWeather({ scene, solids, isPC }) {
   vec3 objectNormal = normalize(uCam - rainC);`)
       .replace('#include <begin_vertex>', `
   vec3 side = normalize(cross(rainD, objectNormal));
-  vec3 transformed = rainC + side * position.x * .004 + rainD * position.y * .38;   // a 4 mm, 0.38 m streak: the fall during the eye's ~1/20 s`);
+  vec3 transformed = rainC + side * position.x * .004 + rainD * position.y * (.22 + .2 * aSeed.x);   // a 4 mm streak, 0.2-0.4 m: the fall during the eye's ~1/20 s`);
   }, 'rain');
   const rain = new THREE.Mesh(g, mat); rain.frustumCulled = false; rain.renderOrder = 2; rain.visible = false; scene.add(rain);
 
   const W = { name: 'clear', cover: 0 }, ray = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), near = [];
   let coverT = 0, drift = new THREE.Vector2();
+  if (pin) WEATHER.wet = pin[1] > .05 ? 1 : 0;   // a pinned spell (tests) starts soaked
   W.update = (dt, worldSeed, hostMs, cam, sky) => {
     const i = Math.floor(hostMs / SPELL), a = spell(worldSeed, i - 1), b = spell(worldSeed, i), k = THREE.MathUtils.smoothstep(hostMs - i * SPELL, 0, BLEND);
     const gust = .85 + .15 * Math.sin(hostMs / 23e3) * Math.sin(hostMs / 7.1e3);   // showers come and go inside a spell

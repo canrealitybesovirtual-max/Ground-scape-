@@ -40,7 +40,7 @@ export const SITES = {
         : ({ t: 'b', n: 'Log house', x, z, w: 7, d: 9, r, h: 6, door: x < 0 ? 'E' : 'W', note: [1, 7].includes(i) ? 'rotten log house, attic · cellar cache' : 'rotten log house, attic' })),
     ...[[-34, -36], [38, 90]].map(([x, z]) => ({ t: 'o', k: 'loot', n: 'cellar cache (hatch in the floor)', x, z })),
     ...[[-40, -72], [-42, 4], [42, 54], [-36, 82]].map(([x, z]) => ({ t: 'b', n: 'Shed', x, z, w: 3, d: 4, h: 2.5 })),
-    { t: 'o', k: 'well', n: 'well', x: 4, z: 20 },
+    { t: 'o', k: 'well', n: 'well', x: 4, z: 20, r: .4, glb: 'well' },   // stone well with a shingled roof and windlass (scan-textured model)
     { t: 'p', k: 'fence', n: 'garden fences', pts: [[-48, -82], [-48, -26], [-16, -26]] }, { t: 'p', k: 'fence', n: '', pts: [[18, 4], [50, 4], [50, 66], [18, 66]] },
   ] },
   3: { ext: 160, items: [
@@ -106,6 +106,7 @@ export const SITES = {
     { t: 'b', n: 'Camp lodge (log cabin)', x: 30, z: 25, w: 11, d: 21, h: 8.5, door: 'W', glb: 'forest_cabin', s: 1.15, note: 'foreman\'s cabin, enterable (model in game)' },
     { t: 'b', n: 'Outhouse', x: -38, z: -4, w: 1.2, d: 1.2, h: 2.2 },
     { t: 'c', k: 'pile', n: 'firewood stack', x: 18, z: 36, r: 3 },
+    ...[0, 1, 2, 3, 4].flatMap(i => [0, 1].filter(t => !t || i < 4).map(t => ({ t: 'o', k: 'prop', n: '', x: 15.6 + i * .6 + t * .3, z: 36 + (i % 2) * .04, r: (i + t) % 2 ? Math.PI : 0, glb: 'firewood', lift: t * .42 }))),   // a woodpile of split logs, two tiers (photogrammetry scan)
     ...[[16.6, 36, .1], [17.5, 36.2, -.05], [18.4, 35.9, .12], [17.1, 36.1, 3.1, .52]].map(([x, z, r, y]) => ({ t: 'o', k: 'prop', n: '', x, z, r, s: 1.35, glb: 'logpile', lift: y || 0 })),   // split rounds stacked by the lodge
     { t: 'o', k: 'loot', n: 'low-value loot (trailers, tents)', x: -6, z: -26 },
     { t: 'p', k: 'road', n: 'logging road west (Logging road extract 120 m)', pts: [[50, -30], [10, -42], [-45, -38], [-120, 30]] },

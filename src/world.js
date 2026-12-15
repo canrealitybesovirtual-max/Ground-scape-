@@ -576,7 +576,7 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy', tanklid: 'iron', culvert: 'concrete', boulder: 'concrete', mossrocks: 'concrete', firepit: 'concrete', stump: 'logwall', tyre: 'rubber', barrel: 'metal' };
+const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', firewood: 'logwall', well: 'brickwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy', tanklid: 'iron', culvert: 'concrete', boulder: 'concrete', mossrocks: 'concrete', firepit: 'concrete', stump: 'logwall', tyre: 'rubber', barrel: 'metal' };
 // burn scars (crash site): scorched, ash-grey ground draped on the terrain, stretched along the line the burning wreck
 // slid in on (from the SW), its edge ragged and fading into the grass
 function burnScars(scene) {
