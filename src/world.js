@@ -8,6 +8,7 @@ import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
 import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
+import { CAVE_U, CAVE_GLSL, buildCaves } from './caves.js';
 import { buildPaths } from './paths.js';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
@@ -80,8 +81,10 @@ const GROUND = { d: null, n: null, m: null };
 function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js vegMask): pine-needle duff under the trees, worn dry grass in clearings, the bare scan on roads, pads and shores; rock on steep ground
   sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
-  sh.vertexShader = 'uniform sampler2D vegM; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vWXZ = (modelMatrix * vec4(position, 1.)).xz; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r;');
-  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg; uniform sampler2D gaD, gaN; uniform vec4 uHole[8];
+  sh.uniforms.uCaveA = CAVE_U.a; sh.uniforms.uCaveB = CAVE_U.b;   // cave mouths cut in the quarry faces
+  sh.vertexShader = 'uniform sampler2D vegM; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r;');
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY; uniform sampler2D gaD, gaN; uniform vec4 uHole[8];
+${CAVE_GLSL}
 // atlas tiles (tools/make_ground_atlas.py): k = 0 turf, 1 duff, 2 rock; 1024 px each with 64 px wrapped margins; the footprint capped at the margin
 vec2 gaUv(vec2 uv, float k) { return vec2((fract(uv.x) * 1024. + 64. + k * 1152.) / 3456., uv.y); }
 vec4 gaS(sampler2D t, vec2 uv, float k) { vec2 gx = dFdx(uv), gy = dFdy(uv); float l = max(length(gx), length(gy)); if (l > .06) { gx *= .06 / l; gy *= .06 / l; }
@@ -89,6 +92,7 @@ vec4 gaS(sampler2D t, vec2 uv, float k) { vec2 gx = dFdx(uv), gy = dFdy(uv); flo
 vec3 gaNrm(vec2 uv, float k, out float r) { vec4 n = gaS(gaN, uv, k); r = n.b; vec2 xy = n.rg * 2. - 1.; return vec3(n.rg, sqrt(max(0., 1. - dot(xy, xy))) * .5 + .5); }
 ` + sh.fragmentShader
     .replace('#include <map_fragment>', `for (int i = 0; i < 8; i++) if (vWXZ.x > uHole[i].x && vWXZ.x < uHole[i].z && vWXZ.y > uHole[i].y && vWXZ.y < uHole[i].w) discard;
+ if (inCave(vec3(vWXZ.x, vWY, vWXZ.y))) discard;
  float rk = smoothstep(.8, .6, normalize(vWN).y), gn = texture2D(map, vMapUv * .061 + .37).g;
  float vm = vVeg + (gn - .5) * .35 + (texture2D(map, vMapUv * .23).r - .5) * .15;   // ragged edges, not the 2 m mask cells
  float wB = smoothstep(.62, .82, vm), wD = 1. - smoothstep(.16, .36, vm), wT = 1. - wB - wD;
@@ -347,6 +351,7 @@ export function buildWorld(scene) {
   chipPiles(scene, solids);
   burnScars(scene);
   reedBeds(scene);
+  buildCaves(scene, solids, pbrMat);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
   const GRID = 8, cellsOf = new Map(), colliders = [];

@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { SITES } from './sites.js';
 import { heightAt, PADS } from './terrain.js';
 import { slab } from './buildings.js';
+import { caveAt } from './caves.js';
 
 const G = .5, H = 2.6, CW = 1, X0 = -27, Z0 = -25, NX = 108, NZ = 120;   // grid (area-local), corridor half width
 const RISE = .18, TREAD = .28, HEAD = -1.2;   // main stair, head 1.2 m in from the blockhouse's north wall
@@ -73,10 +74,11 @@ export function cellAt(x, z) {   // the bunker cell under a world point, or null
 }
 // the ground a point at height y stands on: the forest floor, except in a bunker shaft or below the surface in it
 export function groundAt(x, z, y = Infinity) {
-  const h = heightAt(x, z), u = cellAt(x, z); if (!u) return h;
+  const h = heightAt(x, z), u = cellAt(x, z);
+  if (!u) { const c = y < h ? caveAt(x, z) : null; return c && y < c.fl + c.H + .3 ? c.fl : h; }   // in a quarry cave: its floor
   return u.c.shaft || y < h - .8 ? u.y + u.c.fl - .05 : h;
 }
-export const underground = (x, y, z) => { const u = cellAt(x, z); return !!u && !u.c.shaft && y < heightAt(x, z) - .5; };
+export const underground = (x, y, z) => { const u = cellAt(x, z); return (u ? !u.c.shaft : !!caveAt(x, z)) && y < heightAt(x, z) - .5; };
 export const HOLES = UNDER.flatMap(U => {   // terrain openings (world rects x0, z0, x1, z1): the stair well and the hatch
   const p = U.plan, a = Math.min(p.zT, p.zT + p.dir * 1.4), b = Math.max(p.zT, p.zT + p.dir * 1.4);
   return [[U.ax - CW, U.az + HEAD, U.ax + CW, U.az + 2.6], [U.ax + p.hx - CW * .7, U.az + a, U.ax + p.hx + CW * .7, U.az + b]];
