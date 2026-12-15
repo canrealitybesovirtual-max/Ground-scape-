@@ -31,7 +31,7 @@
 | assets/models/container.glb | BlenderKit "Used Shipping Container" by Nikhil Mathavan | Royalty Free | 20 ft ISO container, 9.8k tris, 1024 px, fitted to 6.06 x 2.59 x 2.44 m; container yard |
 | assets/models/collapsed_house.glb | Gazebo Fuel "Collapsed House" (Open Robotics), converted from DAE | CC0 | already hollow; textures desaturated, 512 px (tools/restyle_glb.mjs) |
 | assets/models/forest_cabin.glb | BlenderKit "Forest Cabin" (3dquads blender) | CC0 | door, glass, props removed so it can be entered; door, glass and furniture removed, not simplified (5.6k tris: keeps the porch stairs and every wall); textures 512 px desaturated |
-| assets/models/survivor.glb | 3dassets.dev "Gorgehold Scout" (AI-made, 74-joint rig, idle / walk / run / grasp clips) | CC0 | other players' body; simplified 98k -> 25k tris, textures 512 px desaturated |
+| assets/models/survivor.glb | three.js examples "Soldier" (Mixamo character and Idle / Walk / Run clips, github.com/mrdoob/three.js, r170) | MIT (repo); Mixamo terms | other players' body; 11.4k tris, textures 512 px desaturated |
 | assets/models/pistol.glb | Poly Haven "Service Pistol" (Mateusz Sadek) | CC0 | variant A only; slide, trigger, magazine kept as parts; 12.4k tris, 1024 px desaturated |
 | assets/models/rifle.glb | Poly Haven "Bolt Action Rifle 7.62" (Mateusz Sadek) | CC0 | bolt, scope, trigger kept as parts; 15k tris, 1024 px desaturated |
 | assets/models/crate.glb | Poly Haven "Wooden Crate 02" (James Ray Cock, Jurita Burger) | CC0 | 1.9k tris, 512 px desaturated, normal + roughness kept (tools/restyle_glb.mjs) |

@@ -1,4 +1,4 @@
-// Other players: the restyled CC0 survivor (rigged, idle / walk / run), played back 100 ms behind the
+// Other players: the Mixamo soldier from the three.js examples (rigged, idle / walk / run), played back 100 ms behind the
 // host clock and interpolated between pose packets. Their flashlights come from a fixed pool of spot
 // lights that is always in the scene (adding lights at run time would recompile every shader).
 import * as THREE from 'three';
@@ -34,10 +34,10 @@ export function makeAvatars(scene) {
     if (a.model || !tpl) return;
     a.model = SkeletonUtils.clone(tpl.scene); a.root.add(a.model);
     // drawn only when in view (frustum culled); the bind-pose sphere is padded so a walking or crouching pose stays inside it
-    a.model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } if (o.name === 'scouthead') { a.head = o; a.headRest = o.quaternion.clone(); } });
-    const b = n => a.model.getObjectByName('scout' + n.replace('.', '')), wp = o => o.getWorldPosition(new THREE.Vector3());   // bones for a real crouch (knees and hips bend)
+    a.model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } if (o.name === 'mixamorigHead') { a.head = o; a.headRest = o.quaternion.clone(); } });
+    const b = n => a.model.getObjectByName('mixamorig' + n), wp = o => o.getWorldPosition(new THREE.Vector3());   // bones for a real crouch (knees and hips bend)
     a.model.updateMatrixWorld(true);
-    a.legs = ['L', 'R'].map(s => ({ thigh: b('upperleg01.' + s), shin: b('lowerleg01.' + s), foot: b('foot.' + s) })); a.spine = b('spine03');
+    a.legs = ['Left', 'Right'].map(s => ({ thigh: b(s + 'UpLeg'), shin: b(s + 'Leg'), foot: b(s + 'Foot') })); a.spine = b('Spine2');
     a.rest = [...a.legs.map(L => L.foot), a.spine].filter(Boolean).map(o => [o, o.quaternion.clone()]);   // bones the clips do not move: reset each frame
     a.legLen = wp(a.legs[0].thigh).distanceTo(wp(a.legs[0].shin)) + wp(a.legs[0].shin).distanceTo(wp(a.legs[0].foot));
     a.mixer = new THREE.AnimationMixer(a.model);
