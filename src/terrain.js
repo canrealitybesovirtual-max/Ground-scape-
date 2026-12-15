@@ -23,7 +23,7 @@ const world = (A, x, z) => [A.x + x, A.z + z];
 export const ROADS = [];
 for (const r of MAP.roads) ROADS.push({ pts: r, w: 6, k: 'road' });
 for (const t of MAP.tracks) ROADS.push({ pts: t, w: 3.2, k: 'track' });
-for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && (it.k === 'road' || it.k === 'track'))
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && (it.k === 'road' || it.k === 'track') && !/^snapped/.test(it.n))   // the crash's approach is broken trees (world.js), not a track
   ROADS.push({ pts: it.pts.map(([x, z]) => world(A, x, z)), w: it.k === 'road' ? 6 : 3.2, k: it.k });
 const resample = (pts, ds) => {
   const o = []; for (let i = 0; i < pts.length - 1; i++) {
@@ -129,6 +129,8 @@ for (const r of ROADS) for (const [x, z] of r.samp) { mark(x, z, r.w / 2 + 1.5);
 for (const [x, z] of resample(MAP.power, 3)) mark(x, z, 13);
 for (const st of STREAMS) for (const [x, z] of st.pts) { mark(x, z, st.half + 2); mark(x, z, st.half, 2); }
 for (const [x, z] of resample(MAP.rail, 3)) { mark(x, z, 4); mark(x, z, 2, 2); }
+for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.t === 'p' && it.k === 'path')   // footpaths: a trodden earth line under a 3 m gap in the trees
+  for (const [x, z] of resample(it.pts.map(([px, pz]) => world(A, px, pz)), 2)) { mark(x, z, 1.8); mark(x, z, 1.05, 2); }
 for (const [x, z] of resample(MAP.narrow, 3)) { mark(x, z, 4.5); mark(x, z, 1.2, 2); }   // a 9 m cut: spruce branches clear the loading gauge
 for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k === 'rail' && /narrow-gauge/.test(it.n))   // site spurs: the same cleared corridor and ballast
   for (const [x, z] of resample(it.pts.map(([px, pz]) => [A.x + px, A.z + pz]), 3)) { mark(x, z, 4.5); mark(x, z, 1.2, 2); }
