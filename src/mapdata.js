@@ -49,7 +49,10 @@ export function mapHeight(x, z) {
   let h = 12 + 4 * vn(x, z) + (fbm(x * .012 + 7, z * .012 + 3) - .5) * 9;   // rolling moraine: 5-15 m ridges and hollows
   h += 48 * g(x, z, -330, -330, 150) + 14 * g(x, z, 260, -360, 160);
   h += 30 / (1 + Math.exp((z + 440) / 18));                                  // northern cliffs
-  const dq = Math.hypot(x + 200, z - 40); h += dq < 95 ? -22 * (1 - (dq / 95) ** 2) : 6 * g(dq, 0, 105, 0, 18);   // quarry bowl and rim
+  const dq = Math.hypot(x + 200, z - 40);   // quarry: a flat floor 22 m down (r 60), walls cut in two benches (steep faces, a 4 m ledge), spoil rim
+  if (dq < 92) { const t = Math.max(0, (dq - 60 + 2.5 * (vn(x * 1.7, z * 1.7) - .5)) / 32), sm = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+    h += -22 * (1 - .45 * sm(0, .3, t) - .55 * sm(.42, .78, t)); }
+  h += 6 * g(dq, 0, 105, 0, 18);   // the spoil rim (everywhere: no step at the cut line)
   h -= 10 * g(x, z, -40, 255, 170);                                           // lake basin
   h -= 9 / (1 + Math.exp((455 - z) / 15));                                   // river valley
   return h;
