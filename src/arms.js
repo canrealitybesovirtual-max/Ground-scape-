@@ -114,7 +114,10 @@ export function makeArms(camera, matFn) {
     A.root.visible = !!gun; if (!gun) return;
     const h = W.guns[W.cur].holder; camera.updateMatrixWorld(true);
     _hl.copy(W.cur === 'pistol' ? LP : LR); if (W.cur === 'rifle') _hl.setPosition(forend);
-    if (W.task) { const t = W.task.t, k = Math.sin(Math.min(1, t / 1.1) * Math.PI); _hl.premultiply(_m2.makeTranslation(0, -.16 * k, .06 * k)); }   // to the belt and back
+    if (W.clip && W.task) {   // the captured pistol reload: the left hand's path on the gun (turned about where it holds)
+      _o.setFromMatrixPosition(_hl); _hl.premultiply(_m2.makeTranslation(-_o.x, -_o.y, -_o.z)).premultiply(_m2.makeRotationFromQuaternion(W.clip.l.q))
+        .premultiply(_m2.makeTranslation(_o.x + W.clip.l.p.x, _o.y + W.clip.l.p.y, _o.z + W.clip.l.p.z));
+    } else if (W.task) { const t = W.task.t, k = Math.sin(Math.min(1, t / 1.1) * Math.PI); _hl.premultiply(_m2.makeTranslation(0, -.16 * k, .06 * k)); }   // rifle: to the belt and back
     _hl.premultiply(h.matrixWorld);
     // rifle bolt: the right hand leaves the grip for the knob (lifted, back, forward, down) and returns
     const gn = W.guns[W.cur], kb = W.cur === 'rifle' ? Math.min(1, Math.max(gn.bolt, gn.boltRot) * 4) : 0;

@@ -26,6 +26,18 @@ export const gunIndex = t => TYPES.indexOf(t);
 
 // one shared load of both scans: the viewmodel and the other players' hands use it
 const loader = new GLTFLoader(), _loads = {};
+// PC pistol reloads, motion-captured: "FPS pistol animations" by Cransh (CC-BY 4.0, ASSETS.md), baked into this
+// pistol's frame (tools/bake_pistol_clips.py): the gun's move, and the left hand's and the magazine's moves on it
+export const CLIPS = {}; fetch('assets/anim/pistol.json').then(r => r.json()).then(j => Object.assign(CLIPS, j)).catch(() => {});
+const _ca = new THREE.Quaternion(), _cb = new THREE.Quaternion(), CLIP_POSE = { g: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, l: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, m: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
+export function clipAt(name, t) {   // the clip's pose at t (s), interpolated: { g, l, m } each { p, q } (holder frame)
+  const c = CLIPS[name], n = c.frames.length - 1, x = Math.min(n, Math.max(0, t * c.fps)), i = Math.min(n - 1, Math.floor(x)), k = x - i;
+  for (const key of ['g', 'l', 'm']) { const a = c.frames[i][key], b = c.frames[i + 1][key], o = CLIP_POSE[key];
+    o.p.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
+    o.q.slerpQuaternions(_ca.set(a[3], a[4], a[5], a[6]), _cb.set(b[3], b[4], b[5], b[6]), k); }
+  return CLIP_POSE;
+}
+const MAG_ROT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);   // holder <- pistol model (wrapGun)
 export function gunScene(type) {
   return _loads[type] ??= loader.loadAsync(GUNS[type].url).then(g => {
     g.scene.traverse(o => { if (o.isMesh) { const m = o.material; if (m.map) m.map.anisotropy = 4; o.material = psx(new THREE.MeshLambertMaterial({ map: m.map, color: m.color, transparent: m.transparent, alphaTest: m.transparent ? .5 : 0 })); } });
@@ -288,6 +300,17 @@ export function makeWeapons(o) {
       if (best <= 0) { o.msg('No loaded magazines'); return; }
       if (gn.magIn && gn.mag >= best) { o.msg('This magazine is the fullest'); return; }
       const mag = gn.holder.userData.parts.service_pistol_magazine_loaded;
+      if (!o.renderer.xr.isPresenting && CLIPS.reload) {   // PC: the captured reload (empty: the slide released at the end)
+        const name = gn.lock ? 'reloadEmpty' : 'reload', c = CLIPS[name], q0 = mag.quaternion.clone(), seat = mag.position.clone();
+        task([[.3, () => audio.mech('magOut')], [.47, () => { if (gn.magIn) o.inv.putMag(gn.mag); gn.mag = 0; gn.magIn = false; audio.mech('cloth'); }],
+          [1.12, () => { gn.mag = Math.max(0, o.inv.takeMag()); gn.magIn = true; audio.mech('magIn'); }],
+          ...(gn.lock ? [[1.31, () => { gn.lock = false; gn.slide = 0; gn.mag--; gn.chamber = 'live'; audio.mech('slide'); }]] : []), [c.dur, () => {}]]);
+        W.task.anim = t => { const P = W.clip = clipAt(name, t);   // the old magazine drops away, the new one comes up from the belt in the left hand
+          mag.visible = t < .47 || t > .57; mag.position.copy(P.m.p).applyQuaternion(_cb.copy(MAG_ROT).invert()).add(seat);
+          mag.quaternion.copy(MAG_ROT).invert().multiply(P.m.q).multiply(MAG_ROT).multiply(q0); };
+        W.task.end = () => { W.clip = null; mag.visible = true; mag.position.copy(seat); mag.quaternion.copy(q0); };
+        return;
+      }
       task([[0, () => audio.mech('magOut')], [.45, () => { mag.visible = false; if (gn.magIn) o.inv.putMag(gn.mag); gn.mag = 0; gn.magIn = false; audio.mech('cloth'); }],
         [1.3, () => { mag.visible = true; gn.mag = Math.max(0, o.inv.takeMag()); gn.magIn = true; audio.mech('magIn'); }],
         [gn.lock ? 1.75 : 1.55, () => { if (gn.lock) { gn.lock = false; gn.slide = 0; gn.mag--; gn.chamber = 'live'; audio.mech('slide'); } }]]);
@@ -364,6 +387,7 @@ export function makeWeapons(o) {
     h.rotation.copy(_e);
     h.position.z += r.z; h.position.y += -(1 - W.draw) * .35 + bob * .006 * (1 - W.aim * .6); h.position.x += P.moving ? Math.sin(P.bob) * .008 * (1 - W.aim) : 0;
     h.rotation.x -= (1 - W.draw) * 1.1;
+    if (W.clip && W.task) { h.position.add(_v.copy(W.clip.g.p).applyQuaternion(h.quaternion)); h.quaternion.multiply(W.clip.g.q); }   // the captured reload moves the gun
     if (W.cur === 'rifle' && W.aim > .92) h.visible = false;   // the eye is at the scope: the 3.5x picture replaces the gun
   };
   W.scoped = () => W.cur === 'rifle' && W.aim > .92;
