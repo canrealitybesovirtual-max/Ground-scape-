@@ -78,13 +78,20 @@ const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/
 // forest floor: rock shows through where the ground is steep (cliffs, the quarry, cuttings); a low-frequency
 // tint from the same scan breaks up its 3 m repeat
 const GROUND = { d: null, n: null, m: null };
+// culverts: the scanned 1.94 m sections laid end to end; the ground inside each pipe is cut away (terrain shader) so its bore is open
+const CV_SEG = 5.66 * CULVERT_R / .969, cvN = c => Math.max(1, Math.round(c.len / CV_SEG));
+const CV_U = { a: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.x, c.z, c.dx, c.dz) : new THREE.Vector4(); }) },
+  b: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.y, cvN(c) * CV_SEG * .4975 + .3, CULVERT_R * .97, 0) : new THREE.Vector4(); }) } };
 function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js vegMask): pine-needle duff under the trees, worn dry grass in clearings, the bare scan on roads, pads and shores; rock on steep ground
   sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
   sh.uniforms.uCaveA = CAVE_U.a; sh.uniforms.uCaveB = CAVE_U.b;   // cave mouths cut in the quarry faces
+  sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b;
   sh.vertexShader = 'uniform sampler2D vegM; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r;');
-  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY; uniform sampler2D gaD, gaN; uniform vec4 uHole[8];
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4];
 ${CAVE_GLSL}
+bool inCulvert(vec3 p) { for (int i = 0; i < 4; i++) { if (uCvB[i].z < .1) continue; vec2 d = p.xz - uCvA[i].xy; if (abs(dot(d, uCvA[i].zw)) > uCvB[i].y) continue;
+  float b = d.x * uCvA[i].w - d.y * uCvA[i].z, v = p.y - uCvB[i].x; if (b * b + v * v < uCvB[i].z * uCvB[i].z) return true; } return false; }
 // atlas tiles (tools/make_ground_atlas.py): k = 0 turf, 1 duff, 2 rock; 1024 px each with 64 px wrapped margins; the footprint capped at the margin
 vec2 gaUv(vec2 uv, float k) { return vec2((fract(uv.x) * 1024. + 64. + k * 1152.) / 3456., uv.y); }
 vec4 gaG(vec2 uv) { vec2 gx = dFdx(uv), gy = dFdy(uv); float l = max(length(gx), length(gy)); if (l > .06) { gx *= .06 / l; gy *= .06 / l; } return vec4(gx, gy) * vec4(1024. / 3456., 1., 1024. / 3456., 1.); }
@@ -94,7 +101,7 @@ vec3 gaN3(vec4 n, out float r) { r = n.b; vec2 xy = n.rg * 2. - 1.; return vec3(
 vec3 gaNrm(vec2 uv, float k, out float r) { return gaN3(gaS(gaN, uv, k), r); }
 ` + sh.fragmentShader
     .replace('#include <map_fragment>', `for (int i = 0; i < 8; i++) if (vWXZ.x > uHole[i].x && vWXZ.x < uHole[i].z && vWXZ.y > uHole[i].y && vWXZ.y < uHole[i].w) discard;
- if (inCave(vec3(vWXZ.x, vWY, vWXZ.y))) discard;
+ if (inCave(vec3(vWXZ.x, vWY, vWXZ.y)) || inCulvert(vec3(vWXZ.x, vWY, vWXZ.y))) discard;
  float rk = smoothstep(.8, .6, normalize(vWN).y), gn = texture2D(map, vMapUv * .061 + .37).g;
  float vm = vVeg + (gn - .5) * .35 + (texture2D(map, vMapUv * .23).r - .5) * .15;   // ragged edges, not the 2 m mask cells
  float wB = smoothstep(.62, .82, vm), wD = 1. - smoothstep(.16, .36, vm), wT = 1. - wB - wD;
@@ -627,9 +634,9 @@ function loadModels(scene, solids) {
   }));
   // culvert pipes under the road embankments where they cross the creek (terrain.js CULVERTS): scanned concrete
   // pipe sections laid end to end along the stream, invert just under the water
-  const SEG = 5.66 * CULVERT_R / .969, O = { x: 0, z: 0 };
-  for (const c of CULVERTS) { const n = Math.ceil(c.len / SEG); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * SEG * .995;
-    loose.push({ A: O, it: { glb: 'culvert', x: c.x + c.dx * o, z: c.z + c.dz * o, r: -Math.atan2(c.dx, c.dz) + (i % 2) * Math.PI, s: CULVERT_R / .969 }, y: c.y + .05 }); } }
+  const O = { x: 0, z: 0 };
+  for (const c of CULVERTS) { const n = cvN(c); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * CV_SEG * .995;
+    loose.push({ A: O, it: { glb: 'culvert', x: c.x + c.dx * o, z: c.z + c.dz * o, r: -Math.atan2(c.dx, c.dz) + (i % 2) * Math.PI, s: CULVERT_R / .969, dim: .55 }, y: c.y + .05 }); } }   // dim: silt and algae on the old concrete
   for (const L of LANDMARKS) for (const q of L.items) loose.push({ A: O, it: { ...q, x: L.x + q.dx, z: L.z + q.dz }, y: Math.min(...[[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].map(([u, v]) => heightAt(L.x + q.dx + u * (q.s || 1), L.z + q.dz + v * (q.s || 1)))) + (q.lift || 0) });
   for (const P of [...PADS, ...loose]) {
     const it = P.it; if (!it.glb) continue;
@@ -639,7 +646,7 @@ function loadModels(scene, solids) {
       const root = g.scene.clone(true);
       root.traverse(o => {
         if (!o.isMesh) return;
-        o.material = gltfMat(o.material, THREE.DoubleSide); o.material.vertexColors = !!o.geometry.attributes.color;   // the wreck's soot is in its vertex colours
+        o.material = gltfMat(o.material, THREE.DoubleSide); o.material.vertexColors = !!o.geometry.attributes.color; if (it.dim) o.material.color.multiplyScalar(it.dim);   // the wreck's soot is in its vertex colours
         o.userData.mk = GLB_PEN[it.glb] || 'metal';   // rounds: the models are surfaces, so a wall or skin thickness per model (weapons.js)
         solids.push(o);
       });

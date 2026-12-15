@@ -100,7 +100,7 @@ for (const [pts, half, depth] of [[MAP.river, 4, 1.3], [MAP.creek, 1.5, .6]]) {
 export const CULVERT_R = .63;   // pipe radius (the scanned 1.94 m pipe at 0.65)
 export const CULVERTS = [];
 for (const r of ROADS) {
-  const p = resample(r.pts, 2), raw = p.map(([x, z]) => heightAt(x, z));
+  const c0 = CULVERTS.length, p = resample(r.pts, 2), raw = p.map(([x, z]) => heightAt(x, z));
   const t = raw.map((_, s) => { let a = 0, n = 0; for (let k = Math.max(0, s - 10); k <= Math.min(raw.length - 1, s + 10); k++) { a += raw[k]; n++; } return a / n; });
   for (const st of STREAMS) {
     let best = null; st.pts.forEach(([x, z], s) => p.forEach(([a, b], k) => { const d = Math.hypot(x - a, z - b); if (d < 3 && (!best || d < best.d)) best = { d, s, k }; }));
@@ -113,6 +113,10 @@ for (const r of ROADS) {
     CULVERTS.push({ x: p[k][0], z: p[k][1], dx: sp[0] / sl, dz: sp[1] / sl, y: water - .15 + CULVERT_R, len: 2 * half / sin + 1.5 });
   }
   band(p, t, r.w / 2 + .5, r.k === 'road' ? 5 : 3);
+  for (const c of CULVERTS.slice(c0)) {   // the pipe runs out to where the fill falls below its lower half: the ends stand proud of the bank, open to the water
+    const run = sg => { let d = 0; while (d < 40 && heightAt(c.x + c.dx * sg * (d + .25), c.z + c.dz * sg * (d + .25)) > c.y - CULVERT_R * .5) d += .25; return d; };
+    const a = run(-1), b = run(1); c.x += c.dx * (b - a) / 2; c.z += c.dz * (b - a) / 2; c.len = a + b + .3;
+  }
   r.samp = p;
 }
 // building pads: each footprint levelled to its mean ground height, banks blended over 3 m
