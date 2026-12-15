@@ -9,6 +9,7 @@ import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF, 
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
 import { CAVE_U, CAVE_GLSL, buildCaves } from './caves.js';
+import { waterMaterial, waterPatch } from './water.js';
 import { buildPaths } from './paths.js';
 import { MAP } from './mapdata.js';
 import { SITES, LANDMARKS } from './sites.js';
@@ -338,7 +339,8 @@ export function buildWorld(scene) {
   mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
   mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
   mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
-  mats.water = psx(new THREE.MeshStandardMaterial({ color: 0x0a0e14, roughness: .08, metalness: 0, side: THREE.DoubleSide }));   // still black water: only reflections of lights
+  mats.water = psx(waterMaterial(), 0, 0, waterPatch(false), 'water');   // lake and pools: wind ripples (water.js)
+  mats.stream = psx(waterMaterial(), 0, 0, waterPatch(true), 'stream');   // the creek: ripples carried by the current
   mats.bark = psx(pbr('bark', { n: 1.4 }), .0011);
   mats.litter = psx(pbr('bark', { n: 1.4 }));   // twigs and logs on the ground: no sway
   mats.logs = psx(pbr('planks', { color: 0x9a948c, n: 1.5 }));   // weathered round logs, grain along each log

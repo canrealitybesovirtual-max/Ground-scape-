@@ -167,6 +167,12 @@ export function vegMask() {   // the mask for the ground shader: 0 forest floor,
 export function isBare(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] === 2; }
 export function slopeAt(x, z) { return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2; }
 
+// the final heightfield as a half-float texture (water shader: depth under the surface per pixel); u = (x + EXT) / (2 EXT)
+export function heightTexture() {
+  const t = new THREE.DataTexture(Uint16Array.from(H, THREE.DataUtils.toHalfFloat), N, N, THREE.RedFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
+}
+
 // ---------- meshes: ground chunks (100 m, culled), lake and stream water, road and track surfaces ----------
 export function buildTerrain(scene, mats) {
   const CH = 100, cells = CH / STEP, group = new THREE.Group(); group.name = 'terrain';
@@ -187,18 +193,19 @@ export function buildTerrain(scene, mats) {
   scene.add(new THREE.Mesh(lg, mats.water));
   for (const P of POOLS) { const pg = new THREE.CircleGeometry(P.r, 40); pg.rotateX(-Math.PI / 2); pg.translate(P.x, P.lvl, P.z); scene.add(new THREE.Mesh(pg, mats.water)); }   // the bank hides the circle's edge
   // ribbons: streams at their level, roads 4 cm over the graded bed
-  const ribbon = (pts, half, yOf, mat) => {
-    const pos = [], idx = [], uv = []; let L = 0;
+  const ribbon = (pts, half, yOf, mat, flow = 0) => {   // flow: +-1 downstream along the points (water: ripples carried by the current)
+    const pos = [], idx = [], uv = [], fl = []; let L = 0;
     pts.forEach(([x, z], s) => {
       const [ax, az] = pts[Math.max(0, s - 1)], [bx, bz] = pts[Math.min(pts.length - 1, s + 1)], tl = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / tl, nz = (bx - ax) / tl;
       if (s) L += Math.hypot(x - pts[s - 1][0], z - pts[s - 1][1]);
-      for (const sd of [-1, 1]) { const px = x + nx * half * sd, pz = z + nz * half * sd; pos.push(px, yOf(px, pz, s), pz); uv.push(sd * half / 3, L / 3); }
+      for (const sd of [-1, 1]) { const px = x + nx * half * sd, pz = z + nz * half * sd; pos.push(px, yOf(px, pz, s), pz); uv.push(sd * half / 3, L / 3); fl.push((bx - ax) / tl * flow, (bz - az) / tl * flow); }
       if (s) { const a = s * 2 - 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    if (flow) g.setAttribute('aFlow', new THREE.Float32BufferAttribute(fl, 2));
     g.setIndex(idx); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, mat));
   };
-  for (const st of STREAMS) ribbon(st.pts, st.half * 1.15, (x, z, s) => st.lvl[s], mats.water);
+  for (const st of STREAMS) ribbon(st.pts, st.half * 1.9, (x, z, s) => st.lvl[s], mats.stream, st.lvl[0] >= st.lvl[st.lvl.length - 1] ? 1 : -1);
   for (const r of ROADS) ribbon(r.samp, r.w / 2, (x, z) => heightAt(x, z) + .04, r.k === 'road' ? mats.road : mats.track);
   return group;
 }
