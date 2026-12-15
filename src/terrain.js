@@ -164,6 +164,16 @@ export function vegMask() {   // the mask for the ground shader: 0 forest floor,
   const d = new Uint8Array(MC * MC); for (let i = 0; i < d.length; i++) d[i] = CLEAR[i] * 127;
   const t = new THREE.DataTexture(d, MC, MC, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
+// water level near the shores (2 m cells, -100 where no water within reach): the ground shader darkens and wets the bank
+export function waterLevelMap() {
+  const L = new Float32Array(MC * MC).fill(-100), D = new Float32Array(MC * MC).fill(1e9);
+  const stamp = (x, z, r, lvl) => { for (let j = mi(z - r); j <= mi(z + r); j++) for (let i = mi(x - r); i <= mi(x + r); i++) {
+    if (i < 0 || j < 0 || i >= MC || j >= MC) continue; const d = Math.hypot(i * 2 - HALF + 1 - x, j * 2 - HALF + 1 - z); if (d <= r && d < D[j * MC + i]) { D[j * MC + i] = d; L[j * MC + i] = lvl; } } };
+  for (const st of STREAMS) st.pts.forEach(([x, z], s) => stamp(x, z, st.half * 1.9 + 4, st.lvl[s]));
+  for (const P of POOLS) stamp(P.x, P.z, P.r + 5, P.lvl);
+  { const xs = LAKE.map(p => p[0]), zs = LAKE.map(p => p[1]); for (let z = Math.min(...zs) - 6; z < Math.max(...zs) + 6; z += 2) for (let x = Math.min(...xs) - 6; x < Math.max(...xs) + 6; x += 2) if (heightAt(x, z) < LAKE_LEVEL + 1.5) stamp(x, z, 1.5, LAKE_LEVEL); }
+  const t = new THREE.DataTexture(Uint16Array.from(L, THREE.DataUtils.toHalfFloat), MC, MC, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+}
 export function isBare(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] === 2; }
 export function slopeAt(x, z) { return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2; }
 

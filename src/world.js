@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
-import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL, CULVERTS, CULVERT_R } from './terrain.js';
+import { heightAt, isClear, isBare, vegMask, waterLevelMap, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL, CULVERTS, CULVERT_R } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
 import { CAVE_U, CAVE_GLSL, buildCaves } from './caves.js';
@@ -78,18 +78,18 @@ const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/
   roughnessMap: tex(`assets/tex/${name}_r.jpg`, false), metalness: 0, normalScale: new THREE.Vector2(o.n ?? 1, o.n ?? 1), color: o.color ?? 0xffffff, side: o.side ?? THREE.FrontSide });
 // forest floor: rock shows through where the ground is steep (cliffs, the quarry, cuttings); a low-frequency
 // tint from the same scan breaks up its 3 m repeat
-const GROUND = { d: null, n: null, m: null };
+const GROUND = { d: null, n: null, m: null, w: null };
 // culverts: the scanned 1.94 m sections laid end to end; the ground inside each pipe is cut away (terrain shader) so its bore is open
 const CV_SEG = 5.66 * CULVERT_R / .969, cvN = c => Math.max(1, Math.round(c.len / CV_SEG));
 const CV_U = { a: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.x, c.z, c.dx, c.dz) : new THREE.Vector4(); }) },
   b: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.y, cvN(c) * CV_SEG * .4975 + .3, CULVERT_R * .97, 0) : new THREE.Vector4(); }) } };
 function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js vegMask): pine-needle duff under the trees, worn dry grass in clearings, the bare scan on roads, pads and shores; rock on steep ground
-  sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m };
+  sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m }; sh.uniforms.watL = { value: GROUND.w };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
   sh.uniforms.uCaveA = CAVE_U.a; sh.uniforms.uCaveB = CAVE_U.b;   // cave mouths cut in the quarry faces
   sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b;
-  sh.vertexShader = 'uniform sampler2D vegM; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r;');
-  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4];
+  sh.vertexShader = 'uniform sampler2D vegM, watL; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r; vWet = texture2D(watL, (vWXZ + 500.) / 1000.).r - vWY;');   // vWet: water level over this point (linear over a triangle: exact per pixel)
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4];
 ${CAVE_GLSL}
 bool inCulvert(vec3 p) { for (int i = 0; i < 4; i++) { if (uCvB[i].z < .1) continue; vec2 d = p.xz - uCvA[i].xy; if (abs(dot(d, uCvA[i].zw)) > uCvB[i].y) continue;
   float b = d.x * uCvA[i].w - d.y * uCvA[i].z, v = p.y - uCvB[i].x; if (b * b + v * v < uCvB[i].z * uCvB[i].z) return true; } return false; }
@@ -118,6 +118,8 @@ vec3 gaNrm(vec2 uv, float k, out float r) { return gaN3(gaS(gaN, uv, k), r); }
  float gRgh = mix(texture2D(roughnessMap, vMapUv).g * wB + rT * wT + rD * wD, rR, rk);
  vec4 sampledDiffuseColor = vec4(mix(texture2D(map, vMapUv).rgb * wB + gaS(gaD, uT, 0.).rgb * wT + gaS(gaD, vMapUv, 1.).rgb * wD, cR, rk), 1.);
  sampledDiffuseColor.rgb *= .78 + .44 * gn;
+ float gWet = vWet > -50. ? smoothstep(-.5, -.04, vWet + (gn - .5) * .18) : 0.;   // the bank soaked to ~0.4 m over the water, ragged; under it all wet
+ sampledDiffuseColor.rgb *= 1. - .48 * gWet; gRgh = mix(gRgh, gRgh * .3, gWet);   // water fills the pores: darker, glossy
  diffuseColor *= sampledDiffuseColor;`)
     .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'gNrm'))   // (the chunks are still #includes here)
     .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'vec4(gRgh)'));
@@ -335,7 +337,7 @@ function trunkGeo(kind, h) {
 
 export function buildWorld(scene) {
   const mats = {};
-  Object.assign(GROUND, { d: tex('assets/tex/groundatlas_d.jpg'), n: tex('assets/tex/groundatlas_n.jpg', false), m: vegMask() });
+  Object.assign(GROUND, { d: tex('assets/tex/groundatlas_d.jpg'), n: tex('assets/tex/groundatlas_n.jpg', false), m: vegMask(), w: waterLevelMap() });
   mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
   mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
   mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
