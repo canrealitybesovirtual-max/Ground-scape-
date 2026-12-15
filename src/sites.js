@@ -176,3 +176,20 @@ export const SITES = {
     { t: 'o', k: 'loot', n: 'depot office', x: -60, z: -48 },
   ] },
 };
+
+// landmarks in the forest between the sites (world coordinates): something to find and to fix your place by on
+// the paper map. Every piece is a photo-scanned model (ASSETS.md). items: glb, offset from the spot, scale, yaw, lift
+export const LANDMARKS = [
+  // glacial erratics: a lone boulder the size of a car, mossy stones round it (the moraine country left them)
+  ...[[-50, -50, .4], [390, -230, 2.1], [-390, 0, 4.2]].map(([x, z, r]) => ({ k: 'boulder', n: 'erratic boulder', x, z, r, clear: 5,
+    items: [{ glb: 'boulder', dx: 0, dz: 0, s: 3, r, lift: -.35 }, { glb: 'mossrocks', dx: 3.5 * Math.cos(r), dz: 3.5 * Math.sin(r), s: .45, r: r + 1, lift: -.1 }] })),
+  // hunters' fire: a ring of stones, two stumps to sit on, an old drum
+  ...[[130, 320, 1.1], [-80, -390, 3.6]].map(([x, z, r]) => ({ k: 'fire', n: "hunters' fire", x, z, r, clear: 6,
+    items: [{ glb: 'firepit', dx: 0, dz: 0, s: 1 }, { glb: 'stump', dx: 1.7 * Math.cos(r), dz: 1.7 * Math.sin(r), s: .75, r }, { glb: 'stump', dx: 1.6 * Math.cos(r + 2.3), dz: 1.6 * Math.sin(r + 2.3), s: .7, r: r + 2 },
+      { glb: 'barrel', dx: 2.8 * Math.cos(r - 1.4), dz: 2.8 * Math.sin(r - 1.4), s: 1, r }] })),
+  // dumped by a logging track: worn tyres, drums, a spare culvert pipe
+  ...[[-260, -190, .3], [240, -140, 2.5], [-210, 340, 5.1]].map(([x, z, r]) => ({ k: 'dump', n: 'dumped tyres and drums', x, z, r, clear: 6,
+    items: [{ glb: 'culvert', dx: 0, dz: 0, s: .55, r, lift: .58 },
+      ...[[2.2, .4, 0], [2.5, -.3, 1.4], [-2.4, .9, .6], [1.8, 2.1, 2.2]].map(([u, v, a]) => ({ glb: 'tyre', dx: u * Math.cos(r) - v * Math.sin(r), dz: u * Math.sin(r) + v * Math.cos(r), s: 1, r: r + a, rx: Math.PI / 2, lift: .13 })),
+      ...[[-1.6, -1.8, 0], [-2.3, -1.2, 1]].map(([u, v, a]) => ({ glb: 'barrel', dx: u * Math.cos(r) - v * Math.sin(r), dz: u * Math.sin(r) + v * Math.cos(r), s: 1, r: r + a }))] })),
+];

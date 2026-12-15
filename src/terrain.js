@@ -4,7 +4,7 @@
 // Rule (owner): the map is never flat; levelling only under buildings and road beds.
 import * as THREE from 'three';
 import { MAP, mapHeight, smoothPath, fbm } from './mapdata.js';
-import { SITES } from './sites.js';
+import { SITES, LANDMARKS } from './sites.js';
 
 export const HALF = 500, EXT = 600, STEP = 2.5, N = Math.round(EXT * 2 / STEP) + 1;
 const H = new Float32Array(N * N);
@@ -94,10 +94,24 @@ for (const [pts, half, depth] of [[MAP.river, 4, 1.3], [MAP.creek, 1.5, .6]]) {
   band(p, lvl.map(l => l - depth), half, half * 1.6, 'carve');
   STREAMS.push({ pts: p, lvl, half });
 }
-// road beds: the road follows the ground smoothed over ~40 m (real grading), shoulders blend back
+// road beds: the road follows the ground smoothed over ~40 m (real grading), shoulders blend back.
+// Where one crosses the creek it rides an embankment over a concrete culvert pipe (CULVERTS: world.js lays the
+// pipes): the grade dips or rises to 0.6 m of cover over the pipe, at most 5 m of fill, over +-30 m.
+export const CULVERT_R = .63;   // pipe radius (the scanned 1.94 m pipe at 0.65)
+export const CULVERTS = [];
 for (const r of ROADS) {
   const p = resample(r.pts, 2), raw = p.map(([x, z]) => heightAt(x, z));
   const t = raw.map((_, s) => { let a = 0, n = 0; for (let k = Math.max(0, s - 10); k <= Math.min(raw.length - 1, s + 10); k++) { a += raw[k]; n++; } return a / n; });
+  for (const st of STREAMS) {
+    let best = null; st.pts.forEach(([x, z], s) => p.forEach(([a, b], k) => { const d = Math.hypot(x - a, z - b); if (d < 3 && (!best || d < best.d)) best = { d, s, k }; }));
+    if (!best) continue;
+    const { s, k } = best, q = st.pts, sp = [q[Math.min(q.length - 1, s + 2)][0] - q[Math.max(0, s - 2)][0], q[Math.min(q.length - 1, s + 2)][1] - q[Math.max(0, s - 2)][1]], sl = Math.hypot(...sp);
+    const rd = [p[Math.min(p.length - 1, k + 2)][0] - p[Math.max(0, k - 2)][0], p[Math.min(p.length - 1, k + 2)][1] - p[Math.max(0, k - 2)][1]], rl = Math.hypot(...rd);
+    const water = st.lvl[s], top = Math.max(water + .15 + 2 * CULVERT_R + .6, t[k] - 5);
+    for (let j = 0; j < t.length; j++) { const w = 1 - smooth01((Math.abs(j - k) * 2 - 6) / 24); if (w > 0) t[j] += (top - t[j]) * w; }
+    const sin = Math.max(.5, Math.abs(sp[0] * rd[1] - sp[1] * rd[0]) / sl / rl), half = r.w / 2 + .5 + (r.k === 'road' ? 5 : 3);
+    CULVERTS.push({ x: p[k][0], z: p[k][1], dx: sp[0] / sl, dz: sp[1] / sl, y: water - .15 + CULVERT_R, len: 2 * half / sin + 1.5 });
+  }
   band(p, t, r.w / 2 + .5, r.k === 'road' ? 5 : 3);
   r.samp = p;
 }
@@ -138,6 +152,7 @@ for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k =
 for (const P of PADS) { mark(P.A.x + P.it.x, P.A.z + P.it.z, Math.hypot(P.it.w, P.it.d) / 2 + 2); const it = P.it, c = Math.cos(it.r || 0), sn = Math.sin(it.r || 0), cx = P.A.x + it.x, cz = P.A.z + it.z;   // the footprint itself bare (floors, inside)
   for (let u = -it.w / 2 - 1; u <= it.w / 2 + 1; u += 1.5) for (let v = -it.d / 2 - 1; v <= it.d / 2 + 1; v += 1.5) mark(cx + u * c - v * sn, cz + u * sn + v * c, 1.1, 2); }
 for (const sp of MAP.spawns) mark(sp.x, sp.z, 7, 2);
+for (const L of LANDMARKS) mark(L.x, L.z, L.clear);   // no tree grows through a boulder or a fire ring
 for (const P of POOLS) mark(P.x, P.z, P.r, 2);
 for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) if (it.k === 'pit' && /floor/.test(it.n)) mark(A.x + it.x, A.z + it.z, it.r * .92, 2);   // a working quarry floor: blasted rock and gravel, nothing grows   // spawn points: a small open spot
 export function isClear(x, z) { const i = mi(x), j = mi(z); return i < 0 || j < 0 || i >= MC || j >= MC || CLEAR[j * MC + i] > 0; }

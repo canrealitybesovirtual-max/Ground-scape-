@@ -4,7 +4,7 @@
 // Your position is marked (user) the way a walker knows it: read off a landmark when you stand by one, else carried on
 // by compass and pace count (NAV), drifting with distance walked, drawn as a pencil circle that grows until the next landmark.
 import { MAP, mapHeight, smoothPath } from './mapdata.js';
-import { SITES } from './sites.js';
+import { SITES, LANDMARKS } from './sites.js';
 
 const W = 2400, H = 1600, M0 = 50, S = 1.5, SZ = 1000 * S;   // map square 1500 px = 1000 m
 const X = x => M0 + (x + 500) * S, Y = z => M0 + (z + 500) * S;
@@ -36,7 +36,7 @@ export function drawYou(out, base, x, z, yaw, rad = 0) {
 }
 // where you think you are: a fix by any building or site on the sheet (within 30 m), then dead reckoning. Each leg has its own
 // compass error (up to 4 deg) and pace-count error (up to 5 %), so the estimate drifts a few metres per hundred walked
-const MARKS = MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.t === 'b').map(it => [A.x + it.x, A.z + it.z]));
+const MARKS = [...MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.t === 'b').map(it => [A.x + it.x, A.z + it.z])), ...LANDMARKS.map(L => [L.x, L.z])];
 export const NAV = { x: 0, z: 0, px: 0, pz: 0, d: 0, th: 0, k: 1, set: false,
   tick(x, z) {
     if (!this.set || MARKS.some(([mx, mz]) => (mx - x) ** 2 + (mz - z) ** 2 < 900)) {   // a landmark: you know where you are
@@ -121,6 +121,15 @@ export function drawMap() {
       g.strokeStyle = INK; g.lineWidth = it.k === 'pier' ? 4 : 2; g.beginPath();
       it.pts.forEach(([x, z], i) => i ? g.lineTo(X(A.x + x), Y(A.z + z)) : g.moveTo(X(A.x + x), Y(A.z + z))); g.stroke();
     } else if (it.t === 'o' && it.k === 'mast') { g.fillStyle = INK; g.beginPath(); g.arc(X(A.x + it.x), Y(A.z + it.z), 5, 0, 7); g.fill(); }
+  }
+  // forest landmarks (sites.js LANDMARKS): boulder, fire ring, dump; small print names
+  g.font = `italic 13px ${PRINT}`;
+  for (const L of LANDMARKS) {
+    const x = X(L.x), y = Y(L.z); g.fillStyle = INK; g.strokeStyle = INK; g.lineWidth = 1.5;
+    if (L.k === 'boulder') { g.beginPath(); for (let a = 0; a < 6.3; a += .9) g.lineTo(x + Math.cos(a) * (5 + 2 * Math.sin(a * 3)), y + Math.sin(a) * (4 + Math.cos(a * 2))); g.closePath(); g.fill(); }
+    else if (L.k === 'fire') { g.beginPath(); g.moveTo(x - 6, y + 4); g.lineTo(x, y - 7); g.lineTo(x + 6, y + 4); g.closePath(); g.stroke(); }
+    else for (const [u, v] of [[-4, -2], [3, -3], [0, 3]]) { g.beginPath(); g.arc(x + u, y + v, 2.4, 0, 7); g.stroke(); }
+    g.fillText(L.n, x + 9, y + 4);
   }
   // narrow-gauge logging line (thin rail)
   g.strokeStyle = INK; g.lineWidth = 2; path(MAP.narrow, false, 0); g.stroke();

@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOK, LOOK_GLSL, LOOK_XR_TAIL } from './look.js';
-import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL } from './terrain.js';
+import { heightAt, isClear, isBare, vegMask, slopeAt, buildTerrain, PADS, HALF, LAKE_LEVEL, CULVERTS, CULVERT_R } from './terrain.js';
 import { BUILT, buildHollow } from './buildings.js';
 import { HOLE_U } from './under.js';
 import { CAVE_U, CAVE_GLSL, buildCaves } from './caves.js';
 import { buildPaths } from './paths.js';
 import { MAP } from './mapdata.js';
-import { SITES } from './sites.js';
+import { SITES, LANDMARKS } from './sites.js';
 export { heightAt };
 export const SIZE = HALF * 2;
 
@@ -558,7 +558,7 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy', tanklid: 'iron' };
+const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy', tanklid: 'iron', culvert: 'concrete', boulder: 'concrete', mossrocks: 'concrete', firepit: 'concrete', stump: 'logwall', tyre: 'rubber', barrel: 'metal' };
 // reed beds on the Black Lake shallows (site plan 'reeds'): common reed clumps, 1.8-3 m, only where the bed is from
 // 0.9 m under the water to just over the shore line; one instanced draw per bed, swaying in the wind
 function reedBeds(scene) {
@@ -625,6 +625,12 @@ function loadModels(scene, solids) {
     for (const [dx, dz] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]]) y = Math.min(y, heightAt(x + dx, z + dz));   // the lowest corner: never hanging over a dip
     return { A, it, y: (it.float ? LAKE_LEVEL - it.float + .05 : y) + (it.lift || 0) };   // lift: stacked on another
   }));
+  // culvert pipes under the road embankments where they cross the creek (terrain.js CULVERTS): scanned concrete
+  // pipe sections laid end to end along the stream, invert just under the water
+  const SEG = 5.66 * CULVERT_R / .969, O = { x: 0, z: 0 };
+  for (const c of CULVERTS) { const n = Math.ceil(c.len / SEG); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * SEG * .995;
+    loose.push({ A: O, it: { glb: 'culvert', x: c.x + c.dx * o, z: c.z + c.dz * o, r: -Math.atan2(c.dx, c.dz) + (i % 2) * Math.PI, s: CULVERT_R / .969 }, y: c.y + .05 }); } }
+  for (const L of LANDMARKS) for (const q of L.items) loose.push({ A: O, it: { ...q, x: L.x + q.dx, z: L.z + q.dz }, y: Math.min(...[[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].map(([u, v]) => heightAt(L.x + q.dx + u * (q.s || 1), L.z + q.dz + v * (q.s || 1)))) + (q.lift || 0) });
   for (const P of [...PADS, ...loose]) {
     const it = P.it; if (!it.glb) continue;
     const url = `assets/models/${it.glb}.glb`;
@@ -637,7 +643,7 @@ function loadModels(scene, solids) {
         o.userData.mk = GLB_PEN[it.glb] || 'metal';   // rounds: the models are surfaces, so a wall or skin thickness per model (weapons.js)
         solids.push(o);
       });
-      root.rotation.y = -(it.r || 0); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z);
+      root.rotation.set(it.rx || 0, -(it.r || 0), 0, 'YXZ'); root.scale.setScalar(it.s || 1); root.position.set(P.A.x + it.x, P.y - .05, P.A.z + it.z);
       if (it.tilt) {   // set into the slope (a lid in its collar): square to the ground, centred on it
         const x = P.A.x + it.x, z = P.A.z + it.z, e = .6, n = new THREE.Vector3(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
         root.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -(it.r || 0)));
