@@ -27,7 +27,7 @@ export const SITES = {
     { t: 'p', k: 'rail', n: 'gantry crane rails', pts: [[-62, 42], [12, 42]] }, { t: 'p', k: 'rail', n: '', pts: [[-62, 68], [12, 68]] },
     { t: 'b', n: 'Gantry crane (25 m span, 12 m high)', x: -10, z: 55, w: 4, d: 30, h: 12, k: 'steel' },
     { t: 'p', k: 'rail', n: 'narrow-gauge siding', pts: [[-112, 2], [-40, 2], [40, -4], [112, -8]] },
-    { t: 'c', k: 'tank', n: 'diesel tank', x: 86, z: 52, r: 2.5 },
+    { t: 'c', k: 'tank', n: 'diesel tank', x: 86, z: 52, r: 2.5, s: 5, glb: 'dieseltank' },
   ] },
   2: { ext: 240, items: [
     { t: 'p', k: 'track', n: 'village street (dirt)', pts: [[-15, 112], [-5, 40], [0, 0], [8, -60], [12, -110]] },

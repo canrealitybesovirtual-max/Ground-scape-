@@ -509,7 +509,7 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
+const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
 function loadModels(scene, solids) {
   const loader = new GLTFLoader(), cache = {};
   // loose props on the site plans (not buildings, so no levelled pad): on the ground under their footprint, or afloat
