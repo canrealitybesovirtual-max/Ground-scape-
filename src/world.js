@@ -345,6 +345,7 @@ export function buildWorld(scene) {
   builtPaths(scene, mats, solids);
   loadModels(scene, solids);
   chipPiles(scene, solids);
+  burnScars(scene);
 
   // tree trunks as circles in an 8 m hash grid (collision, flashlight beam, lines of sight)
   const GRID = 8, cellsOf = new Map(), colliders = [];
@@ -511,6 +512,25 @@ function chainTex() {
 }
 
 const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
+// burn scars (crash site): scorched, ash-grey ground draped on the terrain, stretched along the line the burning wreck
+// slid in on (from the SW), its edge ragged and fading into the grass
+function burnScars(scene) {
+  const mat = pbrMat('burnt', { color: 0x55524e, n: 1.2 }); Object.assign(mat, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, vertexColors: true });
+  for (const A of MAP.areas) for (const it of SITES[A.id]?.items || []) {
+    if (it.k !== 'scar') continue;
+    const cx = A.x + it.x, cz = A.z + it.z, R = it.r * 1.15, NR = 26, NS = 64, pos = [], uv = [], col = [], idx = [], dir = Math.atan2(40, 60), ca = Math.cos(dir), sa = Math.sin(dir);
+    for (let i = 0; i <= NR; i++) for (let j = 0; j <= NS; j++) {
+      const t = i / NR, a = j / NS * Math.PI * 2, ex = Math.cos(a) * 1.35, ez = Math.sin(a) * .8;   // an ellipse along the slide
+      const lx = ex * ca - ez * sa, lz = ex * sa + ez * ca, x = cx + lx * t * R, z = cz + lz * t * R;
+      const edge = .72 + .14 * Math.sin(a * 5 + .7) + .09 * Math.sin(a * 11 + 2.1) + .05 * Math.sin(a * 23);
+      pos.push(x, heightAt(x, z) + .04, z); uv.push(x / 3, -z / 3); col.push(1, 1, 1, 1 - THREE.MathUtils.smoothstep(t, edge - .22, edge));
+    }
+    for (let i = 0; i < NR; i++) for (let j = 0; j < NS; j++) { const a = i * (NS + 1) + j, b = a + NS + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.renderOrder = -1; scene.add(m);
+  }
+}
 // wood-chip piles under the chipper conveyors: a cone at the chips' angle of repose (~38 deg) with a rounded crown, slumps and
 // lumps, its foot on the real ground; the scanned chip set, rounds stop in it (measured: chips are wood)
 function chipPiles(scene, solids) {
