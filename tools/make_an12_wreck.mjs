@@ -4,6 +4,7 @@
 // section), gear collapsed (belly landing), props bent back, belly crushed flat, skin burnt through over the hold,
 // windows broken, soot and scorch in vertex colours, a primer-green inner skin and a cargo floor so the pieces can
 // be entered. Each piece is centred on x/z with its lowest point at -sink (it settles into the ground).
+// Debris thrown along the slide: the right main gear bogie and the nose gear torn off, the outer right wing tip, gear doors.
 // Usage: node tools/make_an12_wreck.mjs an12.ac atlas.jpg outdir [uv.json]
 // Needs: @gltf-transform/core
 import fs from 'fs';
@@ -73,7 +74,8 @@ function clip(tri, f) {
 
 // ---------- the airframe ----------
 const DROP = /^(HDR|propdisc|propblur|roue|axe|porteA|porteD|porteG|chokes|cables)/;
-const objs = parseAC(acFile).filter(o => !DROP.test(o.name));
+const all = parseAC(acFile), objs = all.filter(o => !DROP.test(o.name));
+const DEBRIS = { gearD: /^(roueD|axeD)/, gearA: /^(roueA|axeA)/, doors: /^porte[DG]\d/ };   // torn-off parts, from the objects the airframe pieces leave out
 const YC = -2.44;   // fuselage axis height
 // ragged break lines round the fuselage (x = c + wobble(angle)) and at the wing roots (|z| = c + wobble(x))
 const cutX = (c, ph) => p => { const a = Math.atan2(p[1] - YC, p[2]); return p[0] - (c + .5 * Math.sin(3 * a + ph) + .28 * Math.sin(7 * a + 2 * ph) + .13 * Math.sin(13 * a + ph * 3)); };
@@ -81,8 +83,9 @@ const CUT1 = cutX(-8.4, .7), CUT2 = cutX(5.6, 2.1);
 const rootZ = (s, ph) => p => s * p[2] - (2.75 + .35 * Math.sin(p[0] * 2.3 + ph) + .18 * Math.sin(p[0] * 5.9 + ph * 2));
 const ROOT_L = rootZ(1, .4), ROOT_R = rootZ(-1, 1.9), TIP_R = p => -p[2] - (14.6 + .5 * Math.sin(p[0] * 2.1) + .25 * Math.sin(p[0] * 6.3));
 const WINGISH = /^(ailes$|moteurs|bol|helice|echappes|aileron|volet|trous)/, TAILONLY = /^(direction|profondeur|ailes2|tourelle)/;
-const P = { nose: [], mid: [], tail: [], wingL: [], wingR: [] };   // triangles: { t: [v,v,v], o: object name }
+const P = { nose: [], mid: [], tail: [], wingL: [], wingR: [], tipR: [], gearD: [], gearA: [], doors: [] };   // triangles: { t: [v,v,v], o: object name }
 const put = (k, tris, o) => { for (const t of tris) P[k].push({ t, o }); };
+for (const o of all) for (const k in DEBRIS) if (DEBRIS[k].test(o.name)) put(k, o.tris, o.name);
 for (const o of objs) for (const tri of o.tris) {
   if (TAILONLY.test(o.name) || (o.name === 'trous' && tri[0].p[0] > 9)) { put('tail', [tri], o.name); continue; }   // the tailplane's own vents too
   let rest = [tri];
@@ -90,7 +93,7 @@ for (const o of objs) for (const tri of o.tris) {
     const keep = [];
     for (const t of rest) {
       const [inL, outL] = clip(t, ROOT_L); put('wingL', outL, o.name);
-      for (const t2 of inL) { const [inR, outR] = clip(t2, ROOT_R); keep.push(...inR); for (const t3 of outR) { const [inner] = clip(t3, TIP_R); put('wingR', inner, o.name); } }
+      for (const t2 of inL) { const [inR, outR] = clip(t2, ROOT_R); keep.push(...inR); for (const t3 of outR) { const [inner, outer] = clip(t3, TIP_R); put('wingR', inner, o.name); put('tipR', outer, o.name); } }
     }
     rest = keep;
   }
@@ -127,6 +130,10 @@ const PIECES = {
   tail: { cut: [CUT2], roll: -.2, pitch: -.03, yaw: 0, sink: .3, floor: -2.6, burn: .12 },
   wingL: { cut: [ROOT_L], roll: .04, pitch: 0, yaw: 0, sink: .25, wing: 1 },
   wingR: { cut: [ROOT_R, TIP_R], roll: -.07, pitch: .03, yaw: 0, sink: .2, wing: -1, burn: .25 },
+  tipR: { cut: [TIP_R], roll: .35, pitch: -.08, yaw: 0, sink: .15, wing: -1, burn: .1 },
+  gearD: { cut: [], roll: 1.45, pitch: .2, yaw: 0, sink: .1, wing: 1, burn: .3 },   // the bogie on its side
+  gearA: { cut: [], roll: -1.3, pitch: 0, yaw: 0, sink: .08, wing: 1, burn: .2 },
+  doors: { cut: [], roll: .12, pitch: .06, yaw: 0, sink: .05, wing: 1, burn: .2 },
 };
 const io = new NodeIO();
 const finUV = {};

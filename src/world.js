@@ -512,7 +512,7 @@ function chainTex() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull' };
+const GLB_PEN = { dieseltank: 'metal', logpile: 'logwall', boat: 'boards', campfire: 'brickwall', barrier: 'concrete', swings: 'metal', collapsed_house: 'brickwall', forest_cabin: 'logwall', container: 'box', excavator: 'heavy', shunter: 'heavy', an12_nose: 'hull', an12_mid: 'hull', an12_tail: 'hull', an12_doors: 'hull', an12_tipR: 'hull', an12_gearA: 'heavy', an12_gearD: 'heavy' };
 // reed beds on the Black Lake shallows (site plan 'reeds'): common reed clumps, 1.8-3 m, only where the bed is from
 // 0.9 m under the water to just over the shore line; one instanced draw per bed, swaying in the wind
 function reedBeds(scene) {

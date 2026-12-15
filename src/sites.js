@@ -143,7 +143,11 @@ export const SITES = {
     { t: 'b', n: 'Nose section', x: 17, z: 13, w: 8.9, d: 3.9, r: 4.12, h: 4.3, k: 'steel', glb: 'an12_nose' },
     { t: 'o', k: 'loot', n: 'marked military crate (thrown out of the hold)', x: -5.5, z: -3.3 },
     { t: 'p', k: 'track', n: 'snapped trees (approach path of the crash)', pts: [[-60, -40], [-30, -18]] },
-    ...[[24, -2], [-24, 26], [36, 10], [-34, -4]].map(([x, z]) => ({ t: 'o', k: 'debris', n: 'debris', x, z })),
+    // debris from the same airframe: cargo doors, the outer right wing tip, both main gear legs
+    { n: 'Cargo door (torn off)', x: 24, z: -2, glb: 'an12_doors', r: .6 },
+    { n: 'Wing tip', x: -24, z: 26, glb: 'an12_tipR', r: 2.1 },
+    { n: 'Main gear (aft)', x: 36, z: 10, glb: 'an12_gearA', r: -.9 },
+    { n: 'Main gear (fwd)', x: -34, z: -4, glb: 'an12_gearD', r: 1.7 },
   ] },
   11: { ext: 230, items: [
     // the gravel loop is the main street (from the north-west bend south to the checkpoint)
