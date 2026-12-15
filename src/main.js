@@ -10,7 +10,7 @@ import { makeHand, torchModel } from './hands.js';
 import { SOUND, KINDS, WIND, windTick, hearMargin, seenRange, emit, trail, forget, smell, EVENTS, CRUMBS } from './perception.js';
 import { makeAudio } from './audio.js';
 import { makeDebug } from './debug.js';
-import { drawMap, drawYou, bearing } from './map.js';
+import { drawMap, drawYou, bearing, NAV } from './map.js';
 import { makeNet } from './net.js';
 import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
@@ -505,15 +505,15 @@ function remoteNoise(d) {
 let mapCanvas = null, mapTex = null, mapSheet = null;
 const mapView = document.getElementById('mapView'), mapCompass = document.getElementById('mapCompass');
 let mapBase = null, mapYouT = 0;
-const getMap = () => { if (!mapCanvas) { mapBase = drawMap(); mapCanvas = document.createElement('canvas'); mapCanvas.width = mapBase.width; mapCanvas.height = mapBase.height; drawYou(mapCanvas, mapBase, P.x, P.z, P.yaw); } return mapCanvas; };
+const getMap = () => { if (!mapCanvas) { mapBase = drawMap(); mapCanvas = document.createElement('canvas'); mapCanvas.width = mapBase.width; mapCanvas.height = mapBase.height; drawYou(mapCanvas, mapBase, NAV.x, NAV.z, P.yaw, NAV.rad); } return mapCanvas; };
 function toggleMap() {
   const on = mapView.style.display !== 'flex';
   if (on && !mapView.querySelector('canvas')) mapView.prepend(getMap());
   mapView.style.display = on ? 'flex' : 'none';
 }
 function mapTick(dt) {
-  const open = mapView.style.display === 'flex', held = mapSheet?.parent;
-  if ((open || held) && (mapYouT -= dt) <= 0) { mapYouT = .25; drawYou(mapCanvas, mapBase, P.x, P.z, P.yaw); if (mapTex) mapTex.needsUpdate = true; }   // you-are-here, 4 times a second
+  const open = mapView.style.display === 'flex', held = mapSheet?.parent; NAV.tick(P.x, P.z);
+  if ((open || held) && (mapYouT -= dt) <= 0) { mapYouT = .25; drawYou(mapCanvas, mapBase, NAV.x, NAV.z, P.yaw, NAV.rad); if (mapTex) mapTex.needsUpdate = true; }   // you-are-here, 4 times a second
   if (open) {
     const dark = Math.max(0, (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM));
     mapCanvas.style.filter = `brightness(${P.flash ? .95 : (.12 + .2 * dark).toFixed(2)})`;

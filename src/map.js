@@ -1,7 +1,8 @@
 // The paper map item: a printed topographic sheet of Blackpine (BRIEF 5b) with pencil and red-marker
 // notes, drawn once from mapdata.js onto a canvas. PC: M opens it full screen (dim unless the
 // flashlight is on). VR: X on the left controller holds it in the left hand, lit by the real lights.
-// Your position is marked live (user): a red arrow pointing the way you face.
+// Your position is marked (user) the way a walker knows it: read off a landmark when you stand by one, else carried on
+// by compass and pace count (NAV), drifting with distance walked, drawn as a pencil circle that grows until the next landmark.
 import { MAP, mapHeight, smoothPath } from './mapdata.js';
 import { SITES } from './sites.js';
 
@@ -23,15 +24,29 @@ export function wear(g) {   // fold creases and darkened edges
   const eg = g.createRadialGradient(W / 2, H / 2, H * .55, W / 2, H / 2, W * .62); eg.addColorStop(0, 'rgba(60,40,15,0)'); eg.addColorStop(1, 'rgba(60,40,15,.45)'); g.fillStyle = eg; g.fillRect(0, 0, W, H);
 }
 // the base sheet plus a "you are here" arrow (x, z in metres, yaw: 0 = facing north / -z), drawn into out
-export function drawYou(out, base, x, z, yaw) {
+export function drawYou(out, base, x, z, yaw, rad = 0) {
   const g = out.getContext('2d'); g.drawImage(base, 0, 0);
   const px = X(x), py = Y(z), a = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+  if (rad > 8) { g.strokeStyle = 'rgba(60,55,50,.55)'; g.lineWidth = 2; g.setLineDash([9, 7]); g.beginPath(); g.arc(px, py, rad * S, 0, 7); g.stroke(); g.setLineDash([]); }   // pencilled: somewhere in here
   g.save(); g.translate(px, py); g.rotate(a);
   g.fillStyle = 'rgba(163,39,29,.25)'; g.beginPath(); g.arc(0, 0, 26, 0, 7); g.fill();
   g.fillStyle = RED; g.strokeStyle = '#f4ead8'; g.lineWidth = 3; g.beginPath(); g.moveTo(22, 0); g.lineTo(-12, 12); g.lineTo(-5, 0); g.lineTo(-12, -12); g.closePath(); g.stroke(); g.fill();
   g.restore();
-  g.font = `bold 26px ${HAND}`; g.fillStyle = RED; g.fillText('you', px + 22, py - 18);
+  g.font = `bold 26px ${HAND}`; g.fillStyle = RED; g.fillText(rad > 8 ? 'you?' : 'you', px + 22, py - 18);
 }
+// where you think you are: a fix by any building or site on the sheet (within 30 m), then dead reckoning. Each leg has its own
+// compass error (up to 4 deg) and pace-count error (up to 5 %), so the estimate drifts a few metres per hundred walked
+const MARKS = MAP.areas.flatMap(A => (SITES[A.id]?.items || []).filter(it => it.t === 'b').map(it => [A.x + it.x, A.z + it.z]));
+export const NAV = { x: 0, z: 0, px: 0, pz: 0, d: 0, th: 0, k: 1, set: false,
+  tick(x, z) {
+    if (!this.set || MARKS.some(([mx, mz]) => (mx - x) ** 2 + (mz - z) ** 2 < 900)) {   // a landmark: you know where you are
+      Object.assign(this, { x, z, px: x, pz: z, d: 0, set: true, th: (Math.random() - .5) * .14, k: 1 + (Math.random() - .5) * .1 }); return;
+    }
+    const dx = x - this.px, dz = z - this.pz, L = Math.hypot(dx, dz); this.px = x; this.pz = z; if (L > 20) { this.set = false; return; }   // carried or put somewhere: lost
+    const c = Math.cos(this.th), s = Math.sin(this.th); this.x += (dx * c - dz * s) * this.k; this.z += (dx * s + dz * c) * this.k; this.d += L;
+  },
+  get rad() { return 5 + .07 * this.d; },
+};
 
 export function drawMap() {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
