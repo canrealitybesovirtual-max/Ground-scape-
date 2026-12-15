@@ -179,5 +179,28 @@ export function makeAudio() {
     breathG.gain.setTargetAtTime(Math.abs(s) ** 1.5 * depth * (inhale ? .035 : .06), t, .05);
     breathF.frequency.setTargetAtTime(inhale ? 1500 : 900, t, .1);
   };
+  // the creature, placed with HRTF: a dead tree walking (wood under load, not flesh)
+  A.beast = (what, pos, extraDb = 0) => {
+    if (!A.on) return; const ctx = A.ctx, t = ctx.currentTime + .005, out = placed(pos, extraDb, 4000);
+    if (what === 'step') {   // tons on a root-foot: a deep thud, litter crushed, a split of wood under the strain
+      thump(out, t, 55, 28, .9, .35); burst(out, t, 'lowpass', 260, .7, .6, .004, .25, brown);
+      for (let i = 0; i < 4; i++) burst(out, t + .01 + Math.random() * .08, 'highpass', 2200 + Math.random() * 2500, .7, .25, .001, .008);
+      if (Math.random() < .35) burst(out, t + .05, 'bandpass', 700 + Math.random() * 300, 8, .2, .01, .18);
+    } else if (what === 'creak') {   // trunk and limbs bending: a slow resonant groan with a gliding pitch
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; const f = 70 + Math.random() * 60, d = .8 + Math.random() * 1.2;
+      o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (.7 + Math.random() * .7), t + d);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420 + Math.random() * 300; bp.Q.value = 6;
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 9 + Math.random() * 10; lg.gain.value = .5; // stick-slip rasp
+      const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.22, t + .25); g.gain.linearRampToValueAtTime(.0001, t + d);
+      lfo.connect(lg).connect(g.gain); o.connect(bp).connect(g).connect(out); o.start(t); o.stop(t + d + .05); lfo.start(t); lfo.stop(t + d + .05);
+    } else if (what === 'crack') {   // a dry branch snapping under its weight, then twigs
+      burst(out, t, 'highpass', 1800, .7, .9, .0008, .02); burst(out, t + .002, 'bandpass', 900, 2, .5, .002, .09);
+      for (let i = 0; i < 3; i++) burst(out, t + .04 + Math.random() * .2, 'highpass', 3000, .7, .2, .001, .01);
+    } else if (what === 'swing') {   // a limb sweeping through the air
+      burst(out, t, 'bandpass', 500, .8, .6, .18, .25, brown); burst(out, t + .1, 'bandpass', 1400, .6, .25, .1, .2);
+    } else if (what === 'hit') {   // a round into wet wood
+      burst(out, t, 'bandpass', 900, 3, .6, .001, .05); thump(out, t, 140, 60, .4, .08); burst(out, t + .01, 'highpass', 3500, .7, .3, .001, .03);
+    }
+  };
   return A;
 }

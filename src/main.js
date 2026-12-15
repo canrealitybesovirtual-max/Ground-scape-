@@ -16,6 +16,7 @@ import { makeNet } from './net.js';
 import { MAP } from './mapdata.js';
 import { makeAvatars } from './avatars.js';
 import { makeVoice } from './voice.js';
+import { makeCreature } from './creature.js';
 import { makeBody, PARTS, KIT_KG } from './body.js';
 import { makeWeapons } from './weapons.js';
 import { makeSurvival } from './survival.js';
@@ -86,7 +87,7 @@ const weather = makeWeather({ scene, solids, isPC: !navigator.xr });
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d),
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d),
   onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : THING_OPS.has(m.op) ? things : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); net.rsend(things.snapshot(), slot); } } });
 const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']), THING_OPS = new Set(['tput', 'tset', 'tdel', 'tworld']);
 let lodT = 0;
@@ -223,7 +224,7 @@ vrMsgM.position.set(0, -.2, -.7); vrMsgM.renderOrder = 11; vrMsgM.visible = fals
 function vrMsg(t) { const g = vrMsgC.getContext('2d'); g.clearRect(0, 0, 1024, 64); g.font = '26px ui-monospace,monospace'; g.fillStyle = '#c9c8d6'; g.textAlign = 'center'; g.fillText(t, 512, 40, 1000); vrMsgT.needsUpdate = true; vrMsgM.visible = true; }
 const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt: groundAt, floorY, solids, treesNear, avatars, msg, inv: surv.gunInv, carrying: () => surv.carrying(),
   onSolidHit: (m, E) => build.hit(m, E),
-  onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); },
+  onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); creature.shot(d.x, d.y, d.z, d.dx, d.dy, d.dz); },
   onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
   kick: (dp, dy) => { if (!renderer.xr.isPresenting) { P.pitch = Math.min(1.45, P.pitch + dp); P.yaw += dy; } },
   haptic: (k, ms) => handOf.right?.src.gamepad?.hapticActuators?.[0]?.pulse(k, ms) });
@@ -312,6 +313,8 @@ const netStatus = document.getElementById('netStatus'), codeIn = document.getEle
 const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('play').onclick = enter;
 const voice = makeVoice({ net, audio, avatars, P, walls: wallsBetween, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), msg });
+// the creature (BRIEF 4): one, host-owned, rests in the quarry lair cave
+const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, lair: [-273.7, 46.5] });
 document.getElementById('hostBtn').onclick = () => { audio.start(); voice.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('joinBtn').onclick = () => { audio.start(); voice.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
 { const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
@@ -495,6 +498,7 @@ avatars.onStep = a => {
 };
 function remoteShot(d) {   // another player fired: the round flies here too, the bang arrives at the speed of sound
   const kind = shotKind(d); emit(kind, d.x, d.y, d.z, d.h, d.s); W.remoteShot(d); W.remoteFlash(_wa.set(d.x, d.y, d.z), d.w, d.sup);
+  creature.shot(d.x, d.y, d.z, d.dx, d.dy, d.dz);   // the host decides whether the round met the creature
   const walls = wallsBetween(d.x, d.y, d.z, P.x, P.y + 1.2, P.z), m = hearMargin(kind, d.x, d.z, P.x, P.z, walls);
   const dd = Math.max(1, Math.hypot(d.x - P.x, d.y - P.y, d.z - P.z));
   if (m > -6) audio.shot(!!d.w, !!d.sup, { x: d.x, y: d.y, z: d.z }, Math.min(0, m - 20 * Math.log10(SOUND[kind] / dd)), dd / 343);
@@ -576,7 +580,7 @@ function frame(now) {
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z); }   // trees, saplings, undergrowth tiles
   shadows.tick(dt, P.x, P.z);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
-  avatars.update(dt, net.hostTime()); voice.update(dt);
+  avatars.update(dt, net.hostTime()); voice.update(dt); creature.update(dt, net.hostTime());
   camera.getWorldPosition(sky.position);
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
   mapTick(dt);
@@ -585,4 +589,4 @@ function frame(now) {
   if (!xr) hud.textContent = `${net.role !== 'off' ? net.status + ' · ' : ''}${fps} fps · flashlight ${P.flash ? 'on' : 'off'} · eyes ${Math.max(0, Math.round(100 * (adapt.exp - EXP_BEAM) / (EXP_DARK - EXP_BEAM)))}% dark-adapted · pulse ${Math.round(body.hr)} · stamina ${Math.round(body.stamina * 100)}%${body.bleeds.length ? ' · bleeding' : ''} · load ${load().toFixed(1)} kg`;
 }
 renderer.setAnimationLoop(frame);
-window.__gs = { P, voice, weather, WEATHER, adapt, body, W, surv, build, things, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };
+window.__gs = { P, voice, creature, weather, WEATHER, adapt, body, W, surv, build, things, ui, camera, rig, scene, colliders, solids, heightAt, VR, LOOK, renderer, net, avatars, audio, WIND, EVENTS, CRUMBS, smell, hearMargin, TORCH, HAND, torchVM };

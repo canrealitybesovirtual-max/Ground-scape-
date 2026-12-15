@@ -43,6 +43,7 @@
 | assets/models/safe.glb | BlenderKit "Old Rusty Metallic Safe" by Dennis Hafemann | Royalty Free | 1 m safe, 64k -> 15k tris (rivets sloppy-simplified), 256 px |
 | assets/models/well.glb | BlenderKit "Well" by Dovydas Alytas | Royalty Free | stone well, shingled roof, windlass; 22k tris, 256 px; chapel village |
 | assets/models/firewood.glb | BlenderKit "Photogrammetry Wood Logs Stack" by Guinter Ramos | Royalty Free | photogrammetry scan, 100k -> 6k tris, 512 px; trailer camp woodpile |
+| assets/models/creature.glb | BlenderKit "Tree Monster Rigged Animated" by Silent Wolf | Royalty Free | the creature (owner's pick): rigged, Idle / Walk / AttackL / AttackR / Hit / Die; 42k -> 26k tris, 1024 px, animation channels trimmed to the deforming bones (3.1 -> 2.8 MB); grown to 5 m in game |
 | assets/models/generator.glb | Poly Haven "Portable Generator" | CC0 | 5.8k tris, at every generator spot |
 | needle spray cards | drawn in code (src/world.js) | own | the scan's twig sheet has no alpha |
 

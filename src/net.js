@@ -2,7 +2,7 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 6;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice
+export const NET_PROTO = 7;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice, 7: the creature
 const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;
@@ -14,9 +14,10 @@ function peerOpts() {   // ?broker=host:port uses a self-hosted PeerJS server in
 const okNum = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
 const okNoise = d => Number.isInteger(d.k) && d.k >= 0 && d.k < 32 && okNum(d.x) && okNum(d.y) && okNum(d.z) && okNum(d.h);
 const okShot = d => (d.w === 0 || d.w === 1) && (d.sup === 0 || d.sup === 1) && ['x', 'y', 'z', 'dx', 'dy', 'dz', 'h'].every(k => okNum(d[k]));
+const okCre = d => ['x', 'z', 'yaw', 'spd'].every(k => okNum(d[k])) && Number.isInteger(d.m) && Number.isInteger(d.a) && Number.isInteger(d.n);
 const okHit = d => Number.isInteger(d.to) && d.to >= 0 && d.to < 4 && Number.isInteger(d.p) && d.p >= 0 && d.p < 7 && okNum(d.d) && d.d >= 0 && d.d < 500;
 
-export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onRaid, onPeer }) {
+export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onRaid, onPeer, onCreature }) {
   const N = { role: 'off', slot: 0, code: '', peer: null, conns: new Map(), host: null, offset: 0, bestRtt: 1e9, poseT: 0, seq: 0 };
   const now = () => performance.now();
   N.hostTime = () => N.role === 'join' ? now() + N.offset : now();
@@ -79,7 +80,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
         else if (d.t === 'welcome') {
           N.slot = d.slot; N.offset = d.h - now(); status(`joined · code ${code} · you are player ${d.slot + 1}`);
           N.fast = N.peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { kind: 'fast' } });
-          N.fast.on('data', p => { if (Array.isArray(p) && p.length >= 9 && p.every(okNum)) onPose(p); });
+          N.fast.on('data', p => { if (Array.isArray(p) && p.length >= 9 && p.every(okNum)) onPose(p); else if (p?.t === 'c' && okCre(p)) onCreature?.(p); });
           N.pingTimer = setInterval(() => rel.open && rel.send({ t: 'ping', c: now() }), 1000);
         } else if (d.t === 'pong') {   // clock: keep the offset from the fastest round trip
           const rtt = now() - d.c; if (rtt < N.bestRtt * 1.2) { N.bestRtt = Math.min(N.bestRtt, rtt); N.offset = d.h + rtt / 2 - now(); }
@@ -120,6 +121,8 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
     if (N.role !== 'host') return;
     for (const q of N.conns.values()) if ((to < 0 || q.slot === to) && q.slot !== except && q.rel.open) q.rel.send({ t: 'r', m });
   };
+  // ---- the creature (host-owned): position and what it does, 10 Hz on the fast channel
+  N.creature = d => { if (N.role !== 'host') return; d.t = 'c'; for (const q of N.conns.values()) if (q.fast?.open) q.fast.send(d); };
   N.shot = d => { if (N.role !== 'off') send({ t: 's', ...d, h: N.hostTime(), s: N.slot }); };
   N.hit = (to, p, dmg) => {   // tell the player who was hit (through the host)
     if (N.role === 'off') return; const d = { t: 'h', to, p, d: dmg, s: N.slot };
