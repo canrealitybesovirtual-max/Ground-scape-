@@ -40,7 +40,8 @@ export function makeWeather({ scene, solids, isPC }) {
   vec3 objectNormal = normalize(uCam - rainC);`)
       .replace('#include <begin_vertex>', `
   vec3 side = normalize(cross(rainD, objectNormal));
-  vec3 transformed = rainC + side * position.x * .004 + rainD * position.y * (.22 + .2 * aSeed.x);   // a 4 mm streak, 0.2-0.4 m: the fall during the eye's ~1/20 s`);
+  float nearK = smoothstep(.9, 2.2, length(rainC - uCam));   // drops right at the eye would be huge smears: fade them out
+  vec3 transformed = rainC + (side * position.x * .0025 + rainD * position.y * (.18 + .16 * aSeed.x)) * nearK;   // a 2.5 mm streak, 0.18-0.34 m: the fall during the eye's ~1/20 s`);
   }, 'rain');
   const rain = new THREE.Mesh(g, mat); rain.frustumCulled = false; rain.renderOrder = 2; rain.visible = false; scene.add(rain);
 
@@ -61,9 +62,9 @@ export function makeWeather({ scene, solids, isPC }) {
     }
     drift.x += WIND.x * dt; drift.y += WIND.z * dt; U.uT.value += dt; U.uDrift.value.copy(drift); U.uCam.value.copy(cam);
     const show = WEATHER.rain * sky * (1 - W.cover);
-    rain.visible = show > .01; mat.opacity = .55 * Math.min(1, show * 1.4);
+    rain.visible = show > .01; mat.opacity = .22 * Math.min(1, show * 1.2);   // thin, see-through streaks
     // the streaks never get further apart than they fall: fewer drawn in a drizzle
-    rain.geometry.setDrawRange(0, Math.ceil(N * Math.min(1, WEATHER.rain * 1.3)) * 6);
+    rain.geometry.setDrawRange(0, Math.ceil(N * .7 * Math.min(1, WEATHER.rain * 1.2)) * 6);
   };
   return W;
 }

@@ -26,6 +26,7 @@ import { ITEMS } from './items.js';
 import { makeBuild, PID } from './build.js';
 import { makeThings } from './things.js';
 import { makeShadows } from './shadows.js';
+import { makeTouch, TOUCH } from './touch.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -209,7 +210,8 @@ addEventListener('mousemove', e => {
   P.yaw -= e.movementX * k; P.pitch = THREE.MathUtils.clamp(P.pitch - e.movementY * k, -1.45, 1.45);
 });
 addEventListener('wheel', e => { if (build.on && document.pointerLockElement === renderer.domElement) build.next(Math.sign(e.deltaY)); });
-addEventListener('mousedown', e => { if (document.pointerLockElement !== renderer.domElement || body.dead) return; if (things.placing()) { if (e.button === 0) things.place(); if (e.button === 2) things.cancel(); return; } if (e.button === 0 && build.on) { build.place(); return; } if (e.button === 0) W.trigger(true); if (e.button === 2) W.aiming = true; });
+function press(btn) { if (body.dead) return; if (things.placing()) { if (btn === 0) things.place(); if (btn === 2) things.cancel(); return; } if (btn === 0 && build.on) { build.place(); return; } if (btn === 0) W.trigger(true); if (btn === 2) W.aiming = true; }
+addEventListener('mousedown', e => { if (document.pointerLockElement === renderer.domElement) press(e.button); });
 addEventListener('mouseup', e => { if (e.button === 0) W.trigger(false); if (e.button === 2) W.aiming = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 // --- body and guns (BRIEF step 6)
@@ -335,7 +337,9 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
 }
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
-const enter = () => { audio.start(); start.style.display = 'none'; renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
+const touch = makeTouch({ look: (dx, dy) => { const k = .0055 * camera.fov / 72; P.yaw -= dx * k; P.pitch = THREE.MathUtils.clamp(P.pitch - dy * k, -1.45, 1.45); },
+  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; } });
+const enter = () => { audio.start(); start.style.display = 'none'; touch.show(); if (TOUCH.on) document.documentElement.requestFullscreen?.().catch(() => {}); else renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 { const pb = document.getElementById('play'); pb.onclick = enter; pb.disabled = false; pb.textContent = 'ENTER'; }   // ready: the world is built
 // shader warm-up: compile every material in the scene, hidden ones too (muzzle flash, flare, ghosts), before it
 // first shows, so nothing stalls the frame the first time it appears; again as late models finish loading
@@ -477,11 +481,11 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 function pcUpdate(dt) {
-  const fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-  const run = keys.ShiftLeft && !P.crouch && fw > 0 && body.canRun() && W.aim < .3;
+  const fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + TOUCH.y, st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + TOUCH.x;   // touch stick: analog
+  const run = (keys.ShiftLeft || TOUCH.run) && !P.crouch && fw > 0 && body.canRun() && W.aim < .3;
   const spd = (P.crouch ? .8 : run ? 3.5 : 1.4) * body.speedK(load()) * (body.dead ? 0 : 1);
   P.run = run && (fw || st);
-  const len = Math.hypot(fw, st) || 1, sx = Math.sin(P.yaw), cz = Math.cos(P.yaw);
+  const len = Math.max(1, Math.hypot(fw, st)), sx = Math.sin(P.yaw), cz = Math.cos(P.yaw);
   moveBody((-sx * fw + cz * st) / len * spd * dt, (-cz * fw - sx * st) / len * spd * dt, dt);
   const moving = P.moving = !!(fw || st) && !body.dead; P.bob += moving ? dt * spd * 2.1 : 0;
   P.eye += ((P.crouch ? 1.05 : 1.68) - P.eye) * Math.min(1, dt * 8);
