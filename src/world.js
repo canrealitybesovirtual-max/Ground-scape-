@@ -37,6 +37,21 @@ export { psx };
 // Wind sway: world wind (x, z, speed in m/s) and time, shared by every swaying material. Bending
 // grows with height above the plant's base (cantilever), so a trunk and its crown move together.
 export const SWAY = { uWind: { value: new THREE.Vector3() }, uTime: { value: 0 } };
+// rain rings on standing water: in each ~0.4 m cell a drop lands at its own moment, its ring spreads and fades in ~0.8 s
+const RIPPLE_GLSL = `float pdHash(vec2 c){ vec3 q = fract(vec3(mod(c, 289.).xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // exact at low GPU precision
+float pdNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(pdHash(i), pdHash(i + vec2(1., 0.)), f.x), mix(pdHash(i + vec2(0., 1.)), pdHash(i + 1.), f.x), f.y); }
+vec2 ripples(vec2 p, float t){
+  vec2 c = floor(p), n = vec2(0.);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 cell = c + vec2(i, j); float h = pdHash(cell);
+    float ph = fract(t * 1.3 + h * 7.1), r0 = ph * .55;
+    vec2 d = p - cell - vec2(h, fract(h * 13.73)); float r = length(d);
+    float ring = sin((r - r0) * 40.) * smoothstep(.09, 0., abs(r - r0)) * (1. - ph) * (1. - ph);
+    n += d / max(r, 1e-3) * ring;
+  }
+  return n * .35;
+}`;
 function psx(mat, sway = 0, flutter = 0, extra = null, key = '') {
   mat.onBeforeCompile = sh => {
     extra?.(sh);
@@ -99,6 +114,7 @@ const pbr = (name, o = {}) => new THREE.MeshStandardMaterial({ map: tex(`assets/
 const GROUND = { d: null, n: null, m: null, w: null };
 // culverts: the scanned 1.94 m sections laid end to end; the ground inside each pipe is cut away (terrain shader) so its bore is open
 export const RAIN_WET = { value: 0 };   // ground soaked by rain 0..1 (weather.js)
+export const RAIN_NOW = { value: 0 }, RAIN_T = { value: 0 };   // rain falling now 0..1, and the ripples' clock
 const CV_SEG = 5.66 * CULVERT_R / .969, cvN = c => Math.max(1, Math.round(c.len / CV_SEG));
 const CV_U = { a: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.x, c.z, c.dx, c.dz) : new THREE.Vector4(); }) },
   b: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.y, cvN(c) * CV_SEG * .4975 + .3, CULVERT_R * .97, 0) : new THREE.Vector4(); }) } };
@@ -106,9 +122,10 @@ function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js 
   sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m }; sh.uniforms.watL = { value: GROUND.w };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
   sh.uniforms.uCaveA = CAVE_U.a; sh.uniforms.uCaveB = CAVE_U.b;   // cave mouths cut in the quarry faces
-  sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b; sh.uniforms.uTrS = TRENCH_U; sh.uniforms.uRainWet = RAIN_WET;
+  sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b; sh.uniforms.uTrS = TRENCH_U; sh.uniforms.uRainWet = RAIN_WET; sh.uniforms.uRainNow = RAIN_NOW; sh.uniforms.uRipT = RAIN_T;
   sh.vertexShader = 'uniform sampler2D vegM, watL; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r; vWet = texture2D(watL, (vWXZ + 500.) / 1000.).r - vWY;');   // vWet: water level over this point (linear over a triangle: exact per pixel)
-  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4]; uniform float uRainWet;
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4]; uniform float uRainWet, uRainNow, uRipT;
+${RIPPLE_GLSL}
 ${CAVE_GLSL}
 ${TRENCH_GLSL}
 bool inCulvert(vec3 p) { for (int i = 0; i < 4; i++) { if (uCvB[i].z < .1) continue; vec2 d = p.xz - uCvA[i].xy; if (abs(dot(d, uCvA[i].zw)) > uCvB[i].y) continue;
@@ -140,9 +157,18 @@ vec3 gaNrm(vec2 uv, float k, out float r) { return gaN3(gaS(gaN, uv, k), r); }
  sampledDiffuseColor.rgb *= .78 + .44 * gn;
  float gWet = vWet > -50. ? smoothstep(-.5, -.04, vWet + (gn - .5) * .18) : 0.;   // the bank soaked to ~0.4 m over the water, ragged; under it all wet
  sampledDiffuseColor.rgb *= 1. - .48 * gWet; gRgh = mix(gRgh, gRgh * .3, gWet);   // water fills the pores: darker, glossy
- // after rain (weather.js): everything soaked darker and glossier, bare ground most; standing water in its low pits
- float rw = uRainWet * (.55 + .45 * wB), pud = uRainWet * wB * (1. - rk) * smoothstep(.36, .28, gn);
- sampledDiffuseColor.rgb *= 1. - .3 * rw - .15 * pud; gRgh = mix(gRgh * (1. - .5 * rw), .04, pud); gNrm = mix(gNrm, vec3(.5, .5, 1.), pud);
+ // rain (weather.js): the ground soaks unevenly (open, bare and packed ground first, then the litter), wet soil and
+ // stone go darker and satin, never mirror-like; standing water collects only on near-flat ground in the low patches,
+ // first in the ruts and pits of bare ground, spreading as it keeps raining, with a wet dark rim; rain rings in it
+ float fl = smoothstep(.975, .995, normalize(vWN).y), patchy = texture2D(map, vWXZ * .013 + .71).g;
+ float soak = smoothstep(.15 + .5 * patchy * (1. - wB), .65 + .35 * patchy * (1. - wB), uRainWet);   // bare ground first, duff and grass later
+ float rw = soak * (1. - .35 * rk);
+ float pit = .62 * pdNoise(vWXZ / 9.) + .38 * pdNoise(vWXZ / 2.7 + 17.), lev = (.17 + .13 * smoothstep(.35, 1., uRainWet)) - .1 * (1. - wB);   // dips in metres; the water level rises with the soaking (bare ground ~10 %, litter ~2 %)
+ float pud = fl * (1. - rk) * smoothstep(lev, lev - .012, pit) * smoothstep(.35, .6, uRainWet), rim = fl * (1. - rk) * smoothstep(lev + .04, lev, pit) * soak;
+ sampledDiffuseColor.rgb *= 1. - .34 * rw - .1 * rim - .12 * pud;   // water in the pores darkens; a puddle is clear water over the dark mud
+ gRgh = mix(gRgh, max(gRgh * .5, .36), rw); gRgh = mix(gRgh, .03, pud);
+ vec2 rp = vec2(0.); if (pud > .01 && uRainNow > .02) rp = clamp(ripples(vWXZ * 2.6, uRipT) * uRainNow, -1., 1.);
+ gNrm = mix(gNrm, vec3(.5 + rp * .5, 1.), pud);
  diffuseColor *= sampledDiffuseColor;`)
     .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'gNrm'))   // (the chunks are still #includes here)
     .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'vec4(gRgh)'));

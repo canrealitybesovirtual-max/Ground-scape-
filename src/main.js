@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { makePost } from './post.js';
 import { LOOK } from './look.js';
-import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat, RAIN_WET, vrTextures } from './world.js';
+import { buildWorld, heightAt, setSnapRes, psx, SIZE, SWAY, pbrMat, gltfMat, RAIN_WET, RAIN_NOW, RAIN_T, vrTextures } from './world.js';
 import { makeWeather } from './weather.js';
 import { groundAt, underground } from './under.js';
 import { makeHand, torchModel } from './hands.js';
@@ -601,7 +601,7 @@ function frame(now) {
     moon.intensity = MOON_LUX * SKY_K.v; hemi.intensity = .025 * SKY_K.v; scene.fog.color.copy(FOG_RAD).multiplyScalar(SKY_K.v);
     // weather: the same spell on every client (world seed + host clock); fog thins the sight, rain soaks and drums
     weather.update(dt, surv.seed || 1, net.hostTime(), c, SKY_K.v);
-    scene.fog.density = Math.sqrt(3) / WEATHER.vis; RAIN_WET.value = WEATHER.wet; audio.rain(WEATHER.rain * SKY_K.v, weather.cover); }
+    scene.fog.density = Math.sqrt(3) / WEATHER.vis; RAIN_WET.value = WEATHER.wet; RAIN_NOW.value = WEATHER.rain; RAIN_T.value = (RAIN_T.value + dt) % 1000; audio.rain(WEATHER.rain * SKY_K.v, weather.cover); }
   const xr = renderer.xr.isPresenting;
   if (xr) xrUpdate(dt); else pcUpdate(dt);
   // body: exertion from the gait, the load carried, the gun held up; breath and pulse heard

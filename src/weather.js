@@ -28,7 +28,7 @@ export function makeWeather({ scene, solids, isPC }) {
     const b = i * 4; idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3)); g.setIndex(idx);
-  const mat = psx(new THREE.MeshLambertMaterial({ color: 0xb4bcc6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), 0, 0, sh => {
+  const mat = psx(new THREE.MeshLambertMaterial({ color: 0x7c848e, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), 0, 0, sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'attribute vec3 aSeed; uniform vec3 uCam, uBox; uniform float uFall, uT; uniform vec2 uDrift;\nvec3 rainC; vec3 rainD;\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `
@@ -62,9 +62,9 @@ export function makeWeather({ scene, solids, isPC }) {
     }
     drift.x += WIND.x * dt; drift.y += WIND.z * dt; U.uT.value += dt; U.uDrift.value.copy(drift); U.uCam.value.copy(cam);
     const show = WEATHER.rain * sky * (1 - W.cover);
-    rain.visible = show > .01; mat.opacity = .22 * Math.min(1, show * 1.2);   // thin, see-through streaks
+    rain.visible = show > .01; mat.opacity = .09 * Math.min(1, show * 1.2);   // faint: you notice it mostly in your light and against dark trees
     // the streaks never get further apart than they fall: fewer drawn in a drizzle
-    rain.geometry.setDrawRange(0, Math.ceil(N * .7 * Math.min(1, WEATHER.rain * 1.2)) * 6);
+    rain.geometry.setDrawRange(0, Math.ceil(N * .5 * Math.min(1, WEATHER.rain * 1.2)) * 6);
   };
   return W;
 }
