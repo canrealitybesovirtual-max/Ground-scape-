@@ -180,6 +180,37 @@ export function makeAudio() {
     breathF.frequency.setTargetAtTime(inhale ? 1500 : 900, t, .1);
   };
   // the creature, placed with HRTF: a dead tree walking (wood under load, not flesh)
+  // its scream: deep and huge, carried across the whole map so you can always tell where it is and how far. Near: shrill
+  // tearing highs over a sub roar that you feel; far: the highs soaked up by the air and trees (a deep rumble with
+  // the hills' echo). The level falls gently with distance (a big source in open terrain), positioned with HRTF.
+  A.scream = (pos, dist, extraDb = 0) => {
+    if (!A.on) return; const ctx = A.ctx, t = ctx.currentTime + .005, D = 3.1;
+    const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 20; p.rolloffFactor = .55; p.maxDistance = 1e4;
+    p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z;
+    const air = ctx.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = Math.max(280, 12000 * Math.exp(-dist / 170)); air.Q.value = .5;
+    const lvl = ctx.createGain(); lvl.gain.value = Math.pow(10, extraDb / 20);
+    air.connect(p).connect(lvl).connect(master); setTimeout(() => p.disconnect(), (D + 4) * 1000);
+    const sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 5); }
+    sh.curve = curve; const g = ctx.createGain();
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(1, t + .18); g.gain.setValueAtTime(1, t + D * .5); g.gain.exponentialRampToValueAtTime(.0001, t + D);
+    sh.connect(g).connect(air);
+    // a deep chest roar under two lowered shrieks and a rasping overtone, all bending down as it runs out of breath
+    for (const [f0, f1, type, a] of [[410, 280, 'sawtooth', .42], [610, 440, 'sawtooth', .28], [880, 630, 'square', .12], [64, 38, 'sawtooth', .95], [96, 58, 'sawtooth', .5]]) {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0 * .8, t); o.frequency.linearRampToValueAtTime(f0, t + .25); o.frequency.exponentialRampToValueAtTime(f1, t + D);
+      const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5 + Math.random() * 4; vg.gain.value = f0 * .05; vib.connect(vg).connect(o.frequency);
+      const og = ctx.createGain(); og.gain.value = a; o.connect(og).connect(sh); o.start(t); o.stop(t + D + .05); vib.start(t); vib.stop(t + D + .05);
+    }
+    burst(air, t, 'lowpass', 170, .8, 1.1, .2, D * .9, brown);   // the roar's breath, felt more than heard
+    for (const f of [900, 2200]) burst(air, t, 'bandpass', f, 1.4, .3, .1, D * .85);   // rasp in the throat
+    // the forest and hills answering: more of the echo the further away it is (a distant scream is mostly echo)
+    const wet = .12 + .45 * Math.min(1, dist / 400);
+    for (const [dl, k] of [[.38, .55], [.95, .35], [1.7, .2], [2.6, .1]]) {
+      const e = ctx.createDelay(3); e.delayTime.value = dl; const eg = ctx.createGain(); eg.gain.value = k * wet; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+      g.connect(e).connect(lp).connect(eg).connect(air);
+    }
+    if (dist < 45) thump(master, t + .05, 42, 22, .9 * (1 - dist / 45), 1.4);   // close by: the ground and your chest shake with it
+  };
   A.beast = (what, pos, extraDb = 0) => {
     if (!A.on) return; const ctx = A.ctx, t = ctx.currentTime + .005, out = placed(pos, extraDb, 4000);
     if (what === 'step') {   // tons on a root-foot: a deep thud, litter crushed, a split of wood under the strain
@@ -198,21 +229,6 @@ export function makeAudio() {
       for (let i = 0; i < 3; i++) burst(out, t + .04 + Math.random() * .2, 'highpass', 3000, .7, .2, .001, .01);
     } else if (what === 'swing') {   // a limb sweeping through the air
       burst(out, t, 'bandpass', 500, .8, .6, .18, .25, brown); burst(out, t + .1, 'bandpass', 1400, .6, .25, .1, .2);
-    } else if (what === 'scream') {   // not an animal: a split, tearing shriek over a wooden groan, falling away, with a long echo off the hills
-      const d = 2.3, sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
-      for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 6); }
-      sh.curve = curve; const g = ctx.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.55, t + .12); g.gain.setValueAtTime(.55, t + d * .45); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-      sh.connect(g).connect(out);
-      for (const [f0, f1, type, a] of [[620, 430, 'sawtooth', .5], [930, 690, 'sawtooth', .35], [1340, 980, 'square', .18], [95, 62, 'sawtooth', .6]]) {   // two shrill bands, a harsh overtone, the groan under it
-        const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0 * .85, t); o.frequency.linearRampToValueAtTime(f0, t + .15); o.frequency.exponentialRampToValueAtTime(f1, t + d);
-        const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 7 + Math.random() * 5; vg.gain.value = f0 * .045; vib.connect(vg).connect(o.frequency);
-        const og = ctx.createGain(); og.gain.value = a; o.connect(og).connect(sh); o.start(t); o.stop(t + d + .05); vib.start(t); vib.stop(t + d + .05);
-      }
-      for (const f of [1100, 2600]) burst(out, t, 'bandpass', f, 1.5, .35, .08, d * .9);   // breath and rasp
-      for (const [dl, k] of [[.45, .3], [1.1, .16], [1.9, .08]]) {   // the forest answering
-        const e = ctx.createDelay(3); e.delayTime.value = dl; const eg = ctx.createGain(); eg.gain.value = k; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
-        g.connect(e).connect(lp).connect(eg).connect(out);
-      }
     } else if (what === 'grip') {   // claws biting into bark, the trunk taking the weight
       burst(out, t, 'bandpass', 1600, 2, .5, .002, .06); burst(out, t + .03, 'bandpass', 2400, 3, .3, .002, .05); thump(out, t, 90, 50, .45, .15);
       burst(out, t + .05, 'bandpass', 500, 6, .18, .05, .5);

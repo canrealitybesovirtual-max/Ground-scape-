@@ -315,7 +315,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     // sound, placed with HRTF and run through the same physics as every other sound
     const pos = { x: C.x, y: g + C.h + 1, z: C.z }, loss = k => Math.min(0, hearMargin(k, C.x, C.z, P.x, P.z) - 20 * Math.log10(({ walk: 40, run: 80, metal: 300, scream: 1500 })[k] / dd));
     const yell = (scr && C.pose !== lastPose) || C.scrN !== lastScr; lastScr = C.scrN;   // a new scream (also one at you while it was already roaring)
-    if (yell && (hearMargin('scream', C.x, C.z, P.x, P.z) > -6 || dd < 160)) audio.beast?.('scream', { ...pos, y: g + 5 }, loss('scream'));
+    if (yell && dd < 900) audio.scream?.({ ...pos, y: g + 5 }, dd, -6 * WEATHER.rain);   // heard across the map: direction and distance from the sound itself
     if (C.pose !== lastPose) {   // a push off, a grip on the bark, a landing
       if (C.pose === POSE.air) audio.beast?.('crack', pos, loss('run'));
       if (C.pose === POSE.cling) audio.beast?.('grip', pos, loss('run'));
