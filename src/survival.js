@@ -284,7 +284,7 @@ export function makeSurvival(o) {
       flareLight.position.copy(flare.p); flareLight.intensity = 25000 * burn; flareSpr.visible = burn > 0; flareSpr.position.copy(flare.p); flareSpr.scale.setScalar(2.5 + Math.random());
     }
     if (!S.on) return;
-    if (flashOn) S.battery = Math.max(0, S.battery - dt * 100 / (40 * 60));   // cells last ~40 min on high
+    if (flashOn) S.battery = Math.max(0, S.battery - dt * flashOn * 100 / (40 * 60));   // flashOn: the LED setting's drain (1 = 40 min; HIGH ~18 min, LOW ~2.7 h)
     if (net.role !== 'join') { hostTick(dt); genTick(dt); }
     if ((saveT += dt) > SAVE_S) { saveT = 0; saveWorld(); if (S.alive) S.saveMe(); }
   };

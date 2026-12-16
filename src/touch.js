@@ -31,6 +31,7 @@ font:600 10px system-ui,sans-serif;letter-spacing:.05em;display:grid;place-items
     ['MAP', 96, 194, () => tap('KeyM')],
     ['CROUCH', 156, 14, () => tap('KeyC')],
     ['BUILD', 156, 74, () => tap('KeyH')],
+    ['MODE', 156, 134, () => tap('KeyL')],
   ];
   const held = new Map();   // touch id -> release fn
   for (const [label, r, bt, down, up, cls] of B) {

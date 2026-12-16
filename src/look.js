@@ -33,7 +33,11 @@ vec3 lookGrade(vec3 lin, vec2 px, float vig){
   vec3 grade=lkRamp(uPal[0],uPal[1],uPal[2],uPal[3],uPal[4],lum);
   float red=smoothstep(.3,.45,mx-mn)*smoothstep(1.9,2.4,c.r/max(c.g,.01))*smoothstep(1.9,2.4,c.r/max(c.b,.01));   // red accent only for truly red (blood, warning paint): rust, bark, dirt and lamp light grade like the rest
   vec3 acc=lum<.5?mix(uAcc[0],uAcc[1],lum*2.):mix(uAcc[1],uAcc[2],(lum-.5)*2.);
-  return mix(grade,acc,red);
+  // strongly coloured light (a red / green LED, a coloured lamp) keeps its hue at the graded brightness; ordinary
+  // colours (bark, rust, moss, warm lamps) are far less saturated and still grade onto the palette
+  float sat=(mx-mn)/max(mx,.001), tint=smoothstep(.55,.8,sat)*(1.-red);
+  vec3 hue=c/max(mx,.001), lw=vec3(.2126,.7152,.0722), col=min(hue*dot(grade,lw)/max(dot(hue,lw),.08),vec3(1.));
+  return mix(mix(grade,col,tint*.85),acc,red);
 }`;
 
 // VR: appended to every material so the headset shows the same look (grade + grain, no lens bend: a

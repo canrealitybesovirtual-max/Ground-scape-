@@ -27,6 +27,7 @@ import { makeBuild, PID } from './build.js';
 import { makeThings } from './things.js';
 import { makeShadows } from './shadows.js';
 import { makeTouch, TOUCH } from './touch.js';
+import { LED, BEAM_ANGLE, beamTexture, ledColor } from './led.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -61,13 +62,14 @@ renderer.setClearColor(FOG_RAD);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 12), psx(new THREE.MeshBasicMaterial({ color: FOG_RAD, side: THREE.BackSide, depthWrite: false, depthTest: false })));
 sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 
-// --- flashlight: a typical 300 lm handheld, ~3000 cd hotspot. A real object: held in either hand (the gun hand is
+// --- flashlight: a tactical LED light (led.js: HIGH 12 000 cd hotspot, MEDIUM, LOW, RED, GREEN), with a
+// projected beam pattern (hotspot, corona, spill). A real object: held in either hand (the gun hand is
 // the right), clipped to the chest strap (VR), or put down on the ground, still shining. The light sits at the lens.
 // Hands: both gloved hands are rigged models (hands.js) posed for what they hold (flashlight, gun, or the controller).
-const LIGHT_CD = 3000;
-const flash = new THREE.SpotLight(0xfff2dc, LIGHT_CD, 0, THREE.MathUtils.degToRad(24), .95, 2);
+const flash = new THREE.SpotLight(0xffffff, LED[0].cd, 0, BEAM_ANGLE, .35, 2); flash.map = beamTexture();   // the pattern carries the falloff
+let ledMode = +(localStorage.getItem('gs.led') ?? 0) % LED.length;
 const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.target.position.set(0, 0, -6);
-const coneG = new THREE.ConeGeometry(2.2, 12, 18, 1, true); coneG.translate(0, -6, 0); coneG.rotateX(-Math.PI / 2);
+const coneG = new THREE.ConeGeometry(2.6, 22, 18, 1, true); coneG.translate(0, -11, 0);   // the hotspot's haze, ~22 m coneG.rotateX(-Math.PI / 2);
 const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
 const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // origin = the grip point, lens 16 cm ahead
@@ -171,6 +173,7 @@ const keys = {}, scare = { t: 0, was: false };   // scare: the view turning to t
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyF') toggleFlash();
+  if (e.code === 'KeyL' && !e.repeat) ledNext();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyV' && !e.repeat) voice.toggle();
@@ -263,12 +266,17 @@ const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, au
 // walls, roofs, doors and crowns stop the moon, lamps and flashlights; the map is redrawn when the world changes
 const shadows = makeShadows({ renderer, scene, moon, solids, trees, lamps: things.pool, torches: [flash, ...avatars.torches],
   sig: () => { let k = 0; for (const b of build.list) if (b.open) k++; return solids.length * 1000 + k; } });
+flash.shadow.camera.far = 70; flash.shadow.mapSize.set(1024, 1024);   // the HIGH beam reaches ~60 m: its shadows go as far
 const load = () => KIT_KG + W.carried() + surv.weight();
 const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
 const deadEl = document.getElementById('dead');
 body.onDeath = () => { W.trigger(false); W.aiming = false; deadEl.style.display = 'flex'; ui.hide(); surv.died();
   setTimeout(() => ui.showDead([...avatars.list.values()].some(a => !a.dead && a.buf.length), where => surv.respawn(where), renderer.xr.isPresenting), 2500); };
 body.onBeat = hr => { if (hr > 115 || body.blood < 4400) audio.beat(Math.min(1, (hr - 100) / 60 + (5000 - body.blood) / 1500)); };
+function ledNext() {   // the tail switch's next setting (on whether the light is on or off)
+  if (!torchHeld()) return;
+  ledMode = (ledMode + 1) % LED.length; localStorage.setItem('gs.led', ledMode); audio.click(); msg('Flashlight: ' + LED[ledMode].name, 2);
+}
 function toggleFlash() {
   if (!torchHeld()) { msg('The flashlight is on the ground'); return; }
   P.flash = !P.flash; adapt.flashT = 0; audio.click();
@@ -357,7 +365,7 @@ document.getElementById('joinBtn').onclick = () => { audio.start(); voice.start(
 renderer.domElement.addEventListener('click', () => { audio.start(); if (net.role !== 'off') voice.start(); if (!renderer.xr.isPresenting && !ui.open) renderer.domElement.requestPointerLock(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
-const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false };
+const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false, trigT: 0, trigM: false };
 const vrBtn = VRButton.createButton(renderer);
 vrBtn.style.position = 'static'; vrBtn.style.marginTop = '4px'; start.appendChild(vrBtn);
 vrBtn.addEventListener('click', () => audio.start());
@@ -419,7 +427,12 @@ function xrUpdate(dt) {
   XE.left = pressed('left', 1); XE.right = pressed('right', 1);
   if (!body.dead) for (const side of ['left', 'right']) if (XE[side] && torchGrip(side)) XE[side] = false;
   const ts = TORCH.at === 'chest' ? 'left' : TORCH.at;   // the trigger of the hand holding it switches it (on the strap: the left)
-  if (!ui.open && (ts === 'left' || ts === 'right') && pressed(ts, 0)) toggleFlash();
+  // that hand's trigger: a click switches it on / off, held half a second steps the LED setting (the tail switch)
+  if (!ui.open && (ts === 'left' || ts === 'right')) {
+    const down = !!handOf[ts]?.src.gamepad?.buttons[0]?.pressed;
+    if (down) { if ((VR.trigT += dt) >= .5 && !VR.trigM) { VR.trigM = true; ledNext(); } }
+    else { if (VR.trigT > 0 && !VR.trigM) toggleFlash(); VR.trigT = 0; VR.trigM = false; }
+  }
   if (pressed('left', 4)) vrMapToggle();   // X: hold the map
   if (pressed('left', 5)) dress();
   if (ui.open) {   // the gear sheet: right ray points, trigger moves, A uses, B (or right stick click) closes
@@ -464,7 +477,7 @@ function beamDistance() {
 function updateExposure(dt) {
   adapt.flashT += dt;
   let target;
-  if (P.flash && torchHeld()) { const d = beamDistance(), L = LIGHT_CD / (d * d) * .25 / Math.PI; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }
+  if (P.flash && torchHeld() && LED[ledMode].white) { const d = beamDistance(), L = 3000 / (d * d) * .25 / Math.PI * (LED[ledMode].cd / 3000) ** .45; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }   // the iris closes down only partly: a brighter beam still looks brighter
   else { const c = Math.min(1, adapt.flashT / T_CONE); target = EXP_BEAM + (EXP_DARK0 - EXP_BEAM) * c + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - T_CONE) / T_ROD); }
   const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * .5); // light-adapting is fast, dark-adapting slow
   adapt.exp += (target - adapt.exp) * k;
@@ -501,7 +514,7 @@ function localPose(dt, xr) {
   speed += (Math.hypot(P.x - lastPx, P.z - lastPz) / Math.max(dt, 1e-3) - speed) * Math.min(1, dt * 8); lastPx = P.x; lastPz = P.z;
   camera.getWorldPosition(_cw); _cq.setFromQuaternion(camera.getWorldQuaternion(_q), 'YXZ');
   const a = poseArr; a.length = 8;
-  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash && torchHeld() ? 2 : 0) | W.flags() | (body.dead ? 32 : 0); a[7] = speed;
+  a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash && torchHeld() ? 2 : 0) | W.flags() | (body.dead ? 32 : 0) | ledMode << 6; a[7] = speed;
   if (xr && handOf.left && handOf.right) for (const g of [handOf.left.grip, handOf.right.grip]) { g.getWorldPosition(_cw); a.push(_cw.x - P.x, _cw.y - P.y, _cw.z - P.z); }
   return a;
 }
@@ -600,12 +613,13 @@ function frame(now) {
   if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
   if ((msgT -= dt) <= 0) { msgEl.textContent = ''; vrMsgM.visible = false; }
   // the world: flares, the cells in the flashlight, upkeep and saving; the gear screen
-  surv.update(dt, P.flash); if (surv.on) { build.update(dt); things.update(dt); }
+  surv.update(dt, P.flash ? LED[ledMode].drain : 0); if (surv.on) { build.update(dt); things.update(dt); }
   if (surv.battery <= 0 && P.flash) { P.flash = false; msg('The flashlight dies'); }
   if (!xr && !ui.open && surv.on) { const t = surv.target(); surv.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
   ui.tick(dt);
   const cell = surv.battery > 20 ? 1 : .15 + .85 * surv.battery / 20;   // the cells sag at the end: the beam yellows and dims
-  flash.intensity = P.flash ? LIGHT_CD * cell : 0; spill.intensity = P.flash ? .006 * cell : 0; cone.visible = P.flash && !xr;
+  const L = LED[ledMode], k = cell * cell; ledColor(ledMode, cell, flash.color); spill.color.copy(flash.color); cone.material.color.copy(flash.color);
+  flash.intensity = P.flash ? L.cd * k : 0; spill.intensity = P.flash ? .006 * k * L.cd / 3000 : 0; cone.visible = P.flash && !xr; cone.material.opacity = .05 * Math.min(1.4, L.cd / 6000 + .3);
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
   const ht = net.hostTime();

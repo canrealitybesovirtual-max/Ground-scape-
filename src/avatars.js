@@ -2,13 +2,14 @@
 // host clock and interpolated between pose packets. Their flashlights come from a fixed pool of spot
 // lights that is always in the scene (adding lights at run time would recompile every shader).
 import * as THREE from 'three';
+import { LED, BEAM_ANGLE, beamTexture } from './led.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { psx } from './world.js';
 import { gunScene, wrapGun } from './weapons.js';
 
 const DELAY = 100, MAXP = 4, _ax = new THREE.Vector3(), _ap = new THREE.Vector3(), _wq = new THREE.Quaternion(), _bq = new THREE.Quaternion(),
-  LIGHT_CD = 3000, _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+  _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 export function makeAvatars(scene) {
   const A = { list: new Map() };
   let tpl = null;
@@ -18,7 +19,7 @@ export function makeAvatars(scene) {
   });
   const lights = [];
   for (let i = 0; i < MAXP - 1; i++) {   // one per other player, intensity 0 when unused
-    const l = new THREE.SpotLight(0xfff2dc, 0, 0, THREE.MathUtils.degToRad(24), .95, 2);
+    const l = new THREE.SpotLight(0xffffff, 0, 0, BEAM_ANGLE, .35, 2); l.map = beamTexture();
     scene.add(l, l.target); lights.push(l);
   }
   A.torches = [...lights];   // their flashlights cast shadows (shadows.js)
@@ -100,7 +101,7 @@ export function makeAvatars(scene) {
       const vr = flags & 1;
       for (let h = 0; h < 2; h++) { a.hands[h].visible = !!vr && p1.length >= 16; if (a.hands[h].visible) a.hands[h].position.set(L(10 + h * 3), L(11 + h * 3), L(12 + h * 3)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y); }
       // flashlight: from the right hand in VR, from the chest otherwise, along the look direction
-      a.light.intensity = flags & 2 ? LIGHT_CD : 0;
+      const led = (flags >> 6) % LED.length; a.light.intensity = flags & 2 ? LED[led].cd : 0; a.light.color.setHex(LED[led].color);   // their LED setting
       if (flags & 2) {
         if (vr && a.hands[1].visible) a.hands[1].getWorldPosition(a.light.position); else a.light.position.set(L(2), L(3) + eye + (vr ? -.3 : .07), L(4));   // VR: on the chest strap; PC: the headlamp
         q.setFromEuler(_eu.set(pitch, yaw, 0)); v.set(0, 0, -6).applyQuaternion(q);
