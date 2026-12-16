@@ -167,7 +167,7 @@ const SPAWN = (() => {   // west spawn facing east; ?at=N starts beside area N (
   const w = MAP.spawns.find(s => s.side === 'W'); return [w.x, w.z, -Math.PI / 2];
 })();
 const P = { x: SPAWN[0], z: SPAWN[1], y: heightAt(SPAWN[0], SPAWN[1]), vy: 0, spd: 0, yaw: SPAWN[2], pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
-const keys = {};
+const keys = {}, scare = { t: 0, was: false };   // scare: the view turning to the creature when it screams at you
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyF') toggleFlash();
@@ -617,6 +617,12 @@ function frame(now) {
   shadows.tick(dt, P.x, P.z);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime()); voice.update(dt); creature.update(dt, net.hostTime());
+  // it screams at you: your head snaps round to it (not in the headset: never move a VR view)
+  { const me = creature.tgt === net.slot && creature.pose === 3 && !body.dead && !xr && Math.hypot(creature.x - P.x, creature.z - P.z) < 160;
+    if (me && !scare.was) scare.t = .8; scare.was = me;
+    if (scare.t > 0) { scare.t -= dt; const dx = creature.x - P.x, dz = creature.z - P.z, k = Math.min(1, dt * 7);
+      const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(heightAt(creature.x, creature.z) + creature.h + 3 - P.y - P.eye, Math.hypot(dx, dz));
+      P.yaw += Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw)) * k; P.pitch += (THREE.MathUtils.clamp(pitch, -1.2, 1.2) - P.pitch) * k; } }
   camera.getWorldPosition(sky.position);
   if (xr) renderer.render(scene, camera); else post.render(scene, camera);
   mapTick(dt);

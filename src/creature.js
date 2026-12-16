@@ -27,10 +27,10 @@ const _trees = [];
 export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair }) {
   const C = { x: lair[0] + 30, z: lair[1], h: 0, yaw: 0, spd: 0, pose: 0, mode: 'rest', t: 30, tgt: -1, goal: new THREE.Vector2(lair[0] + 30, lair[1]), ring: 70, arc: 0, rushD: 0,
     evSeen: 0, hits: [], stagger: 0, act: 0, actN: 0, ready: false,
-    ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0 };
+    ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0, scrT: 0, scrN: 0, spotAt: {} };
   let ms0 = 0;   // own clock (s) for cool-downs
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root); root.visible = false;
-  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0;
+  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, lastScr = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0;
   const W = { scr: 0, air: 0, hunch: 0, run: 0 };
 
   new GLTFLoader().loadAsync('assets/models/creature.glb').then(g => {
@@ -116,9 +116,9 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     if (C.hits.length >= 3 && C.mode !== 'flee') { flee(C.hx, C.hz); C.hits.length = 0; return; }   // sustained fire on it
     const seen = alive.find(p => Math.hypot(p.x - C.x, p.z - C.z) < seenRange(p, WEATHER.vis, C.x, C.z) * 1.4);
     const m = C.mode;
-    if (m === 'rest' || m === 'flee') { if (C.t <= 0) set(m === 'flee' ? 'rest' : 'roam', m === 'flee' ? rnd(40, 120) : 90); if (m === 'rest' && seen) { set('stalk', rnd(90, 300)); C.tgt = seen.slot; } return; }
+    if (m === 'rest' || m === 'flee') { if (C.t <= 0) set(m === 'flee' ? 'rest' : 'roam', m === 'flee' ? rnd(40, 120) : 90); if (m === 'rest' && seen) { set('stalk', rnd(90, 300)); spot(seen, t); } return; }
     if (m === 'roam' || m === 'track') {
-      if (seen && !C.leap) { C.tgt = seen.slot; set('stalk', rnd(90, 300)); C.ring = rnd(45, 110); return; }
+      if (seen && !C.leap) { spot(seen, t); set('stalk', rnd(90, 300)); C.ring = rnd(45, 110); return; }
       if (heard && best > 0) { goTo(heard.x, heard.z); set('track', 90); return; }
       if (smell(C.x, C.z, t) > .12) { goTo(SCENT.x, SCENT.z); set('track', 90); return; }
       if (C.t <= 0) set('roam', 200);
@@ -139,7 +139,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     if (m === 'approach') {
       if (faced && d > 30) { set('stalk', rnd(60, 180)); C.ring = rnd(60, 110); return; }   // seen coming: back off and wait
       goTo(tgt.x, tgt.z);
-      if ((d < 30 && !faced) || tgt.spd > 3) { set('rush', 20); C.rushD = 0; }   // running away triggers the chase
+      if ((d < 30 && !faced) || tgt.spd > 3) { set('rush', 20); C.rushD = 0; C.scrT = 1.1; C.scrN++; }   // a shriek, then the charge   // running away triggers the chase
       return;
     }
     if (m === 'rush') {
@@ -148,6 +148,8 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       else if (C.rushD > 250 || C.t <= 0) { set('stalk', rnd(120, 300)); C.ring = rnd(80, 110); }
     }
   }
+  // it has seen someone: it stands, faces them and screams (once a minute per player), then the stalk
+  function spot(p, t) { C.tgt = p.slot; if (t - (C.spotAt[p.slot] ?? -1e9) > 60) { C.spotAt[p.slot] = t; C.scrT = 2.2; C.scrN++; } }
   // a blow with a branch arm: the clip plays everywhere, the damage lands at the swing's peak
   function strike(p) { C.act = Math.random() < .5 ? 1 : 2; C.actN++; C.blow = { slot: p.slot, at: .45 }; }
   function land() {
@@ -251,7 +253,8 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       const dx = C.goal.x - C.x, dz = C.goal.y - C.z; if (Math.hypot(dx, dz) < .5) v = 0;
       want = Math.atan2(dx, dz);
     }
-    C.pose = running() && C.ph === 'scream' && C.phT > .3 ? POSE.scream : POSE.ground;
+    if (C.scrT > 0) { C.scrT -= dt; v = 0; if (tgt) want = Math.atan2(tgt.x - C.x, tgt.z - C.z); }   // stands its ground, faces you, screams
+    C.pose = (running() && C.ph === 'scream' && C.phT > .3) || C.scrT > .3 ? POSE.scream : POSE.ground;
     if (C.stagger > 0 || one) v *= .15;
     if (C.spd > 2) {   // weaves between the trunks it is about to hit
       const lx = C.x + Math.sin(C.yaw) * 3.5, lz = C.z + Math.cos(C.yaw) * 3.5;
@@ -261,7 +264,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (near < 9) { if (!C.sw) C.sw = sd > 0 ? 1 : -1; want = want + C.sw * (.6 + .6 * (1 - near / 6)); }   // keeps to one side until past it
       else C.sw = 0;
     }
-    const turn = ang(want - C.yaw), tr = C.ph === 'turn' || C.mode === 'rush' ? 7 : running() ? 3.5 : 1.2;
+    const turn = ang(want - C.yaw), tr = C.ph === 'turn' || C.mode === 'rush' || C.scrT > 0 ? 7 : running() ? 3.5 : 1.2;
     yawV += (THREE.MathUtils.clamp(turn * 5, -tr, tr) - yawV) * Math.min(1, dt * 9);   // turn rate builds and settles, no whip
     C.yaw += THREE.MathUtils.clamp(yawV * dt, -Math.abs(turn), Math.abs(turn));
     C.spd += (v * Math.max(running() && C.ph === 'run' ? .8 : 0, Math.cos(turn)) - C.spd) * Math.min(1, dt * (v > C.spd ? 2.5 : 3.5));   // digs in and stops
@@ -311,29 +314,30 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     if (eyeMesh) eyeMesh.visible = scr || ((Math.sin(C.yaw) * dx + Math.cos(C.yaw) * dz) / dd > .7 && dd < 160);
     // sound, placed with HRTF and run through the same physics as every other sound
     const pos = { x: C.x, y: g + C.h + 1, z: C.z }, loss = k => Math.min(0, hearMargin(k, C.x, C.z, P.x, P.z) - 20 * Math.log10(({ walk: 40, run: 80, metal: 300, scream: 1500 })[k] / dd));
-    if (C.pose !== lastPose) {   // a scream, a push off, a grip on the bark, a landing
-      if (scr && hearMargin('scream', C.x, C.z, P.x, P.z) > -6) audio.beast?.('scream', { ...pos, y: g + 5 }, loss('scream'));
+    const yell = (scr && C.pose !== lastPose) || C.scrN !== lastScr; lastScr = C.scrN;   // a new scream (also one at you while it was already roaring)
+    if (yell && (hearMargin('scream', C.x, C.z, P.x, P.z) > -6 || dd < 160)) audio.beast?.('scream', { ...pos, y: g + 5 }, loss('scream'));
+    if (C.pose !== lastPose) {   // a push off, a grip on the bark, a landing
       if (C.pose === POSE.air) audio.beast?.('crack', pos, loss('run'));
       if (C.pose === POSE.cling) audio.beast?.('grip', pos, loss('run'));
       if (C.pose === POSE.ground && lastPose === POSE.air) { audio.beast?.('land', pos, loss('metal')); landT = .35; }   // absorbs the drop
       lastPose = C.pose;
     }
     if (!ground) return;
-    if (footfall) { const k = C.spd > walkV * 2 ? 'metal' : C.spd > walkV * .8 ? 'run' : 'walk'; if (hearMargin(k, C.x, C.z, P.x, P.z) > -6) audio.beast?.('step', pos, loss(k)); }
+    if (footfall) { const k = C.spd > walkV * 2 ? 'metal' : C.spd > walkV * .8 ? 'run' : 'walk'; if (hearMargin(k, C.x, C.z, P.x, P.z) > -6 || dd < 45) audio.beast?.('step', pos, Math.max(dd < 45 ? -10 : -40, loss(k))); }   // its heavy tread carries ~45 m even through rain
     if (C.spd > .3 && C.spd < walkV * 2 && dd < 90 && (creakT -= dt) <= 0) { creakT = rnd(2.5, 6); audio.beast?.('creak', { ...pos, y: pos.y + 3 }, loss('walk')); }
     if (C.mode === 'stalk' && dd < 150 && (crackT -= dt) <= 0) { crackT = rnd(12, 40); audio.beast?.('crack', pos, loss('run')); }   // a branch gives under its weight
   }
 
   C.update = (dt, ms) => {
     if (net.role === 'join') {   // follow the host's creature, smoothed between packets
-      if (rx) { const k = Math.min(1, dt * 10); C.x += (rx.x - C.x) * k; C.z += (rx.z - C.z) * k; C.h += (rx.h - C.h) * k; C.yaw += ang(rx.yaw - C.yaw) * k; C.spd += (rx.spd - C.spd) * k; C.mode = MODE[rx.m] || 'roam'; C.pose = rx.p; C.act = rx.a; C.actN = rx.n; }
+      if (rx) { const k = Math.min(1, dt * 10); C.x += (rx.x - C.x) * k; C.z += (rx.z - C.z) * k; C.h += (rx.h - C.h) * k; C.yaw += ang(rx.yaw - C.yaw) * k; C.spd += (rx.spd - C.spd) * k; C.mode = MODE[rx.m] || 'roam'; C.pose = rx.p; C.act = rx.a; C.actN = rx.n; C.tgt = rx.g ?? -1; C.scrN = rx.s ?? C.scrN; }
       draw(dt); return;
     }
     if ((thinkT -= dt) <= 0) { think(.25 - thinkT, ms); thinkT = .25; }   // decisions 4 times a second, movement every frame
     move(dt); draw(dt);
-    if ((sendT -= dt) <= 0 && net.role === 'host') { sendT = 1 / SEND_HZ; net.creature({ x: C.x, z: C.z, h: C.h, yaw: C.yaw, spd: C.spd, m: MODE.indexOf(C.mode), p: C.pose, a: C.act, n: C.actN }); }
+    if ((sendT -= dt) <= 0 && net.role === 'host') { sendT = 1 / SEND_HZ; net.creature({ x: C.x, z: C.z, h: C.h, yaw: C.yaw, spd: C.spd, m: MODE.indexOf(C.mode), p: C.pose, a: C.act, n: C.actN, g: C.tgt, s: C.scrN }); }
   };
   C.info = () => ({ walkV, runV, mode: C.mode, ph: C.ph, pose: C.pose, x: C.x, z: C.z, h: C.h, spd: C.spd, hops: C.hops, ready: C.ready });
-  C.receive = d => { rx = d; if (!C.rxOnce) { C.rxOnce = true; C.x = d.x; C.z = d.z; C.h = d.h; C.yaw = d.yaw; lastAct = d.n; } };
+  C.receive = d => { rx = d; if (!C.rxOnce) { C.rxOnce = true; C.x = d.x; C.z = d.z; C.h = d.h; C.yaw = d.yaw; lastAct = d.n; lastScr = d.s ?? 0; } };
   return C;
 }
