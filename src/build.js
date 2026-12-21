@@ -318,12 +318,12 @@ export function makeBuild(o) {
   bar.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:none;font:12px ui-monospace,monospace;color:#c9c8d6;background:rgba(8,8,12,.62);padding:6px 10px;border-radius:4px;white-space:pre;text-align:center;pointer-events:none;z-index:5';
   document.body.appendChild(bar);
   const costText = t => Object.entries(PIECES[t].cost).map(([id, n]) => `${n} ${id}`).join(' ');
-  const has = id => o.surv.count(id);
+  const has = id => o.surv.count(id), short = t => `Not enough: needs ${costText(t)}. Boards and iron sheets can lie piled beside you (drop them within 4 m)`;
   function drawBar() {
     if (!B.on || o.xr()) { bar.style.display = 'none'; return; }
     const t = ORDER[B.piece], lab = i => { const j = (i + ORDER.length) % ORDER.length; return `${j < 9 ? j + 1 + ' ' : ''}${PIECES[ORDER[j]].n}`; };
     const line = `‹ ${lab(B.piece - 2)}   ${lab(B.piece - 1)}   [ ${lab(B.piece).toUpperCase()} ]   ${lab(B.piece + 1)}   ${lab(B.piece + 2)} ›`;
-    bar.textContent = `${line}\nneeds ${costText(t)}  ·  you carry ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\nclick build · wheel / Q / 1-9 piece · R turn · X take down yours · H done`;
+    bar.textContent = `${line}\nneeds ${costText(t)}  ·  carried + piled within 4 m: ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\nclick build · wheel / Q / 1-9 piece · R turn · X take down yours · H done`;
     bar.style.display = 'block';
   }
   B.toggle = () => {
@@ -338,12 +338,12 @@ export function makeBuild(o) {
     if (PIECES[ORDER[B.piece]].thing) {   // furniture goes to things.js
       const q = o.things.preview(ORDER[B.piece], B.rot); if (!q) return;
       if (!q.ok) { o.msg(q.why); o.audio.mech('dry'); return; }
-      if (!o.surv.consume(PIECES[q.k].cost)) { o.msg(`Not enough: ${costText(q.k)}`); o.audio.mech('dry'); return; }
+      if (!o.surv.consume(PIECES[q.k].cost)) { o.msg(short(q.k), 5); o.audio.mech('dry'); return; }
       o.things.put(q); drawBar(); return;
     }
     const q = plan(ORDER[B.piece]); if (!q) return;
     if (!q.ok) { o.msg(q.why); o.audio.mech('dry'); return; }
-    const t = q.t; if (!o.surv.consume(PIECES[t].cost)) { o.msg(`Not enough: ${costText(t)}`); o.audio.mech('dry'); return; }
+    const t = q.t; if (!o.surv.consume(PIECES[t].cost)) { o.msg(short(t), 5); o.audio.mech('dry'); return; }
     send({ op: 'bput', t, x: +q.x.toFixed(3), y: +q.y.toFixed(3), z: +q.z.toFixed(3), r: +q.r.toFixed(4), u: Date.now() % 1e9 * 1e3 + (Math.random() * 1e3 | 0), own: PID });
     o.audio.mech('hit'); drawBar();
   };

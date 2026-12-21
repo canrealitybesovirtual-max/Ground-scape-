@@ -13,10 +13,19 @@ const DELAY = 100, MAXP = 4, _ax = new THREE.Vector3(), _ap = new THREE.Vector3(
 export function makeAvatars(scene) {
   const A = { list: new Map() };
   let tpl = null;
-  new GLTFLoader().loadAsync('assets/models/survivor.glb').then(g => {
+  A.loaded = new GLTFLoader().loadAsync('assets/models/survivor.glb').then(g => {
     g.scene.traverse(o => { if (o.isMesh) o.material = psx(new THREE.MeshLambertMaterial({ map: o.material.map, color: o.material.color })); });
     tpl = g;
   });
+  // someone who died: the same scanned person lying on his back, head toward -z, origin at the middle of the body
+  A.corpse = () => {
+    if (!tpl) return null;
+    const m = SkeletonUtils.clone(tpl.scene), mx = new THREE.AnimationMixer(m), g = new THREE.Group();
+    mx.clipAction(tpl.animations.find(c => c.name === 'idle')).play(); mx.setTime(0);
+    m.rotation.x = -Math.PI / 2; m.position.set(0, .12, .9); g.add(m); g.updateMatrixWorld(true);
+    m.traverse(o => { if (o.isSkinnedMesh) o.computeBoundingSphere(); });   // round this pose, not the bind pose
+    return g;
+  };
   const lights = [];
   for (let i = 0; i < MAXP - 1; i++) {   // one per other player, intensity 0 when unused
     const l = new THREE.SpotLight(0xffffff, 0, 0, BEAM_ANGLE, .35, 2);

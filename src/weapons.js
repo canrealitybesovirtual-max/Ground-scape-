@@ -70,21 +70,27 @@ export function makeWeapons(o) {
   const { scene, camera, audio, body } = o;
   const W = { cur: null, want: null, draw: 0, aim: 0, aiming: false, trig: false, trigV: 0, hold: false, busy: 0, task: null, guns: {}, inv: null };
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+  const showParts = g => {   // the model shows what the gun really has on it: suppressor, magazine
+    if (g.can) g.can.visible = !!g.sup;
+    const m = g.holder?.userData.parts.service_pistol_magazine_loaded; if (m) m.visible = g.magIn !== false;
+  };
   W.reset = () => {
+    W.task?.end?.();   // cut off in the middle of a reload: the magazine back in its seat
     for (const t of TYPES) Object.assign(W.guns[t] || (W.guns[t] = {}), { mag: GUNS[t].cap, magIn: true, chamber: 'live', lock: false, sup: false, slide: 0, bolt: 0, boltRot: 0, boltReady: false, rec: { p: 0, pv: 0, z: 0, zv: 0 } });
     W.cur = W.want = null; W.draw = 0; W.task = null; W.clip = null;
-    for (const t of TYPES) { const g = W.guns[t]; if (g.holder) g.holder.visible = false; if (g.can) g.can.visible = false; }
+    for (const t of TYPES) { const g = W.guns[t]; if (g.holder) g.holder.visible = false; showParts(g); }
   };
   W.reset();
   W.save = () => Object.fromEntries(TYPES.map(t => { const g = W.guns[t]; return [t, { mag: g.mag, magIn: g.magIn, chamber: g.chamber, lock: g.lock, sup: g.sup }]; }));
-  W.load = d => { W.reset(); for (const t of TYPES) if (d?.[t]) { Object.assign(W.guns[t], d[t]); if (W.guns[t].can) W.guns[t].can.visible = W.guns[t].sup; } };
+  W.load = d => { W.reset(); for (const t of TYPES) if (d?.[t]) { Object.assign(W.guns[t], d[t]); showParts(W.guns[t]); } };
   // the viewmodel, a suppressor per gun, and the pooled effects
   const canMat = psx(new THREE.MeshLambertMaterial({ color: 0x1b1c1f }));
   for (const t of TYPES) gunScene(t).then(sc => {
     const g = W.guns[t], h = g.holder = wrapGun(t, sc), D = GUNS[t];
     h.visible = false; h.traverse(x => { if (x.isMesh) { x.material = viewmodel(psx(x.material.clone())); x.frustumCulled = false; x.renderOrder = 1; } });
     const can = g.can = new THREE.Mesh(new THREE.CylinderGeometry(D.can[1], D.can[1], D.can[0], 16), canMat);
-    can.rotation.x = Math.PI / 2; toH(t, D.muzzle + D.can[0] / 2 - .005, D.bore, 0, can.position); can.visible = false; h.add(can);
+    can.rotation.x = Math.PI / 2; toH(t, D.muzzle + D.can[0] / 2 - .005, D.bore, 0, can.position); h.add(can); showParts(g);   // the save may have been read before the model came
+    g.cart = cartridge(t, h.userData.parts[t === 'pistol' ? 'service_pistol_bullet' : 'bolt_action_rifle_7_62_bullet_54mm']);
   });
   const flashLight = new THREE.PointLight(0xffc890, 0, 18, 2); scene.add(flashLight);   // always in the scene: no shader recompiles
   const flashTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -121,15 +127,23 @@ export function makeWeapons(o) {
       f.v[i * 3] = (n.x + (Math.random() - .5) * 1.2) * s; f.v[i * 3 + 1] = (n.y + Math.random() * .8) * s; f.v[i * 3 + 2] = (n.z + (Math.random() - .5) * 1.2) * s; }
   }
   // spent cases: a small pool thrown from the ejection port, ringing when they land
-  const cases = [];
+  const cases = [], mouthMat = psx(new THREE.MeshLambertMaterial({ color: 0x050505 }));
+  function cartridge(type, src) {   // the scanned round centred with its nose up, and the fired case: the same scan without the bullet (the case ends on a ring of its vertices), its mouth dark
+    const live = src.geometry.clone(), [len, r] = type === 'pistol' ? [.0192, .0045] : [.0537, .004]; if (type === 'rifle') live.rotateZ(Math.PI / 2);
+    live.center(); live.computeBoundingBox(); const y0 = live.boundingBox.min.y, p = live.attributes.position, ix = live.index.array, keep = [];
+    for (let i = 0; i < ix.length; i += 3) if ([0, 1, 2].every(j => p.getY(ix[i + j]) - y0 < len)) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+    const spent = live.clone(); spent.setIndex(keep);
+    return { live, spent, mat: src.material, mouth: new THREE.CircleGeometry(r, 12).rotateX(-Math.PI / 2).translate(0, y0 + len - .0008, 0) };
+  }
   function eject(type, live) {
-    const g = W.guns[type]; if (!g.holder) return;
+    const g = W.guns[type]; if (!g.cart) return;
     let c = cases.find(c => !c.alive && c.type === type);
-    if (!c) { if (cases.length > 14) c = cases.find(c => c.type === type && c.t > 6); if (!c) { const src = g.holder.userData.parts[type === 'pistol' ? 'service_pistol_bullet' : 'bolt_action_rifle_7_62_bullet_54mm']; c = { mesh: src.clone(), type }; c.mesh.visible = true; scene.add(c.mesh); cases.push(c); } }
+    if (!c) { if (cases.length > 14) c = cases.find(c => c.type === type && c.t > 6); if (!c) { c = { mesh: new THREE.Mesh(g.cart.live, g.cart.mat), mouth: new THREE.Mesh(g.cart.mouth, mouthMat), type }; c.mesh.add(c.mouth); scene.add(c.mesh); cases.push(c); } }
+    c.mesh.geometry = live ? g.cart.live : g.cart.spent; c.mouth.visible = !live; c.mesh.rotation.y = Math.random() * 6.28;
     const D = GUNS[type], h = g.holder; h.updateMatrixWorld();
     toH(type, D.eject[0], D.eject[1], D.eject[2], c.mesh.position).applyMatrix4(h.matrixWorld);
     c.v = (c.v || new THREE.Vector3()).set(1.6 + Math.random(), 1.4 + Math.random(), .2).applyQuaternion(h.getWorldQuaternion(_q));   // out to the right and up
-    c.spin = 12 + Math.random() * 14; c.alive = true; c.t = 0; c.landed = false; c.live = live; c.mesh.visible = true;
+    c.spin = 12 + Math.random() * 14; c.alive = true; c.t = 0; c.landed = false; c.mesh.visible = true;
   }
 
   // ---- projectiles
