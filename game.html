@@ -8207,7 +8207,10 @@ const CITY90RUN = {
     else { const q = (B.seed + Math.round(x * 7)) % 4; q ? q < 2 ? f.fit('mb', x, gl + 1.05, .62, .7, .2, null) : q < 3 ? (f.fit('em', x + .02, gl + 1.35, .23, .36, .13, null, { g: 1.35 }), f.fit('gm', x + .42, gl + .62, .25, .36, .16, null, { g: .62 })) : f.fit('sw', x, gl + .85, .46, .62, .17, [196, 196, 190], { g: .85 }) : f.fit('mbx', x, gl + .95, .42, .56, .17, [188, 186, 176], { g: .95 }); if (left > 1.4) this.board(f, x + .75, gl + 1.15, .46, .012, R() < .5 ? 'po4' : 'po6', 0); }
   },
   // board over a shop: box, plate on a band, or letters on a panel with two spot lamps
+  // fronts whose trade does not go with what stands before them in the survey: gates and exit signal of a car park; a building site's fence
+  FRONT: [['ganka', 21.7, -117.2, 'park'], ['karaoke', -19, -68, '']],
   fascia(B, f, a, b, Yh, y0, id, lit) {
+    const m = f.at((a + b) / 2, 0); id = this.FRONT.find(q => q[0] === id && hypot(q[1] - m[0], q[2] - m[2]) < 9)?.[3] ?? id; if (!id) return;
     const [bg, full] = this.bg[id] || ['#dddddd', 0], c = this.hex(bg), room = y0 - Yh - .16, H = min([.62, .56, .7][B.seed % 3], room), y = Yh + .07, W = b - a, r = this.ratio(id); if (H < .24) return; let h = H, w = h * r; if (w > W - .06) { w = W - .06; h = w / r; } const x = (a + b - w) / 2, ym = y + H / 2;
     if (full) { f.box(a - .06, b + .06, y, y + H, 0, .14, M3(0, c), { bottom: true }); this.board(f, x, ym - h / 2, w, .146, id, lit, h); }
     else if (B.seed % 2) { f.box(x - .03, x + w + .03, ym - h / 2 - .03, ym + h / 2 + .03, 0, .15, M3(0, this.mul(c, .8)), { bottom: true }); this.board(f, x, ym - h / 2, w, .156, id, lit, h); if (this.hi && !lit) for (const s of [x + w * .25, x + w * .75]) f.box(s - .05, s + .05, ym + h / 2 + .06, ym + h / 2 + .16, .12, .45, M3(0, [62, 62, 64]), { bottom: true }); }
