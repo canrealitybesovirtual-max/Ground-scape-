@@ -4688,8 +4688,10 @@ KITS.add({ no: '31d', name: 'Kannai north concourse, stairs and lifts', probe: [
     const t1 = pw([-80.85, 27.65], [-60.73, 31.87], [PF, 15.4], [[13.6, 17.6, 2.55]]); t1.sign(13.8, 17.4, PF + 2.62, PF + 2.98, .1, '31d:stair1', .6);
     pw([-100.67, 23.43], [-91.14, 25.52], [PF, 15.4], []); pw([-81.89, 27.44], [-80.85, 27.65], [PF, 14.2], []);
     const t2 = pw([-56.06, 52.23], [-79.05, 47.28], [PF, 15.7], [[1.2, 5.2, 2.55]]); t2.sign(1.4, 5.0, PF + 2.62, PF + 2.98, .1, '31d:stair2', .6);
+    // this wall stands up to half a metre behind the platform's edge: the floor carries on to it, and a short return closes its east end
+    k.flat([[-75.913, 47.757], [-56.154, 51.66], [-56.06, 52.23], [-56.89, 52.003], [-56.865, 51.886], [-61.566, 50.916], [-61.580, 50.985], [-75.977, 48.014]], PF, M3(1, [176, 174, 168], .3, .3)); pw([-56.154, 51.66], [-56.06, 52.23], [PF, 15.7], []);
     pw([-91.32, 44.73], [-100.21, 42.88], [PF, 15.4], []);
-    hz(6, 19.1, -9.55, -9.43, PF, whiteW); hz(15.5, 29.6, 9.43, 9.55, PF, whiteW);
+    hz(6, 19.1, -9.55, -9.43, PF, whiteW);
   }
 } });
 /* 31e · JR Kannai Station, south exit: the paid concourse behind the south gates and the ways up to both platforms.
