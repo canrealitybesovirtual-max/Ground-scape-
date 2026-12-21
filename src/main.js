@@ -356,7 +356,7 @@ function warmShaders() {
 for (const t of [1500, 8000, 20000]) setTimeout(warmShaders, t);
 const voice = makeVoice({ net, audio, avatars, P, walls: wallsBetween, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), msg });
 // the creature (BRIEF 4): one, host-owned, rests in the quarry lair cave
-const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair: [-273.7, 46.5] });
+const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair: [-273.7, 46.5], walls: (ax, ay, az, bx, by, bz) => wallsBetween(ax, ay, az, bx, by, bz, true) });
 document.getElementById('hostBtn').onclick = () => { audio.start(); voice.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 document.getElementById('joinBtn').onclick = () => { audio.start(); voice.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
 { const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
@@ -529,10 +529,10 @@ const onFloor = (x, y, z) => y > heightAt(x, z) + .15;   // standing on a buildi
 const LOUD = { crouch: .22, walk: .55, run: 1 };
 let ownStepD = 0, ownX = SPAWN[0], ownZ = SPAWN[1];
 const _wr = new THREE.Raycaster(); _wr.layers.enableAll(); const _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wh = [];
-function wallsBetween(ax, ay, az, bx, by, bz) {   // walls / floors crossed (hits closer than 0.4 m are one wall)
+function wallsBetween(ax, ay, az, bx, by, bz, see = false) {   // walls / floors crossed (hits closer than 0.4 m are one wall); see: for eyes, chain-link and hidden walking ramps do not count
   _wa.set(ax, ay, az); _wb.set(bx - ax, by - ay, bz - az); const d = _wb.length(); if (d < .5) return 0;
   _wr.set(_wa, _wb.divideScalar(d)); _wr.far = d; _wh.length = 0; _wr.intersectObjects(solids, false, _wh);
-  let n = 0, last = -1; for (const h of _wh) { if (h.distance - last > .4) n++; last = h.distance; } return Math.min(3, n);
+  let n = 0, last = -1; for (const h of _wh) { if (see && (h.object.userData.walkOnly || h.object.name.includes('chain|'))) continue; if (h.distance - last > .4) n++; last = h.distance; } return Math.min(3, n);
 }
 function ownSteps(dt) {
   camera.getWorldPosition(_cw);

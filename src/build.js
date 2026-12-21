@@ -285,7 +285,7 @@ export function makeBuild(o) {
     const sh = PIECES[t].deck || (t === 'roof' ? 'sq' : null);
     if (!q && (t === 'floor' || t === 'floorTri' || t === 'platform')) {   // free: a new building where you aim, turned with R
       const r = Math.round(o.P.yaw / (Math.PI / 12)) * Math.PI / 12 + B.rot * Math.PI / 12, [, hi] = groundSpan(sh, p.x, p.z, r);
-      q = { x: p.x, z: p.z, r, y: hi + (t === 'platform' ? 2.4 : .55), free: true };
+      q = { x: p.x, z: p.z, r, y: hi + (t === 'platform' ? 2.4 : .42), free: true };   // a deck a step up from the highest ground (main.js STEP .45), its sleepers just clear of it
     }
     if (!q) return { t, ok: false, why: t === 'door' ? 'A door goes in a doorway' : t === 'stairs' ? 'Stairs go on a floor' : high(t) ? 'Needs walls under it' : isEdge(t) ? 'Walls go on the edge of a floor' : 'Nowhere to put it', x: p.x, y: p.y, z: p.z, r: 0 };
     q = { ...q, t, ok: true, why: '' };
