@@ -5557,8 +5557,11 @@ KITS.add({ no: '42', name: 'Kusunoki Mall', replaces: [], probe: [43.5, 4, 4],
   clears: [{ mesh: 'block', poly: [[48.6, -21.95], [60.95, -22.44], [62.9, 25.9], [50.8, 26.4]], y0: -2, y1: 14.2 },
     // plaza paving inside the walls, below the shop floors
     { mesh: 'brick', poly: [[50.03, -21.7], [60.33, -22.11], [61.89, 17.36], [55.89, 25.1], [51.89, 25.26]], y0: -1, y1: 1.6 }, { mesh: 'granite', poly: [[50.03, -21.7], [60.33, -22.11], [61.89, 17.36], [55.89, 25.1], [51.89, 25.26]], y0: -1, y1: 1.6 },
+    // deck of the footbridge: a blown-up night picture, paved again below
+    { mesh: 'block', poly: [[49.6, -26.3], [49.8, -22.1], [74, -23], [73.9, -27.2]], y0: 7.44, y1: 7.46 },
     // south rail of the footbridge (balusters and hand rail): rebuilt below with the opening to the deck
     { mesh: 'block', poly: [[49.6, -22.5], [74.2, -23.47], [74.2, -22.9], [49.6, -21.95]], y0: 7.55, y1: 8.62 }],
+  adds: { granite: [[[49.7, 7.45, -26.13], [49.86, 7.45, -22.21], [73.9, 7.45, -23.16], [73.75, 7.45, -27.08], [0, 0, 4, 24]]] }, // the deck wears the block paving of the plaza
   make(k) {
   const NO = '42', X0 = 320, Y0 = 756, W = 9.98, S2 = 34.57, SE = 46.7, CH = true; // CH: south-east corner cut off as on the floor map
   const black = M3(0, [50, 51, 54]), dark = M3(0, [76, 78, 82]), steel = M3(0, [150, 153, 156]), white = M3(0, [214, 213, 208]), soff = M3(1, [206, 203, 195], 1.5, 1.2), stone = M3(1, [150, 147, 142], .6, .3), matM = M3(0, [70, 66, 64]), railM = M3(0, [62, 64, 68]), chair = M3(0, [98, 88, 78]), wood = M3(0, [176, 134, 92]), meshG = M3(1, [78, 94, 82], .1, .1);
