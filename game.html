@@ -754,7 +754,8 @@ function paint(r, g, b, c, H) { // survey colour (display values) → photograph
 }
 // pieces the survey lost: [a corner of the thing they belong to (x, y, z), points of the middle line (u, y, v), half width, half depth, sides], or [corner, [u, y, v] = how far the thing moves]
 const MEND = [
-  [[400.70, 6.28, -19.49], [[202.015, 4.9, -84.39], [202.0, 5.3, -84.39], [201.92, 5.6, -84.385], [201.64, 5.945, -84.375], [201.22, 6.22, -84.36], [200.6, 6.315, -84.34]], .1, .1, 8] // bend of the signal mast at the big crossing
+  [[400.70, 6.28, -19.49], [[202.015, 4.9, -84.39], [202.0, 5.3, -84.39], [201.92, 5.6, -84.385], [201.64, 5.945, -84.375], [201.22, 6.22, -84.36], [200.6, 6.315, -84.34]], .1, .1, 8], // bend of the signal mast at the big crossing
+  [[319.456, 8.24, 75.72], [[188.855, 8.21, 40.615], [189.1, 8.21, 40.345]], .05, .05, 8], [[319.456, 8.24, 75.72], [[188.855, 7.08, 40.615], [188.88, 7.08, 41]], .05, .05, 8] // both arms of the mast by the new block
 ];
 function mend(g, M) {
   const v = new V3(), T = M.clone().invert(); for (const [c, L, rx, rz, n] of MEND) {
