@@ -7996,8 +7996,8 @@ function facadeMaterial(env, fac) {
   const m = kitMaterial(env), o = m.onBeforeCompile; m.onBeforeCompile = s => { o(s); s.uniforms.uFac = { value: fac }; m.userData.uni = s.uniforms; const f = s.fragmentShader; s.fragmentShader = f.replace('void main() {', () => CITY90GL[0] + 'void main() {').replace(KITGL[0], () => KITGL[0] + CITY90GL[1]).replace(KITGL[1], () => KITGL[1] + CITY90GL[2]); if (s.fragmentShader.split('id==12').length < 3 || !s.fragmentShader.includes('gA>.003')) console.error('facade shader: kit shader changed, id 12 not added'); };
   m.customProgramCacheKey = () => 'photo4facade'; return m;
 }
-// flat photo fronts of buildings that are now built (the station name and the one outside the square stay)
-BLOCK.fac.s = BLOCK.fac.s.filter(s => s[5] - s[4] < 5 || ![-121.65, -46.53, -100.99, -19.2, 17.28, 1.96, 6.62, 7.9, -38.66, -62.24, -70.35].includes(s[0]));
+// flat photo fronts of buildings that are now built (the one at the edge of the square, -76.85, by FAR)
+BLOCK.fac.s = BLOCK.fac.s.filter(s => s[5] - s[4] < 5 || ![-121.65, -46.53, -100.99, -19.2, 17.28, 1.96, 6.62, 7.9, -38.66, -62.24, -70.35, -76.85].includes(s[0]));
 const CITY90RUN = {
   rows: [], keys: new Map(), hi: true, names: {}, seen: {}, gar: [],
   hex(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; },
@@ -9488,7 +9488,7 @@ const FAR = {
       const i = B.v(a[0], a[1], y0, 0, q0, A, col, fl, nu, nv, 0); B.v(b[0], b[1], y0, nb, q0, A, col, fl, nu, nv, 0); B.v(b1[0], b1[1], y1, nb, q1, A, col, fl, nu, nv, 0); B.v(a1[0], a1[1], y1, 0, q1, A, col, fl, nu, nv, 0); B.I[B.sec(mu, mv)].push(i, i + 1, i + 2, i, i + 2, i + 3); };
     const rc = (c, s) => { const g = 118 + s % 60; return [g * .5 + c[0] * .35, g * .5 + c[1] * .35, g * .49 + c[2] * .34]; };
     // walls along the cut at the edge of the square that no building inside it closes: open to view like any other front (869, 508, 614: only what stands above the lower house in front of it)
-    for (const [i, lo] of [[2716, 0], [2728, 0], [2907, 0], [3512, 0], [3549, 0], [3672, 0], [4737, 0], [4995, 20], [2918, 9], [3505, 13]]) { D.ne[i] = lo; D.nv[i] = 1; }
+    D.np.set([-3784, 4375], 3512 * 2); /* its front runs on to the true corner, 1.3 m inside the cut */ for (const [i, lo] of [[2716, 0], [2728, 0], [2907, 0], [3512, 0], [3549, 0], [3672, 0], [4737, 0], [4995, 20], [2918, 9], [3505, 13]]) { D.ne[i] = lo; D.nv[i] = 1; }
     let p = 0; for (let k = 0; k < D.nn.length; k++) { // the ring: true outlines
       const n = D.nn[k], y0 = D.nb[k * 6] / 20, y1 = D.nb[k * 6 + 1] / 20, ty = D.nb[k * 6 + 2], col = pal[D.nb[k * 6 + 3]], sd = D.nb[k * 6 + 4], C = []; for (let i = 0; i < n; i++) C.push([D.np[(p + i) * 2] / 20, D.np[(p + i) * 2 + 1] / 20]);
       for (let i = 0; i < n; i++) { const e = D.ne[p + i]; if (e === 255) continue; vis = !!D.nv[p + i]; const blind = e > 126; if (blind && !vis) continue; /* behind a gap of 2 m nobody looks into */ const lo = blind ? e - 127 : e; wall(C[i], C[(i + 1) % n], lo < .7 ? y0 - 1.2 : y0 + lo, y1, y0 + .3, y1, ty, col, sd, blind ? 0 : 255); }
