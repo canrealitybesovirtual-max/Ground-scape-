@@ -6985,6 +6985,11 @@ KITS.add({ no: '97', name: 'Pole parts', ghost: true, make(k) { POLES60.fine(k);
 const STREETS60 = BIG.more.STREETS60;
 /* paving between the finished pavements and the house walls (scripts/footfill.py) */
 const STREETS60FILL = {"n": 108, "z": "vVI9T8MwED1/xDknLU3SJCzMMCKgQiz8ABZ2/ieiAzNLhQSCnbWwIKQi2pKmh50vChTo1Gffi/X8bOfsu2f/A6peNsaiUoSCk9oV1N7GxzTUUkEOrA/98jMnQ8vCEs4yPQac4BgnIgfIrCpykRM4WVb5rFrIQMY5QeODnM+N1lAF+ussO0t2VLam20VE9VnVCvr0QbOspEetfc9DJjHwHdQaPRPaq8PTLmLvaXh4zQ9ueoO9Wzdj/BVoZn5evZPg8iKNN7ppHEZRN451qFohPzs/vTzJBYdhe8RgbGnqvxFtr3LRP/KiQiFaNLEF/7K8iLYcELZKJFddlLqFyluMoJXEm350dXyXuDN3FA4kAXubA8vsFqa2ZD9NJlEUhNFRO04Cj6X7u4xPvSnvyPlD27zaczsn9uKbithZqYK+5UV1qtC81Je86rSalEpCdC2E/AVCOsjRMjONc3MBFpILLpRbDB2llN3CDk1I4xMolOOYCxNigTprxAc="};
+// more pieces of that paving: [surface, four corners u, v, height]
+const STREETS60MORE = [
+  [10, [132.2, 162.85, 1.107], [138.88, 164.54, 1.08], [137.3, 165.5, .96], [131.88, 164.1, .975]], [10, [130.9, 162.52, .96], [132.2, 162.85, 1.107], [131.88, 164.1, .975], [130.9, 162.52, .96]], [10, [137.3, 165.5, .96], [138.88, 164.54, 1.08], [138.2, 167.44, 1.12], [137.2, 167.3, .975]], [10, [137.2, 167.3, .975], [138.2, 167.44, 1.12], [137.87, 168.87, 1.16], [137.1, 168.75, .985]], // corner building: slopes from the pavement down to the forecourt
+  [15, [157.67, 213.09, 1.155], [159.29, 213.5, 1.135], [159.36, 214.2, 1.17], [156.93, 213.63, 1.29]], [15, [158.34, 207.7, 1.2], [158.52, 207.4, 1.16], [157.7, 213.1, 1.155], [156.93, 213.63, 1.285]], [15, [164.54, 195.6, 1.115], [164.83, 195.59, 1.16], [159.36, 214.2, 1.17], [159.29, 213.54, 1.135]] // stationery shop: the trench round the asphalt
+];
 /* 60 · The streets the road survey left out, as finished roads: asphalt with crown and L-gutters, kerbs, pavements, paint, covers. Laid out by scripts/streets.py
    (centre lines and kerbs from the aerial photo and street photos day12-day14, house lines and heights from the survey); this file only builds the meshes. */
 const STREETS60RUN = {
@@ -7001,9 +7006,10 @@ const STREETS60RUN = {
     }
     { // paving carried on up to the house walls, a finger's breadth lower, where the finished pavement stops short
       const r = new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(STREETS60FILL.z), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()), n = STREETS60FILL.n; STREETS60FILL.z = ''; let o = 0;
-      const t2 = () => { const a = new Uint16Array(n); let x = 0; for (let i = 0; i < n; i++) a[i] = x = x + r[o + i] + (r[o + n + i] << 8) & 65535; o += 2 * n; return a; }, J = t2(), I0 = t2(), Y0 = t2(), Y1 = t2(), L = r.subarray(o, o + n), C = r.subarray(o + n), P = new Float32Array(n * 12), S = new Uint8Array(n * 4), I = new Uint32Array(n * 6);
-      for (let i = 0; i < n; i++) { const u = I0[i] / 4 - 220, w = u + L[i] / 4, v = J[i] / 4 - 220, a = Y0[i] / 5000 - 1, b = Y1[i] / 5000 - 1; [[u, v, a], [w, v, b], [w, v + .25, b], [u, v + .25, a]].forEach(([p, q, y], k) => { const [x, z] = AREA.xz(p, q); P.set([x, y, z], i * 12 + k * 3); S[i * 4 + k] = C[i]; }); I.set([0, 3, 2, 0, 2, 1].map(k => k + i * 4), i * 6); }
-      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('surf', new THREE.BufferAttribute(S, 1)); G.setAttribute('street', new THREE.BufferAttribute(new Float32Array(n * 4), 1)); G.setIndex(new THREE.BufferAttribute(I, 1)); G.computeVertexNormals(); G.computeBoundingSphere(); G.computeBoundsTree(); const m = new THREE.Mesh(G, road); m.matrixAutoUpdate = false; m.name = 'street60'; scene.add(m); city.tiles.colliders.add(m);
+      const t2 = () => { const a = new Uint16Array(n); let x = 0; for (let i = 0; i < n; i++) a[i] = x = x + r[o + i] + (r[o + n + i] << 8) & 65535; o += 2 * n; return a; }, J = t2(), I0 = t2(), Y0 = t2(), Y1 = t2(), L = r.subarray(o, o + n), C = r.subarray(o + n), N = n + STREETS60MORE.length, P = new Float32Array(N * 12), S = new Uint8Array(N * 4), I = new Uint32Array(N * 6), quad = (i, s, q) => { q.forEach(([p, w, y], k) => { const [x, z] = AREA.xz(p, w); P.set([x, y, z], i * 12 + k * 3); S[i * 4 + k] = s; }); I.set([0, 3, 2, 0, 2, 1].map(k => k + i * 4), i * 6); };
+      for (let i = 0; i < n; i++) { const u = I0[i] / 4 - 220, w = u + L[i] / 4, v = J[i] / 4 - 220, a = Y0[i] / 5000 - 1, b = Y1[i] / 5000 - 1; quad(i, C[i], [[u, v, a], [w, v, b], [w, v + .25, b], [u, v + .25, a]]); }
+      STREETS60MORE.forEach(([s, ...q], i) => quad(n + i, s, q));
+      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('surf', new THREE.BufferAttribute(S, 1)); G.setAttribute('street', new THREE.BufferAttribute(new Float32Array(N * 4), 1)); G.setIndex(new THREE.BufferAttribute(I, 1)); G.computeVertexNormals(); G.computeBoundingSphere(); G.computeBoundsTree(); const m = new THREE.Mesh(G, road); m.matrixAutoUpdate = false; m.name = 'street60'; scene.add(m); city.tiles.colliders.add(m);
     }
     city.tiles.nearAt = null; state.depthDirty = true;
   }
