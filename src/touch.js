@@ -3,8 +3,9 @@
 // handlers as the mouse buttons. Shown only on touch screens (or ?touch=1), after ENTER.
 export const TOUCH = { x: 0, y: 0, run: false, on: matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1' };
 
-export function makeTouch({ look, fire, aim }) {
-  if (!TOUCH.on) return { show() {} };
+// aiming(), gun(), building(): what the game is really doing, so the buttons never count for themselves
+export function makeTouch({ look, fire, aim, aiming, gun, building }) {
+  if (!TOUCH.on) return { show() {}, sync() {} };
   const css = document.createElement('style');
   css.textContent = `#tc{position:fixed;inset:0;z-index:3;display:none;touch-action:none;user-select:none;-webkit-user-select:none}
 #tc .b{position:absolute;width:54px;height:54px;border-radius:50%;background:rgba(20,24,34,.42);border:1px solid rgba(160,168,196,.35);color:#c9ccdb;
@@ -18,26 +19,26 @@ font:600 10px system-ui,sans-serif;letter-spacing:.05em;display:grid;place-items
   const knob = stick.firstChild, R = 60;
   const key = (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
   const tap = code => { key(code, true); key(code, false); };
-  let gun = 0, aimOn = false;
   // [label, right px, bottom px, press, release?, class]
   const B = [
     ['FIRE', 14, 14, () => fire(true), () => fire(false), 'fire'],
-    ['USE', 22, 100, () => tap('KeyE')],
+    ['USE', 22, 100, () => key('KeyE', true), () => key('KeyE', false)],   // held as long as the finger: the yard generator wants 4 s
     ['LIGHT', 22, 160, () => tap('KeyF')],
     ['BAG', 22, 220, () => tap('Tab')],
-    ['AIM', 96, 14, b => { aimOn = !aimOn; aim(aimOn); b.classList.toggle('on', aimOn); }],
+    ['AIM', 96, 14, () => aim(!aiming())],
     ['RELOAD', 96, 74, () => tap('KeyR')],
-    ['GUN', 96, 134, () => { gun = (gun + 1) % 3; tap(['Digit1', 'Digit2', 'Digit3'][gun]); }],
+    ['GUN', 96, 134, () => tap(building() ? 'KeyQ' : { pistol: 'Digit2', rifle: 'Digit3' }[gun()] || 'Digit1')],   // pistol, rifle, away; building: the next piece
     ['MAP', 96, 194, () => tap('KeyM')],
     ['CROUCH', 156, 14, () => tap('KeyC')],
     ['BUILD', 156, 74, () => tap('KeyH')],
-    ['MODE', 156, 134, () => tap('KeyL')],
+    ['MODE', 156, 134, () => tap(building() ? 'KeyX' : 'KeyL')],   // the light's mode; building: take your piece down
   ];
+  const BUILD = { FIRE: 'PLACE', GUN: 'PIECE', RELOAD: 'TURN', MODE: 'REMOVE', BUILD: 'DONE' }, btn = {};   // what the buttons say while building
   const held = new Map();   // touch id -> release fn
   for (const [label, r, bt, down, up, cls] of B) {
     const b = document.createElement('div'); b.className = 'b' + (cls ? ' ' + cls : ''); b.textContent = label;
-    b.style.right = r + 'px'; b.style.bottom = bt + 'px'; root.appendChild(b);
-    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); down(b); if (up) for (const t of e.changedTouches) held.set(t.identifier, up); b.classList.add('on'); if (!up) setTimeout(() => label !== 'AIM' && b.classList.remove('on'), 120); }, { passive: false });
+    b.style.right = `calc(${r}px + env(safe-area-inset-right, 0px))`; b.style.bottom = `calc(${bt}px + env(safe-area-inset-bottom, 0px))`; btn[label] = b; root.appendChild(b);
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); down(b); if (up) for (const t of e.changedTouches) held.set(t.identifier, up); if (label === 'AIM') return; b.classList.add('on'); if (!up) setTimeout(() => b.classList.remove('on'), 120); }, { passive: false });
   }
   let sId = null, sx = 0, sy = 0, lId = null, lx = 0, ly = 0;
   root.addEventListener('touchstart', e => {
@@ -64,8 +65,14 @@ font:600 10px system-ui,sans-serif;letter-spacing:.05em;display:grid;place-items
       if (t.identifier === lId) lId = null;
       const up = held.get(t.identifier); if (up) { up(); held.delete(t.identifier); }
     }
-    for (const b of root.querySelectorAll('.b.on')) if (b.textContent !== 'AIM' && ![...held.values()].length) b.classList.remove('on');
+    for (const b of root.querySelectorAll('.b.on')) if (b !== btn.AIM && ![...held.values()].length) b.classList.remove('on');
   };
   root.addEventListener('touchend', end); root.addEventListener('touchcancel', end);
-  return { show() { root.style.display = 'block'; } };
+  let wasAim = false, wasBuild = false;
+  function sync() {   // once a frame: AIM lit while the gun is really aimed, the building names while building
+    const a = !!aiming(), bd = !!building();
+    if (a !== wasAim) { wasAim = a; btn.AIM.classList.toggle('on', a); }
+    if (bd !== wasBuild) { wasBuild = bd; for (const k in BUILD) btn[k].textContent = bd ? BUILD[k] : k; }
+  }
+  return { show() { root.style.display = 'block'; }, sync };
 }

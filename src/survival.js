@@ -21,7 +21,10 @@ const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1', GEN_TANK = 60, GEN_BURN = 
 
 // static containers, placed by hand in crates.js
 function siteBoxes(floorY) {
-  return CRATES.filter(c => BOXES[c.kind]).map(c => ({ kind: c.kind, pool: c.pool || null, key: BOXES[c.kind].key || null, fix: c.items || [],
+  // k names a crate by kind and place, h is its number: lines added or moved in crates.js leave the other crates' saved loot alone
+  const key = c => [c.kind, (+c.x).toFixed(1), (+c.z).toFixed(1), c.y == null ? '' : (+c.y).toFixed(1)].join('|');
+  const hash = k => { let h = 0; for (const ch of k) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; return h % 1e6; };
+  return CRATES.filter(c => BOXES[c.kind]).map(c => ({ k: key(c), h: hash(key(c)), kind: c.kind, pool: c.pool || null, key: BOXES[c.kind].key || null, fix: c.items || [],
     x: c.x, z: c.z, ry: c.ry || 0, y: c.y ?? floorY(c.x, c.z) }));   // y given = below the forest floor (bunkers)
 }
 
@@ -57,32 +60,36 @@ export function makeSurvival(o) {
   const flare = { t: 0, p: new THREE.Vector3(), v: new THREE.Vector3() };
   let genStop = null;
   const nextU = () => (Date.now() % 1e9) * 1e3 + (S.uid++ % 250) * 4 + net.slot;   // unique across players and sessions
-  const roll = (c, gen) => { const s = statics[c], r = rng(S.seed ^ Math.imul(c + 1, 2654435761) ^ Math.imul(gen, 40503));
-    return rollBox(s.kind, r, s.pool || undefined).concat(gen ? [] : s.fix.map(id => ({ id }))).map((it, j) => ({ ...it, u: ((gen * 1000 + c) * 16 + j) })); };   // keys only in the first fill
+  const roll = (c, gen) => { const s = statics[c], r = rng(S.seed ^ Math.imul(s.h + 1, 2654435761) ^ Math.imul(gen, 40503));
+    return rollBox(s.kind, r, s.pool || undefined).concat(gen ? [] : s.fix.map(id => ({ id }))).map((it, j) => ({ ...it, u: ((gen * 1e6 + s.h) * 16 + j) })); };   // keys only in the first fill
   function layout(b) { const B = BOXES[b.kind]; for (const it of b.items) it.x = it.y = null; for (const it of b.items) if (!place(b.items, B.w, B.h, it)) it.x = it.y = 0; }
 
   // ---- the world: the host loads its save (or makes a new one) and sends it to everyone who joins
   function load(w) {
     for (const b of S.boxes) if (b.mesh) { scene.remove(b.mesh); b.mesh.geometry.dispose(); }
+    const byK = new Map((w.boxes || []).filter(b => b.k).map(b => [b.k, b]));   // an old save has no names: by line number
     S.seed = w.seed; S.gen = !!w.gen; S.dyn = []; S.on = true;
     S.genF = Number.isFinite(w.genF) ? w.genF : 4 + rng(w.seed ^ 0x9e37)() * 8;   // diesel left in the yard set's tank when it was abandoned: 4-12 l
-    S.boxes = statics.map((s, c) => { const k = w.boxes?.[c]; const b = { c, kind: s.kind, x: s.x, y: s.y, z: s.z, key: s.key, gen: k?.gen || 0, looted: k?.looted || 0, items: k ? k.items.map(it => ({ ...it })) : roll(c, 0), seen: 0 }; layout(b); return b; });
+    S.boxes = statics.map((s, c) => { const k = byK.size ? byK.get(s.k) : w.boxes?.[c]; const b = { c, kind: s.kind, x: s.x, y: s.y, z: s.z, key: s.key, gen: k?.gen || 0, looted: k?.looted || 0, items: k ? k.items.map(it => ({ ...it })) : roll(c, 0), seen: 0 }; layout(b); return b; });
     S.byId = new Map(S.boxes.map(b => [b.c, b]));
     for (const d of w.dyn || []) apply(d);
     genStop?.(); genStop = null; if (S.gen) startGen();
   }
-  const worldState = () => ({ seed: S.seed, gen: S.gen, genF: +S.genF.toFixed(3), boxes: S.boxes.filter(b => !b.dyn).map(b => ({ gen: b.gen, looted: b.looted, items: b.items.map(pack) })), dyn: S.dyn });
+  const worldState = () => ({ seed: S.seed, gen: S.gen, genF: +S.genF.toFixed(3), boxes: S.boxes.filter(b => !b.dyn).map(b => ({ k: statics[b.c].k, gen: b.gen, looted: b.looted, items: b.items.map(pack) })),
+    dyn: S.dyn.map(d => ({ ...d, items: S.byId.get(d.c)?.items.map(pack) ?? d.items })) });   // bodies and piles with what is in them now, not what they fell with
   S.startHost = () => {   // solo or hosting: this device owns the world
+    S.guest = false;
     let w = null; try { w = JSON.parse(localStorage.getItem(WORLD_KEY)); } catch {}
     load(w?.seed ? w : { seed: (Math.random() * 2 ** 31) | 0 });
     enterWorld();
   };
   S.snapshot = () => ({ op: 'world', ...worldState(), near: [o.P.x, o.P.z] });   // a newcomer wakes near the host
-  function saveWorld() { if (net.role !== 'join' && S.on) localStorage.setItem(WORLD_KEY, JSON.stringify(worldState())); }
+  function saveWorld() { if (net.role !== 'join' && !S.guest && S.on) localStorage.setItem(WORLD_KEY, JSON.stringify(worldState())); }
 
   // ---- you in the world: your gear, place and wounds are kept on your device (per world)
+  const meKey = () => ME_KEY + '.' + S.seed;
   function enterWorld() {
-    let me = null; try { me = JSON.parse(localStorage.getItem(ME_KEY)); } catch {}
+    let me = null; try { me = JSON.parse(localStorage.getItem(meKey()) ?? localStorage.getItem(ME_KEY)); } catch {}   // ME_KEY alone: the one record of older versions
     if (me && me.seed === S.seed && me.alive) {
       S.inv = me.inv.filter(it => ITEMS[it.id]); S.battery = me.battery; S.alive = true;
       o.body.load(me.body); o.W.load(me.guns);
@@ -92,7 +99,7 @@ export function makeSurvival(o) {
   }
   S.saveMe = () => {
     if (!S.on) return; const P = o.P;
-    localStorage.setItem(ME_KEY, JSON.stringify({ seed: S.seed, alive: S.alive, x: P.x, y: P.y, z: P.z, yaw: P.yaw, inv: S.inv.map(it => ({ ...pack(it), g: it.g, x: it.x, y: it.y })), battery: S.battery, body: o.body.save(), guns: o.W.save() }));
+    localStorage.setItem(meKey(), JSON.stringify({ seed: S.seed, alive: S.alive, x: P.x, y: P.y, z: P.z, yaw: P.yaw, inv: S.inv.map(it => ({ ...pack(it), g: it.g, x: it.x, y: it.y })), battery: S.battery, body: o.body.save(), guns: o.W.save() }));
   };
   // respawn with the clothes on your back: a flashlight on half-used cells, one magazine, one dressing
   S.respawn = where => {
@@ -159,7 +166,8 @@ export function makeSurvival(o) {
   S.dropItem = it => { removeItem(it); drop([it]); };
   const pack = it => ({ u: it.u, id: it.id, n: it.n });
   function apply(m) {
-    if (m.op === 'world') { load(m); S.near = Array.isArray(m.near) && m.near.every(Number.isFinite) ? m.near : null; if (!S.joined) { S.joined = true; enterWorld(); } return; }
+    if (m.op === 'world') { S.guest = true; load(m);   // a friend's world: never saved over your own, also after the host has left
+      S.near = Array.isArray(m.near) && m.near.every(Number.isFinite) ? m.near : null; if (!S.joined) { S.joined = true; enterWorld(); } return; }
     if (m.op === 'take') {
       const b = S.byId.get(m.c), i = b ? b.items.findIndex(it => it.u === m.u) : -1; if (i < 0) return false;
       const [it] = b.items.splice(i, 1); if (!b.dyn && !b.looted) b.looted = Date.now();

@@ -304,7 +304,7 @@ export function makeThings(o) {
   }
   T.start = seed => { let w = null; try { w = JSON.parse(localStorage.getItem(KEY)); } catch {} load(w?.seed === seed ? w : { seed, list: [] }); };
   T.snapshot = () => ({ op: 'tworld', seed: T.seed, list: pack() });
-  T.save = () => { if (o.net.role !== 'join' && T.dirty) { localStorage.setItem(KEY, JSON.stringify({ seed: T.seed, list: pack() })); T.dirty = false; } };
+  T.save = () => { if (o.net.role !== 'join' && !o.surv.guest && T.dirty) { localStorage.setItem(KEY, JSON.stringify({ seed: T.seed, list: pack() })); T.dirty = false; } };
   addEventListener('pagehide', () => T.save());
 
   // ---- each frame: the ghost, the cable in hand; the host burns fuel and oil and tells the others now and then

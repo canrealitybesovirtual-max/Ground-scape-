@@ -404,15 +404,16 @@ export function makeWeapons(o) {
   let magMesh = null;
   const _r = new THREE.Vector3(), _hip = new THREE.Vector3(), _back = new THREE.Vector3(), _pt = new THREE.Vector3();
   const pt = (type, h, p) => toH(type, p[0], p[1], p[2] || 0, _pt).applyMatrix4(h.matrixWorld);
-  W.xrHands = (dt, gp, full = {}) => {   // full.right / full.left: that hand holds something else (the flashlight)
+  W.xrHands = (dt, gp, busy = {}) => {   // busy.right / busy.left: that hand holds something else (the flashlight)
     const R = X.hand.right, L = X.hand.left; if (!R) return;
     R.grip.getWorldPosition(_v); camera.getWorldPosition(_v2); camera.getWorldDirection(_v3); _v3.y = 0; _v3.normalize();
     _r.set(-_v3.z, 0, _v3.x);
     _hip.copy(_v2).addScaledVector(_r, .22); _hip.y -= .78;                               // right hip holster
     _back.copy(_v2).addScaledVector(_r, .12).addScaledVector(_v3, -.18); _back.y -= .08;   // rifle slung on the back, reached over the right shoulder
     // right grip: draw from / return to the holster or the back
-    if (gp.edge('right', 1) && !full.right) {
-      if (W.cur) { if (_v.distanceTo(W.cur === 'pistol' ? _hip : _back) < .28) { if (g().holder) g().holder.visible = false; W.cur = W.want = null; W.draw = 0; audio.mech('cloth'); } }
+    if (gp.edge('right', 1) && !busy.right) {
+      if (W.cur) { if (_v.distanceTo(W.cur === 'pistol' ? _hip : _back) < .28) { if (g().holder) g().holder.visible = false; W.cur = W.want = null; W.draw = 0; audio.mech('cloth');
+        if (['slide', 'bolt', 'can'].includes(X.grab)) { X.grab = null; W.grabSlide = false; } } }   // the left hand was working it
       else if (_v.distanceTo(_hip) < .25) { if (!full()) { W.cur = W.want = 'pistol'; W.draw = 1; audio.mech('cloth'); } }
       else if (_v.distanceTo(_back) < .3) { if (!full()) { W.cur = W.want = 'rifle'; W.draw = 1; audio.mech('cloth'); } }
     }
@@ -435,7 +436,7 @@ export function makeWeapons(o) {
     }
     if (!L) return;
     L.grip.getWorldPosition(_v);
-    if (gp.edge('left', 1) && !full.left) {   // left grip: bolt, slide, suppressor, or a magazine / clip from the belt
+    if (gp.edge('left', 1) && !busy.left) {   // left grip: bolt, slide, suppressor, or a magazine / clip from the belt
       const low = _v.y < _v2.y - .35;
       if (W.cur === 'rifle' && h && _v.distanceTo(pt('rifle', h, GUNS.rifle.bolt)) < .1) { X.grab = 'bolt'; X.s0.copy(_v); X.t0 = gn.boltRot * .15 + gn.bolt * .85; }
       else if (W.cur === 'pistol' && h && _v.distanceTo(pt('pistol', h, GUNS.pistol.rack)) < .09) { X.grab = 'slide'; X.s0.copy(_v); W.grabSlide = true; }
@@ -458,8 +459,8 @@ export function makeWeapons(o) {
       }
     }
     if (X.grab && gp.value('left', 1) < .5) {   // let go
-      if (X.grab === 'slide') { W.grabSlide = false; boltTo(gn, 'pistol', 0, 0); }
-      if (X.grab === 'bolt' && gn.bolt < .1) boltTo(gn, 'rifle', 0, 0);
+      if (X.grab === 'slide') { W.grabSlide = false; if (W.cur === 'pistol') boltTo(gn, 'pistol', 0, 0); }   // the gun may be gone meanwhile (you died)
+      if (X.grab === 'bolt' && W.cur === 'rifle' && gn.bolt < .1) boltTo(gn, 'rifle', 0, 0);
       if (X.grab === 'mag') { o.inv.putMag(X.pouch); X.pouch = null; L.grip.remove(magMesh); }
       if (X.grab === 'clip') L.grip.remove(clipMesh);
       X.grab = null;

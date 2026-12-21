@@ -91,7 +91,7 @@ const weather = makeWeather({ scene, solids, isPC: !navigator.xr });
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d),
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d), onFail: () => { if (P.in) goIn(); },   // no game to join, and you are already past the start screen: your own world
   onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : THING_OPS.has(m.op) ? things : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); net.rsend(things.snapshot(), slot); } } });
 const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']), THING_OPS = new Set(['tput', 'tset', 'tdel', 'tworld']);
 let lodT = 0;
@@ -166,14 +166,14 @@ const SPAWN = (() => {   // west spawn facing east; ?at=N starts beside area N (
   if (a) return [a.x, a.z + (a.r ? a.r * .75 : a.h * .62), 0];
   const w = MAP.spawns.find(s => s.side === 'W'); return [w.x, w.z, -Math.PI / 2];
 })();
-const P = { x: SPAWN[0], z: SPAWN[1], y: heightAt(SPAWN[0], SPAWN[1]), vy: 0, spd: 0, yaw: SPAWN[2], pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0 };
+const P = { x: SPAWN[0], z: SPAWN[1], y: heightAt(SPAWN[0], SPAWN[1]), vy: 0, spd: 0, yaw: SPAWN[2], pitch: 0, eye: 1.68, crouch: false, flash: true, bob: 0, in: false };   // in: past the start screen (until then nobody, the creature included, meets you)
 const keys = {}, scare = { t: 0, was: false };   // scare: the view turning to the creature when it screams at you
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'KeyF') toggleFlash();
+  if (e.code === 'KeyF' && !e.repeat) toggleFlash();
   if (e.code === 'KeyL' && !e.repeat) ledNext();
-  if (e.code === 'KeyC') P.crouch = !P.crouch;
-  if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'KeyC' && !e.repeat) P.crouch = !P.crouch;
+  if (e.code === 'KeyM' && !e.repeat) toggleMap();
   if (e.code === 'KeyV' && !e.repeat) voice.toggle();
   if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); if (!e.repeat) toggleGear(); }
   if (e.code === 'Escape' && ui.open && ui.mode === 'inv') ui.hide();
@@ -230,7 +230,9 @@ const survOpt = { scene, camera, audio, body, net, P, heightAt, floorY, msg, ava
   } };
 survOpt.onUse = it => it.id === 'hammer' || it.id === 'padlock' ? build.useItem(it) : things.useItem(it);
 const surv = makeSurvival(survOpt);
-const ui = makeInvUI({ world: surv, msg, audio, P, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
+const lockMouse = () => { if (!renderer.xr.isPresenting && !TOUCH.on) renderer.domElement.requestPointerLock()?.catch?.(() => {}); };
+const ui = makeInvUI({ world: surv, msg, audio, P, onClose: () => { if (!body.dead) lockMouse(); },   // mouse look comes back however the screen was closed
+  emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
 scene.add(ui.sheet);
 function toggleGear() { if (ui.open && ui.mode === 'inv') ui.hide(); else if (!ui.open && surv.on && !body.dead) { ui.show(null, renderer.xr.isPresenting); if (renderer.xr.isPresenting) ui.place(camera); } }
 function interact() {   // E / left grip: search the container in reach, or (held) start the generator
@@ -255,12 +257,13 @@ const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, h
   onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
   kick: (dp, dy) => { if (!renderer.xr.isPresenting) { P.pitch = Math.min(1.45, P.pitch + dp); P.yaw += dy; } },
   haptic: (k, ms) => handOf.right?.src.gamepad?.hapticActuators?.[0]?.pulse(k, ms) });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; W.trigger(false); W.aiming = false; });   // the releases go to the other window: let go of everything
 // building with a hammer (build.js): aimed with the view, in VR with the right hand's ray
 const _ao = new THREE.Vector3();
 const aimFrom = (p, d) => { const r = renderer.xr.isPresenting && XRAY.right; if (r) { r.getWorldPosition(p); r.getWorldDirection(_ao); d.copy(_ao).negate(); } else { camera.getWorldPosition(p); camera.getWorldDirection(d); } };
 // placed things (things.js): the generator, lamps on cables, the lantern, furniture
 const things = makeThings({ scene, solids, heightAt, floorY, surv, net, msg, audio, P, pid: PID, aimFrom, xr: () => renderer.xr.isPresenting, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot) });
-const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio, P, xr: () => renderer.xr.isPresenting, aimFrom, things });
+const build = makeBuild({ scene, solids, heightAt, treesNear, surv, net, msg, audio, P, xr: () => renderer.xr.isPresenting, aimFrom, things, touch: TOUCH.on });
 // walls, roofs, doors and crowns stop the moon, lamps and flashlights; the map is redrawn when the world changes
 const shadows = makeShadows({ renderer, scene, moon, solids, trees, lamps: things.pool, torches: [flash, ...avatars.torches],
   sig: () => { let k = 0; for (const b of build.list) if (b.open) k++; return solids.length * 1000 + k; } });
@@ -269,7 +272,7 @@ const load = () => KIT_KG + W.carried() + surv.weight();
 const shotKind = d => d.w ? (d.sup ? 'rifleSup' : 'rifle') : (d.sup ? 'supp' : 'shot');
 const deadEl = document.getElementById('dead');
 body.onDeath = () => { W.trigger(false); W.aiming = false; deadEl.style.display = 'flex'; ui.hide(); surv.died();
-  setTimeout(() => ui.showDead([...avatars.list.values()].some(a => !a.dead && a.buf.length), where => surv.respawn(where), renderer.xr.isPresenting), 2500); };
+  setTimeout(() => { ui.showDead([...avatars.list.values()].some(a => !a.dead && a.buf.length), where => surv.respawn(where), renderer.xr.isPresenting); if (renderer.xr.isPresenting) ui.place(camera); }, 2500); };
 body.onBeat = hr => { if (hr > 115 || body.blood < 4400) audio.beat(Math.min(1, (hr - 100) / 60 + (5000 - body.blood) / 1500)); };
 function ledNext() {   // the tail switch's next setting (on whether the light is on or off)
   if (!torchHeld()) return;
@@ -344,8 +347,11 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const touch = makeTouch({ look: (dx, dy) => { const k = .0055 * camera.fov / 72; P.yaw -= dx * k; P.pitch = THREE.MathUtils.clamp(P.pitch - dy * k, -1.45, 1.45); },
-  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; } });
-const enter = () => { audio.start(); start.style.display = 'none'; touch.show(); if (TOUCH.on) document.documentElement.requestFullscreen?.().catch(() => {}); else renderer.domElement.requestPointerLock(); if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
+  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; }, aiming: () => W.aiming, gun: () => W.want, building: () => build.on });
+// your own world, unless it runs already or a friend's is on its way
+const startWorld = () => { if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
+const goIn = () => { P.in = true; start.style.display = 'none'; touch.show(); startWorld(); };   // past the start screen: ENTER, or ENTER VR
+const enter = () => { audio.start(); if (TOUCH.on) document.documentElement.requestFullscreen?.().catch(() => {}); else lockMouse(); goIn(); };
 { const pb = document.getElementById('play'); pb.onclick = enter; pb.disabled = false; pb.textContent = 'ENTER'; }   // ready: the world is built
 // shader warm-up: compile every material in the scene, hidden ones too (muzzle flash, flare, ghosts), before it
 // first shows, so nothing stalls the frame the first time it appears; again as late models finish loading
@@ -357,10 +363,10 @@ for (const t of [1500, 8000, 20000]) setTimeout(warmShaders, t);
 const voice = makeVoice({ net, audio, avatars, P, walls: wallsBetween, emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), msg });
 // the creature (BRIEF 4): one, host-owned, rests in the quarry lair cave
 const creature = makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair: [-273.7, 46.5] });
-document.getElementById('hostBtn').onclick = () => { audio.start(); voice.start(); net.host(); if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
+document.getElementById('hostBtn').onclick = () => { audio.start(); voice.start(); net.host(); startWorld(); };
 document.getElementById('joinBtn').onclick = () => { audio.start(); voice.start(); if (/^\d{4}$/.test(codeIn.value)) net.join(codeIn.value, navigator.xr ? 'vr' : 'pc'); else netStatus.textContent = 'enter the 4-digit code'; };
-{ const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(() => { if (!surv.on) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } }); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
-renderer.domElement.addEventListener('click', () => { audio.start(); if (net.role !== 'off') voice.start(); if (!renderer.xr.isPresenting && !ui.open) renderer.domElement.requestPointerLock(); });
+{ const q = new URLSearchParams(location.search); if (q.has('host')) { net.host(); setTimeout(startWorld); } if (q.get('join')) { codeIn.value = q.get('join'); net.join(q.get('join'), 'pc'); } }
+renderer.domElement.addEventListener('click', () => { audio.start(); if (net.role !== 'off') voice.start(); if (!ui.open) lockMouse(); });
 
 // --- VR: comfort settings (smooth or snap turn), hands, room-scale walking that walls stop
 const VR = { turn: localStorage.getItem('gs.turn') || 'snap', snapArmed: true, vig: 0, run: false, trigT: 0, trigM: false };
@@ -383,10 +389,12 @@ hands.forEach((g, i) => {
   g.addEventListener('disconnected', e => { if (handOf[e.data.handedness]?.grip === g) handOf[e.data.handedness] = null; });
 });
 renderer.xr.addEventListener('sessionstart', () => {
-  start.style.display = 'none'; LOOK.uXR.value = 1; if (TORCH.at === 'head') TORCH.at = 'left';   // the headset: back in the hand
+  goIn();   // before the rig: it may put you somewhere else
+  if (ui.open && ui.mode === 'inv') ui.hide(); setTimeout(() => { if (renderer.xr.isPresenting) ui.toXR(camera); }, 600);   // dead: the wake-up sheet, once the headset has told where it is
+  LOOK.uXR.value = 1; if (TORCH.at === 'head') TORCH.at = 'left';   // the headset: back in the hand
   rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
 });
-renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; if (TORCH.at !== 'ground') TORCH.at = 'head'; rig.rotation.set(0, 0, 0); W.xrEnd(); });
+renderer.xr.addEventListener('sessionend', () => { ui.flat(); LOOK.uXR.value = 0; if (TORCH.at !== 'ground') TORCH.at = 'head'; rig.rotation.set(0, 0, 0); W.xrEnd(); });
 const _hw = new THREE.Vector3(), _hp = new THREE.Vector3(), _q = new THREE.Quaternion();
 const btnPrev = { right: [], left: [] };
 const XE = { left: false, right: false };   // grip presses this frame, taken by whoever uses them
@@ -397,7 +405,7 @@ function xrUpdate(dt) {
   const lx = L?.axes[2] || 0, ly = L?.axes[3] || 0, rx = R?.axes[2] || 0;
   // 1) real head movement: the body follows the head, walls and trees stop it (rig pushed back)
   camera.getWorldPosition(_hw);
-  moveBody(_hw.x - P.x, _hw.z - P.z, dt);
+  moveBody(_hw.x - P.x, _hw.z - P.z, 0);   // no time passes here: the stick step below does the falling
   // 2) stick locomotion relative to where the head looks
   if (pressed('left', 3)) VR.run = !VR.run;   // left stick click: jog
   const mag = Math.hypot(lx, ly);
@@ -491,9 +499,10 @@ function updateExposure(dt) {
 const hud = document.getElementById('hud');
 let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0;
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
+  const r = Math.min(devicePixelRatio || 1, TOUCH.on ? 1 : 1.5), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r);   // a scaled PC screen gets its real pixels up to 1.5x; phones keep 1x for speed
+  renderer.setSize(w, h, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  post.resize(innerWidth, innerHeight);
+  post.resize(w, h);
   setSnapRes(Math.round(post.lines * innerWidth / innerHeight), post.lines);
 }
 addEventListener('resize', resize); resize();
@@ -521,6 +530,7 @@ function localPose(dt, xr) {
   const a = poseArr; a.length = 8;
   a[0] = P.x; a[1] = P.y; a[2] = P.z; a[3] = _cq.y; a[4] = _cq.x; a[5] = _cw.y - P.y; a[6] = (xr ? 1 : 0) | (P.flash && torchHeld() ? 2 : 0) | W.flags() | (body.dead ? 32 : 0) | ledMode << 6; a[7] = speed;
   if (xr && handOf.left && handOf.right) for (const g of [handOf.left.grip, handOf.right.grip]) { g.getWorldPosition(_cw); a.push(_cw.x - P.x, _cw.y - P.y, _cw.z - P.z); }
+  if (P.flash && TORCH.at === 'ground' && !body.dead) { a[6] |= 512; flash.getWorldPosition(_cw); a.push(_cw.x, _cw.y, _cw.z, torchVM.rotation.y); }   // put down and lit: the others see it lie there
   return a;
 }
 
@@ -614,11 +624,11 @@ function frame(now) {
   body.tick(dt, { gait, load: load(), aiming: W.cur ? (xr ? .4 : .25 + .75 * W.aim) : 0, gunKg: W.cur === 'rifle' ? 4.6 : W.cur ? .95 : 0, hold: !xr && keys.Space && W.aim > .5 });
   audio.breathe(body.breathPh, body.dead ? 0 : body.breathDepth);
   W.update(dt, xr, P);
-  torchTick(dt, xr); arms.update(W, HAND.right, xr, FOREND, BOLT);
-  if (!xr) { const f = W.scoped() ? 72 / 3.5 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
+  touch.sync(); torchTick(dt, xr); arms.update(W, HAND.right, xr, FOREND, BOLT);
+  if (!xr) { const f = W.scoped() ? 72 / 3.5 : innerWidth < innerHeight ? 95 : 72; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } scopeEl.style.display = W.scoped() ? 'block' : 'none'; }
   if ((msgT -= dt) <= 0) { msgEl.textContent = ''; vrMsgM.visible = false; }
   // the world: flares, the cells in the flashlight, upkeep and saving; the gear screen
-  surv.update(dt, P.flash ? LED[ledMode].drain : 0); if (surv.on) { build.update(dt); things.update(dt); }
+  surv.update(dt, P.flash && P.in ? LED[ledMode].drain : 0); if (surv.on) { build.update(dt); things.update(dt); }
   if (surv.battery <= 0 && P.flash) { P.flash = false; msg('The flashlight dies'); }
   if (!xr && !ui.open && surv.on) { const t = surv.target(); surv.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
   ui.tick(dt);
@@ -628,7 +638,7 @@ function frame(now) {
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
   const ht = net.hostTime();
-  ownSteps(dt); trail(net.slot, P.x, P.z, ht / 1000);
+  ownSteps(dt); if (P.in) trail(net.slot, P.x, P.z, ht / 1000);
   for (const a of avatars.list.values()) if (a.buf.length) trail(a.slot, a.pos.x, a.pos.z, ht / 1000);
   audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
   LOOK.uExp.value = adapt.exp * (.3 + .7 * Math.max(0, body.bloodFrac()) ** .6); LOOK.uFrame.value++;   // blood loss dims the world
@@ -636,7 +646,7 @@ function frame(now) {
   VM.value = xr ? 1 : Math.min(1, 25 / (LOOK.uExp.value * Math.max(1, flash.intensity)));   // the gun and arms sit just under the lamp: not burnt white
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z, fogR()); fogCull(); }   // trees, saplings, undergrowth tiles; what the fog hides
   shadows.tick(dt, P.x, P.z);
-  net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
+  net.tick(dt, net.role === 'off' || !P.in ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime()); voice.update(dt); creature.update(dt, net.hostTime());
   // it screams at you: your head snaps round to it (not in the headset: never move a VR view)
   { const me = creature.tgt === net.slot && creature.pose === 3 && !body.dead && !xr && Math.hypot(creature.x - P.x, creature.z - P.z) < 160;

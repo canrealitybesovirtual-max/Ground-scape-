@@ -59,10 +59,11 @@ export function makeAvatars(scene) {
       dress(a);
       const b = a.buf; if (!b.length) continue;
       let i = b.length - 1; while (i > 0 && b[i - 1][1] > t) i--;
-      const p1 = b[i], p0 = b[Math.max(0, i - 1)], k = p1[1] === p0[1] ? 1 : THREE.MathUtils.clamp((t - p0[1]) / (p1[1] - p0[1]), 0, 1);
+      const p1 = b[i], pp = b[Math.max(0, i - 1)], p0 = pp.length === p1.length ? pp : p1, k = p1[1] === p0[1] ? 1 : THREE.MathUtils.clamp((t - p0[1]) / (p1[1] - p0[1]), 0, 1);
       const L = j => p0[j] + (p1[j] - p0[j]) * k;
       let dy = p1[5] - p0[5]; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
-      const yaw = p0[5] + dy * k, pitch = L(6), eye = L(7), flags = p1[8], speed = L(9);
+      const yaw = p0[5] + dy * k, pitch = L(6), eye = L(7), flags = p1[8], speed = t - b[b.length - 1][1] > 300 ? 0 : L(9);   // silent for 0.3 s (hidden tab, dropped link): he stands
+      const gnd = flags & 512, nh = p1.length - (gnd ? 4 : 0);   // numbers without the grounded flashlight's four: 16 = with hands
       const nx = L(2), nz = L(4), moved = Math.hypot(nx - a.pos.x, nz - a.pos.z);
       a.root.position.set(nx, L(3), nz); a.root.rotation.y = yaw + Math.PI;   // model faces +z
       // footsteps: a step every stride length (longer when faster), gait from speed and head height
@@ -92,17 +93,18 @@ export function makeAvatars(scene) {
       for (const t in a.guns) {
         const h = a.guns[t]; h.visible = t === gt; if (!h.visible) continue;
         const aim = flags & 16, rifle = t === 'rifle';
-        if (flags & 1 && p1.length >= 16) h.position.set(L(13), L(14), L(15)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y);
+        if (flags & 1 && nh >= 16) h.position.set(L(13), L(14), L(15)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y);
         else if (aim) h.position.set(-.13, eye - (rifle ? .1 : .14), rifle ? .26 : .42);
         else h.position.set(-.15, eye - (rifle ? .62 : .58), rifle ? .32 : .26);
         h.rotation.set(aim || flags & 1 ? pitch : -.7, Math.PI, rifle && !aim ? .5 : 0, 'YXZ');
       }
       // VR hands (relative to the feet), else none drawn
       const vr = flags & 1;
-      for (let h = 0; h < 2; h++) { a.hands[h].visible = !!vr && p1.length >= 16; if (a.hands[h].visible) a.hands[h].position.set(L(10 + h * 3), L(11 + h * 3), L(12 + h * 3)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y); }
+      for (let h = 0; h < 2; h++) { a.hands[h].visible = !!vr && nh >= 16; if (a.hands[h].visible) a.hands[h].position.set(L(10 + h * 3), L(11 + h * 3), L(12 + h * 3)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y); }
       // flashlight: from the right hand in VR, from the chest otherwise, along the look direction
-      const led = (flags >> 6) % LED.length; a.led = !!(flags & 2) && !LED[led].white; a.light.intensity = flags & 2 ? LED[led].cd : 0; a.light.color.setHex(LED[led].color);   // their LED setting
-      if (flags & 2) {
+      const led = ((flags >> 6) & 7) % LED.length, lit = !!(flags & 2 || gnd) && !a.dead; a.led = lit && !LED[led].white; a.light.intensity = lit ? LED[led].cd : 0; a.light.color.setHex(LED[led].color);   // their LED setting
+      if (gnd) { const n = p1.length; a.light.position.set(p1[n - 4], p1[n - 3], p1[n - 2]); a.light.target.position.copy(a.light.position).add(v.set(-Math.sin(p1[n - 1]) * 6, 0, -Math.cos(p1[n - 1]) * 6)); }   // put down: it lies there, still shining
+      else if (flags & 2) {
         if (vr && a.hands[1].visible) a.hands[1].getWorldPosition(a.light.position); else a.light.position.set(L(2), L(3) + eye + (vr ? -.3 : .07), L(4));   // VR: on the chest strap; PC: the headlamp
         q.setFromEuler(_eu.set(pitch, yaw, 0)); v.set(0, 0, -6).applyQuaternion(q);
         a.light.target.position.copy(a.light.position).add(v);

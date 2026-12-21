@@ -316,6 +316,7 @@ export function makeBuild(o) {
   // ---- the hammer: building mode, a bar of pieces, a see-through ghost of the real piece
   const bar = document.createElement('div');
   bar.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:none;font:12px ui-monospace,monospace;color:#c9c8d6;background:rgba(8,8,12,.62);padding:6px 10px;border-radius:4px;white-space:pre;text-align:center;pointer-events:none;z-index:5';
+  if (o.touch) Object.assign(bar.style, { bottom: 'auto', top: 'calc(92px + env(safe-area-inset-top, 0px))', maxWidth: '94vw', width: 'max-content', boxSizing: 'border-box', whiteSpace: 'pre-wrap' });   // phones: over the buttons, wrapped to the screen
   document.body.appendChild(bar);
   const costText = t => Object.entries(PIECES[t].cost).map(([id, n]) => `${n} ${id}`).join(' ');
   const has = id => o.surv.count(id);
@@ -323,7 +324,7 @@ export function makeBuild(o) {
     if (!B.on || o.xr()) { bar.style.display = 'none'; return; }
     const t = ORDER[B.piece], lab = i => { const j = (i + ORDER.length) % ORDER.length; return `${j < 9 ? j + 1 + ' ' : ''}${PIECES[ORDER[j]].n}`; };
     const line = `‹ ${lab(B.piece - 2)}   ${lab(B.piece - 1)}   [ ${lab(B.piece).toUpperCase()} ]   ${lab(B.piece + 1)}   ${lab(B.piece + 2)} ›`;
-    bar.textContent = `${line}\nneeds ${costText(t)}  ·  you carry ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\nclick build · wheel / Q / 1-9 piece · R turn · X take down yours · H done`;
+    bar.textContent = `${line}\nneeds ${costText(t)}  ·  you carry ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\n${o.touch ? 'PLACE build · PIECE next · TURN turn · REMOVE take down yours · DONE' : 'click build · wheel / Q / 1-9 piece · R turn · X take down yours · H done'}`;
     bar.style.display = 'block';
   }
   B.toggle = () => {
@@ -447,7 +448,7 @@ export function makeBuild(o) {
   }
   B.start = seed => { let w = null; try { w = JSON.parse(localStorage.getItem(KEY)); } catch {} load(w?.seed === seed ? w : { seed, list: [] }); };
   B.snapshot = () => ({ op: 'bworld', seed: B.seed, list: pack() });
-  B.save = () => { if (o.net.role !== 'join' && B.dirty) { localStorage.setItem(KEY, JSON.stringify({ seed: B.seed, list: pack() })); B.dirty = false; } };
+  B.save = () => { if (o.net.role !== 'join' && !o.surv.guest && B.dirty) { localStorage.setItem(KEY, JSON.stringify({ seed: B.seed, list: pack() })); B.dirty = false; } };
   addEventListener('pagehide', () => B.save());
   let saveT = 0, barT = 0;
   B.update = dt => { ghostTick(); if ((barT += dt) > .5) { barT = 0; drawBar(); } if ((saveT += dt) > 10) { saveT = 0; B.save(); } };

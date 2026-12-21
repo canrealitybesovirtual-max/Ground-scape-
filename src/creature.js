@@ -31,7 +31,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0, scrT: 0, scrN: 0, spotAt: {} };
   let ms0 = 0;   // own clock (s) for cool-downs
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root); root.visible = false;
-  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, lastScr = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0;
+  let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, lastScr = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0, rxT = 0;
   const W = { scr: 0, air: 0, hunch: 0, run: 0 };
 
   new GLTFLoader().loadAsync('assets/models/creature.glb').then(g => {
@@ -103,7 +103,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
 
   function think(dt, ms) {
     const t = ms / 1000;
-    const list = players(), alive = list.filter(p => !p.dead), tgt = list.find(p => p.slot === C.tgt && !p.dead);
+    const list = players().filter(p => P.in || p.slot !== net.slot), alive = list.filter(p => !p.dead), tgt = list.find(p => p.slot === C.tgt && !p.dead);   // you are not there while you are on the start screen
     // what it hears: new sound events, the loudest margin wins; a flare close by drives it off
     let heard = null, best = 0;
     for (const e of EVENTS) {
@@ -332,14 +332,14 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
 
   C.update = (dt, ms) => {
     if (net.role === 'join') {   // follow the host's creature, smoothed between packets
-      if (rx) { const k = Math.min(1, dt * 10); C.x += (rx.x - C.x) * k; C.z += (rx.z - C.z) * k; C.h += (rx.h - C.h) * k; C.yaw += ang(rx.yaw - C.yaw) * k; C.spd += (rx.spd - C.spd) * k; C.mode = MODE[rx.m] || 'roam'; C.pose = rx.p; C.act = rx.a; C.actN = rx.n; C.tgt = rx.g ?? -1; C.scrN = rx.s ?? C.scrN; }
-      draw(dt); return;
+      if (rx) { const k = Math.min(1, dt * 10), old = performance.now() - rxT > 400; C.x += (rx.x - C.x) * k; C.z += (rx.z - C.z) * k; C.h += (rx.h - C.h) * k; C.yaw += ang(rx.yaw - C.yaw) * k; C.spd += ((old ? 0 : rx.spd) - C.spd) * k; C.mode = MODE[rx.m] || 'roam'; C.pose = old && rx.p === POSE.scream ? POSE.ground : rx.p; C.act = rx.a; C.actN = rx.n; C.tgt = rx.g ?? -1; C.scrN = rx.s ?? C.scrN; }
+      draw(dt); return;   // no word for 0.4 s (the host's tab is hidden): it stands, no steps on the spot, no endless scream
     }
     if ((thinkT -= dt) <= 0) { think(.25 - thinkT, ms); thinkT = .25; }   // decisions 4 times a second, movement every frame
     move(dt); draw(dt);
     if ((sendT -= dt) <= 0 && net.role === 'host') { sendT = 1 / SEND_HZ; net.creature({ x: C.x, z: C.z, h: C.h, yaw: C.yaw, spd: C.spd, m: MODE.indexOf(C.mode), p: C.pose, a: C.act, n: C.actN, g: C.tgt, s: C.scrN }); }
   };
   C.info = () => ({ walkV, runV, mode: C.mode, ph: C.ph, pose: C.pose, x: C.x, z: C.z, h: C.h, spd: C.spd, hops: C.hops, ready: C.ready });
-  C.receive = d => { rx = d; if (!C.rxOnce) { C.rxOnce = true; C.x = d.x; C.z = d.z; C.h = d.h; C.yaw = d.yaw; lastAct = d.n; lastScr = d.s ?? 0; } };
+  C.receive = d => { rx = d; rxT = performance.now(); if (!C.rxOnce) { C.rxOnce = true; C.x = d.x; C.z = d.z; C.h = d.h; C.yaw = d.yaw; lastAct = d.n; lastScr = d.s ?? 0; } };
   return C;
 }

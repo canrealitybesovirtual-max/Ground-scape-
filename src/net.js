@@ -2,8 +2,8 @@
 // The host owns the clock and relays everyone's pose (star). One protocol for every device:
 // only device-independent data travels (feet position, look, head height, hands when in VR).
 // Bump NET_PROTO on ANY message or physics-constant change: a mismatch refuses the link.
-export const NET_PROTO = 9;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice, 7: the creature, 8: its leaps and screams, 9: whom it screams at
-const PREFIX = 'groundscape-p' + NET_PROTO + '-', MAX = 4, POSE_HZ = 20;
+export const NET_PROTO = 10;   // 2: noise events, 3: shots and hits, 5: the persistent world (containers, refills, bodies, events), 6: voice, 7: the creature, 8: its leaps and screams, 9: whom it screams at, 10: a flashlight on the ground in the pose, one peer id for every version
+const PREFIX = 'groundscape-', MAX = 4, POSE_HZ = 20;
 
 let PeerCls;
 async function peerLib() { return PeerCls ??= (await import('https://esm.sh/peerjs@1.5.4')).Peer; }
@@ -17,21 +17,25 @@ const okShot = d => (d.w === 0 || d.w === 1) && (d.sup === 0 || d.sup === 1) && 
 const okCre = d => ['x', 'z', 'h', 'yaw', 'spd'].every(k => okNum(d[k])) && Number.isInteger(d.p) && Number.isInteger(d.m) && Number.isInteger(d.a) && Number.isInteger(d.n);
 const okHit = d => Number.isInteger(d.to) && d.to >= 0 && d.to < 4 && Number.isInteger(d.p) && d.p >= 0 && d.p < 7 && okNum(d.d) && d.d >= 0 && d.d < 500;
 
-export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onRaid, onPeer, onCreature }) {
+export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onRaid, onPeer, onCreature, onFail }) {
   const N = { role: 'off', slot: 0, code: '', peer: null, conns: new Map(), host: null, offset: 0, bestRtt: 1e9, poseT: 0, seq: 0 };
   const now = () => performance.now();
   N.hostTime = () => N.role === 'join' ? now() + N.offset : now();
   const status = s => { N.status = s; onStatus?.(s); };
 
   // ---- host
+  let run = 0;   // the latest HOST / JOIN press: an older one still loading the library gives up
+  const NOLIB = 'could not load the network library';
   N.host = async () => {
-    const Peer = await peerLib();
+    const me = ++run; if (N.peer || N.role === 'join') N.leave();
+    let Peer; try { Peer = await peerLib(); } catch { if (me === run) status(NOLIB); return; }
+    if (me !== run) return;
     N.code = String(1000 + Math.floor(Math.random() * 9000)); N.role = 'host'; N.slot = 0;
     status('starting host…');
-    N.peer = new Peer(PREFIX + N.code, peerOpts());
+    const peer = N.peer = new Peer(PREFIX + N.code, peerOpts());
     N.peer.on('open', () => { if (!N.conns.size) status(`hosting · code ${N.code}`); });
     N.peer.on('call', c => N.onCall ? N.onCall(c) : c.close());   // voice (src/voice.js)
-    N.peer.on('disconnected', () => setTimeout(() => N.peer && !N.peer.destroyed && N.peer.reconnect(), 2000));   // lost the broker (not the players): get it back for new joiners and calls
+    N.peer.on('disconnected', () => setTimeout(() => N.peer === peer && !peer.destroyed && peer.reconnect(), 2000));   // lost the broker (not the players): get it back for new joiners and calls
     N.peer.on('error', e => status(e.type === 'unavailable-id' ? 'code taken, host again' : 'network error: ' + e.type));
     N.peer.on('connection', c => {
       const m = c.metadata || {};
@@ -45,7 +49,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
       c.on('open', () => { c.send({ t: 'welcome', slot, proto: NET_PROTO, h: now() }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); onPeer?.(slot);
         broadcast({ t: 'vp', l: [[0, N.peer.id], ...[...N.conns.values()].map(q => [q.slot, q.peerId])] }); });   // voice: who to call
       c.on('data', d => hostRx(p, d));
-      c.on('close', () => { N.conns.delete(slot); onLeave(slot); broadcast({ t: 'left', s: slot }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
+      c.on('close', () => { N.conns.delete(slot); onLeave(slot); if (N.role !== 'host') return; broadcast({ t: 'left', s: slot }); status(`hosting · code ${N.code} · ${N.conns.size + 1} players`); });
     });
   };
   function hostRx(p, d) {
@@ -64,21 +68,30 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
 
   // ---- join
   N.join = async (code, device) => {
-    const Peer = await peerLib();
+    const me = ++run; if (N.peer) N.leave();
+    let joined = false, peer = null;
+    const fail = s => { if (me !== run) return; N.leave(); status(s); onFail?.(); };   // back to 'off': ENTER, HOST or JOIN work again
     N.role = 'join'; N.code = code; status('connecting…');
-    N.peer = new Peer(undefined, peerOpts());
-    N.peer.on('error', e => status(e.type === 'peer-unavailable' ? 'no game with that code' : 'network error: ' + e.type));
+    let Peer; try { Peer = await peerLib(); } catch { fail(NOLIB); return; }
+    if (me !== run) return;
+    peer = N.peer = new Peer(undefined, peerOpts());
+    N.peer.on('error', e => {   // once in, the game outlives the broker: only a failed join ends here
+      if (!joined) fail(e.type === 'peer-unavailable' ? 'no game with that code' : 'network error: ' + e.type);
+      else if (N.peer === peer && e.type !== 'peer-unavailable') status('network error: ' + e.type);
+    });
     N.peer.on('call', c => N.onCall ? N.onCall(c) : c.close());
-    N.peer.on('disconnected', () => setTimeout(() => N.peer && !N.peer.destroyed && N.peer.reconnect(), 2000));
+    N.peer.on('disconnected', () => setTimeout(() => N.peer === peer && !peer.destroyed && peer.reconnect(), 2000));
     N.peer.on('open', () => {
       if (N.rel?.open) return;   // a broker reconnect, not a new join
       const rel = N.peer.connect(PREFIX + code, { reliable: true, metadata: { proto: NET_PROTO, device } });
       N.rel = rel;
+      rel.on('error', () => { if (!joined) fail('could not reach the host'); });
       rel.on('data', d => {
-        if (d.t === 'ver') { status(`other version (host ${d.proto}, you ${NET_PROTO}): both reload`); N.leave(); }
-        else if (d.t === 'full') { status('game full (4 players)'); N.leave(); }
+        if (N.peer !== peer) return;
+        if (d.t === 'ver') fail(`other version (host ${d.proto}, you ${NET_PROTO}): both reload`);
+        else if (d.t === 'full') fail('game full (4 players)');
         else if (d.t === 'welcome') {
-          N.slot = d.slot; N.offset = d.h - now(); status(`joined · code ${code} · you are player ${d.slot + 1}`);
+          joined = true; N.slot = d.slot; N.offset = d.h - now(); status(`joined · code ${code} · you are player ${d.slot + 1}`);
           N.fast = N.peer.connect(PREFIX + code, { reliable: false, serialization: 'json', metadata: { kind: 'fast' } });
           N.fast.on('data', p => { if (Array.isArray(p) && p.length >= 9 && p.every(okNum)) onPose(p); else if (p?.t === 'c' && okCre(p)) onCreature?.(p); });
           N.pingTimer = setInterval(() => rel.open && rel.send({ t: 'ping', c: now() }), 1000);
@@ -92,13 +105,19 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
         else if (d.t === 's' && okShot(d) && Number.isInteger(d.s)) onShot?.(d);
         else if (d.t === 'h' && okHit(d) && d.to === N.slot) onHit?.(d);
       });
-      rel.on('close', () => { status('host left'); N.role = 'off'; clearInterval(N.pingTimer); for (let s = 0; s < MAX; s++) onLeave(s); });
+      rel.on('close', () => {   // our own leave() closes it too: that one says nothing
+        if (N.peer !== peer) return; if (!joined) { fail('could not reach the host'); return; }
+        N.leave(); status('host left'); for (let s = 0; s < MAX; s++) onLeave(s); });
     });
   };
-  N.leave = () => { clearInterval(N.pingTimer); N.peer?.destroy(); N.peer = null; N.conns.clear(); N.role = 'off'; };
+  N.leave = () => {   // 'off' before destroy(): it closes the links at once, and their handlers must see we left
+    const p = N.peer; clearInterval(N.pingTimer); N.peer = N.rel = N.fast = null; N.role = 'off'; N.bestRtt = 1e9;
+    p?.destroy(); N.conns.clear();
+  };
 
   // ---- send own pose (20 Hz): [slot, hostTime, x, y, z, yaw, pitch, eye, flags, speed, (VR) lhx,lhy,lhz, rhx,rhy,rhz]
-  // feet in world metres; eye = head height over the feet; hands relative to the feet. flags: 1 VR, 2 flashlight.
+  // feet in world metres; eye = head height over the feet; hands relative to the feet. flags: 1 VR, 2 flashlight,
+  // 512 the flashlight lies on the ground, lit: its place and heading are the last four numbers (x, y, z, yaw).
   N.tick = (dt, pose) => {
     if (N.role === 'off' || !pose) return;
     if ((N.poseT += dt) < 1 / POSE_HZ) return; N.poseT = 0;
