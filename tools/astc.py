@@ -8,7 +8,7 @@ Image.MAX_IMAGE_PIXELS = None
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); D = os.path.join(R, 'data2'); OUT = os.path.join(D, 'astc'); os.makedirs(OUT, exist_ok=True)
 def load(n):
     s = open(f'{D}/{n}.js', encoding='utf8').read(); o = json.loads(s[s.index('=') + 1:s.rindex('}') + 1])
-    return json.loads(gzip.decompress(base64.b64decode(o['t'])) if o.get('z') else o['t']) if 't' in o and isinstance(o['t'], str) else o
+    return json.loads(gzip.decompress(base64.b64decode(o['t'])) if o.get('z') else o['t']) if isinstance(o.get('t'), str) else o
 img = lambda b: np.array(Image.open(io.BytesIO(base64.b64decode(b))).convert('RGBA'))
 def enc(a, b, s=1):
     c = ASTCContext(ASTCConfig(ASTCProfile.LDR_SRGB if s else ASTCProfile.LDR, b, b, quality=90), threads=1); h, w = a.shape[:2]; a = np.ascontiguousarray(a)
@@ -33,7 +33,10 @@ def mips(a, s=1):
     while max(f.shape[:2]) > 1:
         f = half(f); out.append(np.dstack([np.rint(srgb(f[..., :3]) * 255), np.rint(f[..., 3:] * 255)]).clip(0, 255).astype(np.uint8))
     return out
-idx = {}; pool = ThreadPoolExecutor(int(os.environ.get('J', '2')))
+idx = {}
+if 'people' in sys.argv: # only the people again, keep the rest
+    q = open(f'{D}/pics0.js').read(); idx = json.loads(q[q.index('=') + 1:q.rindex('}') + 1])['astc']
+only = 'people' in sys.argv; pool = ThreadPoolExecutor(int(os.environ.get('J', '2')))
 def put(name, layers, b, flip, own=None, s=1): # layers: list of pictures (several = array); own: ready made smaller copies
     L = [[x[::-1] if flip else x for x in (own or mips(a, s))] for a in layers]; n = len(L[0]); M = []
     for m in range(n): M.append(b''.join(pool.map(lambda l: enc(l[m], b, s), L)))
@@ -42,12 +45,18 @@ def put(name, layers, b, flip, own=None, s=1): # layers: list of pictures (sever
 P = load('pics'); T = P['tex']; W = load('more')['WEAR_D']; page = open(f'{R}/game.html', encoding='utf8').read()
 lit = re.search(r'const LITTER68 = \{ pic: "([^"]+)"', page).group(1)
 strip = lambda a, s=512: [a[i:i + s] for i in range(0, a.shape[0], s)]
-for n, b, f in [('kit', 5, 1), ('signs', 5, 1), ('fac', 5, 1), ('tower', 5, 1), ('block', 5, 1), ('veh', 5, 0), ('sky_day', 6, 0), ('sky_dusk', 6, 0)]: put(n, [img(T[n])], b, f)
-put('surf', strip(img(T['surf'])) + [img(lit)[:512, :512]], 6, 0)
-w = img(W['img']); w = np.array(Image.fromarray(w).resize((int(w.shape[1] * .75), int(w.shape[0] * .75)), Image.LANCZOS)); w = np.dstack([np.rint(w[..., :3] * (w[..., 3:] / 255)).astype(np.uint8), w[..., 3]]); put('wear', [w], 6, 1, s=0) # colour already multiplied by alpha
-put('leaf2', [None], 6, 1, own=[img(x) for x in P['leaf'][0]])
-for n in ('store-9a7bbdde61', 'ramen-bbd65113aa', 'hall-f1d28855e4'):
+for n, b, f in [] if only else [('kit', 5, 1), ('signs', 5, 1), ('fac', 5, 1), ('tower', 5, 1), ('block', 5, 1), ('veh', 5, 0), ('sky_day', 6, 0), ('sky_dusk', 6, 0)]: put(n, [img(T[n])], b, f)
+if not only: put('surf', strip(img(T['surf'])) + [img(lit)[:512, :512]], 6, 0)
+w = img(W['img']) if not only else np.zeros((4, 4, 4), np.uint8); w = np.array(Image.fromarray(w).resize((int(w.shape[1] * .75), int(w.shape[0] * .75)), Image.LANCZOS)); w = np.dstack([np.rint(w[..., :3] * (w[..., 3:] / 255)).astype(np.uint8), w[..., 3]]); only or put('wear', [w], 6, 1, s=0) # colour already multiplied by alpha
+only or put('leaf2', [None], 6, 1, own=[img(x) for x in P['leaf'][0]])
+for n in () if only else ('store-9a7bbdde61', 'ramen-bbd65113aa', 'hall-f1d28855e4'):
     d = load(n); k = n.split('-')[0]; a = img(d['a']); a = np.array(Image.fromarray(a).resize((a.shape[1] // 2, a.shape[0] // 2), Image.BILINEAR)) if a.shape[1] > 1024 else a; put(k + '_a', [a], 5, 0); put(k + '_m', strip(img(d['m'])), 6, 0)
+import glob, zlib, struct
+for f in sorted(glob.glob(f'{D}/people_*.js')): # clothes, faces, hair: colour, dents, shine
+    k = os.path.basename(f)[7:-3]; d = load('people_' + k)
+    if not isinstance(d, str): continue
+    b = zlib.decompress(base64.b64decode(d), -15); l = struct.unpack('<I', b[:4])[0]; h = json.loads(b[4:4 + l]); b = b[4 + l:]
+    for m, (o, z) in h.get('img', {}).items(): put(f'p_{k}_{m}', [np.array(Image.open(io.BytesIO(b[o:o + z])).convert('RGBA'))], 5 if m != 'orm' else 6, 0, s=1 if m in ('col', 'hair') else 0)
 tex = {k: v for k, v in T.items() if k not in idx and k != 'lm'}
 open(f'{D}/pics0.js', 'w').write('__D2["pics0.json"]=' + json.dumps(dict(tex=tex, leaf=[None, P['leaf'][1]], astc=idx), separators=(',', ':')) + ';')
 print('files %.1f MB' % (sum(os.path.getsize(f'{OUT}/{n}.bin') for n in idx) / 1e6), 'on the chip %.1f MB' % (sum(sum(v['m']) for v in idx.values()) / 1e6))
