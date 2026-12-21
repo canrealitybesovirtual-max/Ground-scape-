@@ -1094,7 +1094,7 @@ class UIManager {
     const cv = renderer.domElement, lock = () => { if (!TOUCH) { const r = cv.requestPointerLock?.(); r?.catch?.(() => { }); } }; $('cover').onclick = () => { if (!player.frozen) { $('cover').classList.add('off'); lock(); } }; cv.onclick = lock;
     addEventListener('mousemove', e => { if (document.pointerLockElement === cv) player.look(clamp(e.movementX, -150, 150), clamp(e.movementY, -150, 150)); });
     addEventListener('keydown', e => { if (e.target.matches('input[type=text]')) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; player.keys[e.code] = 1; if (e.code === 'KeyF') this.fly(); if (e.code === 'KeyC' && !player.fly) player.crouch = !player.crouch; if (e.code === 'KeyH') $('hud').classList.toggle('off'); });
-    addEventListener('keyup', e => { player.keys[e.code] = 0; }); addEventListener('blur', () => { player.keys = {}; });
+    addEventListener('keyup', e => { player.keys[e.code] = 0; }); addEventListener('blur', () => { player.keys = $('bR').classList.contains('on') ? { ShiftLeft: 1 } : {}; });
     // Touch: left side of the screen is a thumbstick that appears under your thumb, the rest looks around.
     const st = $('stick'), knob = st.firstElementChild; let walk = null, look = null;
     const drop = () => { walk = null; player.stick = [0, 0]; knob.style.transform = ''; st.classList.remove('live'); st.style.cssText = ''; };
