@@ -66,7 +66,7 @@ function zeroAngle(D) {
 }
 
 export function makeWeapons(o) {
-  // o: { scene, camera, rig, renderer, audio, body, P, heightAt, floorY, solids, treesNear, avatars, onShot(d), onHitPlayer(slot, part, dmg), msg(text), kick(dp, dy) }
+  // o: { scene, camera, rig, renderer, audio, body, P, heightAt, floorY, solids, treesNear, logsNear, avatars, onShot(d), onHitPlayer(slot, part, dmg), msg(text), kick(dp, dy) }
   const { scene, camera, audio, body } = o;
   const W = { cur: null, want: null, draw: 0, aim: 0, aiming: false, trig: false, trigV: 0, hold: false, busy: 0, task: null, guns: {}, inv: null };
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -175,7 +175,14 @@ export function makeWeapons(o) {
       if (!c.r) continue; const ox = c.x - A.x, oz = c.z - A.z, tc = ox * ux + oz * uz, px = ox - ux * tc, pz = oz - uz * tc, d2 = px * px + pz * pz;
       if (d2 > c.r * c.r) continue; const tt = (tc - Math.sqrt(c.r * c.r - d2)) / L2;
       if (tt < 0 || tt >= hit.t) continue; const y = A.y + S.y * tt; if (y > o.heightAt(c.x, c.z) + 14) continue;
-      hit.t = tt; hit.kind = 'tree'; hit.cx = c.x; hit.cz = c.z; hit.ch = 2 * Math.sqrt(c.r * c.r - d2) * len / L2;   // path through the trunk
+      hit.t = tt; hit.kind = 'tree'; hit.cx = c.x; hit.cy = null; hit.cz = c.z; hit.ch = 2 * Math.sqrt(c.r * c.r - d2) * len / L2;   // path through the trunk
+    }
+    for (const c of o.logsNear(A.x + S.x / 2, A.z + S.z / 2, L2 / 2 + 1, _tn)) {   // fallen trunks: a cylinder lying between its two ends
+      const nx = c.bx - c.ax, ny = c.by - c.ay, nz = c.bz - c.az, mx = A.x - c.ax, my = A.y - c.ay, mz = A.z - c.az, nn = nx * nx + ny * ny + nz * nz;
+      const md = mx * nx + my * ny + mz * nz, nd = S.x * nx + S.y * ny + S.z * nz, a = len * len * nn - nd * nd; if (a < 1e-6) continue;
+      const b = nn * (mx * S.x + my * S.y + mz * S.z) - nd * md, q = b * b - a * (nn * (mx * mx + my * my + mz * mz - c.r * c.r) - md * md); if (q < 0) continue;
+      const tt = (-b - Math.sqrt(q)) / a, u = (md + tt * nd) / nn; if (tt < 0 || tt >= hit.t || u < 0 || u > 1) continue;
+      hit.t = tt; hit.kind = 'tree'; hit.cx = c.ax + nx * u; hit.cy = c.ay + ny * u; hit.cz = c.az + nz * u; hit.ch = 2 * Math.sqrt(q) / a * len;
     }
     _near.length = 0;
     for (const m of o.solids) { const c = m.userData.c; if (!c || m.userData.walkOnly) continue;   // buildings by bounding sphere first (not hidden walking ramps)
@@ -209,7 +216,7 @@ export function makeWeapons(o) {
           _hp.copy(s.p).addScaledVector(S, hit.t); const E = .5 * s.m * s.v.lengthSq();
           if (hit.kind === 'player') { o.onHitPlayer(hit.slot, hit.part, 2.6 * Math.sqrt(E)); s.alive = false; break; }
           if (hit.kind === 'ground') { const e = .5; _hn.set(o.heightAt(_hp.x - e, _hp.z) - o.heightAt(_hp.x + e, _hp.z), 2 * e, o.heightAt(_hp.x, _hp.z - e) - o.heightAt(_hp.x, _hp.z + e)).normalize(); }
-          else if (hit.kind === 'tree') _hn.set(_hp.x - hit.cx, 0, _hp.z - hit.cz).normalize();
+          else if (hit.kind === 'tree') _hn.set(_hp.x - hit.cx, hit.cy === null ? 0 : _hp.y - hit.cy, _hp.z - hit.cz).normalize();
           if (_hn.dot(s.v) > 0) _hn.negate();
           if (hit.kind === 'solid' && matOf(hit.obj) === 'chain') { s.p.copy(_hp).addScaledVector(_e1.copy(s.v).normalize(), .01); continue; }   // chain-link: through the mesh
           hole(_hp, _hn, s.cal); puff(_hp, _hn, hit.kind !== 'ground');

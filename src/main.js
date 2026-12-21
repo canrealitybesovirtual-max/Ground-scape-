@@ -86,9 +86,9 @@ function lampOnHead() { camera.add(torchVM); torchVM.position.set(0, .07, .163 -
 function torchInGrip(g) { g.add(torchVM); torchVM.position.set(0, 0, 0); torchVM.rotation.set(0, 0, 0); if (torchMesh) torchMesh.visible = true; }
 lampOnHead();
 
-const { colliders, treesNear, solids, updateLod, trees } = buildWorld(scene);
+const { colliders, treesNear, logsNear, solids, updateLod, trees } = buildWorld(scene);
 const weather = makeWeather({ scene, solids, isPC: !navigator.xr });
-const _tn = [];
+const _tn = [], _ln = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
 const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d),
@@ -127,6 +127,10 @@ function floorAt(x, z, feet, near) {  // highest walkable surface at most STEP a
   if (near.length) {
     ray.set(_o.set(x, feet + STEP + .05, z), DOWN); ray.far = STEP + 30;
     for (const h of ray.intersectObjects(near, false)) { if (h.face && Math.abs(_n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y) > .55) { y = Math.max(y, h.point.y); break; } }
+  }
+  for (const l of logsNear(x, z, .3, _ln)) {   // fallen trunks: their round top, a little over a normal step (your foot is beside it on lower ground)
+    const ex = l.bx - l.ax, ez = l.bz - l.az, t = THREE.MathUtils.clamp(((x - l.ax) * ex + (z - l.az) * ez) / (ex * ex + ez * ez), 0, 1), d = Math.hypot(x - l.ax - ex * t, z - l.az - ez * t);
+    if (d < l.r) { const top = l.ay + (l.by - l.ay) * t + Math.sqrt(l.r * l.r - d * d); if (top <= feet + STEP + .15) y = Math.max(y, top); }
   }
   return y;
 }
@@ -249,7 +253,7 @@ const vrMsgC = document.createElement('canvas'); vrMsgC.width = 1024; vrMsgC.hei
 const vrMsgT = new THREE.CanvasTexture(vrMsgC), vrMsgM = new THREE.Mesh(new THREE.PlaneGeometry(.64, .04), new THREE.MeshBasicMaterial({ map: vrMsgT, transparent: true, depthTest: false, fog: false }));
 vrMsgM.position.set(0, -.2, -.7); vrMsgM.renderOrder = 11; vrMsgM.visible = false; camera.add(vrMsgM);
 function vrMsg(t) { const g = vrMsgC.getContext('2d'); g.clearRect(0, 0, 1024, 64); g.font = '26px ui-monospace,monospace'; g.fillStyle = '#c9c8d6'; g.textAlign = 'center'; g.fillText(t, 512, 40, 1000); vrMsgT.needsUpdate = true; vrMsgM.visible = true; }
-const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt: groundAt, floorY, solids, treesNear, avatars, msg, inv: surv.gunInv, carrying: () => surv.carrying(),
+const W = survOpt.W = makeWeapons({ scene, camera, rig, renderer, audio, body, heightAt: groundAt, floorY, solids, treesNear, logsNear, avatars, msg, inv: surv.gunInv, carrying: () => surv.carrying(),
   onSolidHit: (m, E) => build.hit(m, E),
   onShot: d => { const kind = shotKind(d); emit(kind, d.x, d.y, d.z, net.hostTime(), net.slot); net.shot(d); creature.shot(d.x, d.y, d.z, d.dx, d.dy, d.dz); },
   onHitPlayer: (slot, part, dmg) => net.hit(slot, PARTS.indexOf(part), dmg),
