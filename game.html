@@ -752,7 +752,22 @@ function paint(r, g, b, c, H) { // survey colour (display values) → photograph
   if (s < .06) return hi < .2 ? lin(38, 38, 40) : hi < .5 ? PAL.dark : hi < .7 ? PAL.mid : hi < .85 ? PAL.light : PAL.white;
   if (g > .9 && r > .4 && b < .1) return lin(96, 116, 88); if (r > .7 && g > .4 && g < .6 && b < .1) return H > 1.4 ? PAL.brown : PAL.orange; if (r < .6 && r > g && g > b || c >= 4200 && c < 4900 && r > .7 && b < .6 && r - b > .2) return PAL.brown; if (c === 4200 && hi > .85) return PAL.light; if (g > r * 1.1 && b > .6) return PAL.cabinet; if (r > .7 && g > .6 && b < .3) return PAL.yellow; if (r > .9 && g > .8 && b > .7) return lin(118, 110, 98); return [r ** 2.2, g ** 2.2, b ** 2.2];
 }
+// pieces the survey lost: [a corner of the thing they belong to (x, y, z), points of the middle line (u, y, v), half width, half depth, sides], or [corner, [u, y, v] = how far the thing moves]
+const MEND = [
+  [[400.70, 6.28, -19.49], [[202.015, 4.9, -84.39], [202.0, 5.3, -84.39], [201.92, 5.6, -84.385], [201.64, 5.945, -84.375], [201.22, 6.22, -84.36], [200.6, 6.315, -84.34]], .1, .1, 8] // bend of the signal mast at the big crossing
+];
+function mend(g, M) {
+  const v = new V3(), T = M.clone().invert(); for (const [c, L, rx, rz, n] of MEND) {
+    const P = g.attributes.position; if (g.boundingSphere.distanceToPoint(v.set(...c).applyMatrix4(T)) > .1) continue; let at = 0; while (at < P.count && v.fromBufferAttribute(P, at).applyMatrix4(M).distanceToSquared({ x: c[0], y: c[1], z: c[2] }) > 4e-4) at++; if (at === P.count) continue;
+    if (!n) { const B = g.attributes._batchid, id = B.getX(at), [du, dy, dv] = L; for (let i = 0; i < P.count; i++) if (B.getX(i) === id) { v.fromBufferAttribute(P, i).applyMatrix4(M); v.set(v.x + du * AREA.cu - dv * AREA.su, v.y + dy, v.z + du * AREA.su + dv * AREA.cu).applyMatrix4(T); P.setXYZ(i, v.x, v.y, v.z); } continue; }
+    const W = L.map(([u, y, w]) => { const [x, z] = AREA.xz(u, w); return new V3(x, y, z); }), a = W[W.length - 1].clone().sub(W[0]), X = hypot(a.x, a.z) > .1 ? new V3(-a.z, 0, a.x).normalize() : new V3(AREA.cu, 0, AREA.su), Q = [], N = [], ring = (i, j) => { const d = W[min(i + 1, W.length - 1)].clone().sub(W[max(i - 1, 0)]), Z = new V3().crossVectors(d, X).normalize(), t = (j + .5) / n * 2 * PI, k = 1 / cos(PI / n); return W[i].clone().addScaledVector(X, cos(t) * rx * k).addScaledVector(Z, sin(t) * rz * k); };
+    const tri = (...p) => { const m = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0])).transformDirection(T); for (const q of p) { Q.push(q.clone().applyMatrix4(T)); N.push(m); } }, e = W.length - 1;
+    for (let i = 0; i < e; i++) for (let j = 0; j < n; j++) { const p = ring(i, j), q = ring(i, j + 1), s = ring(i + 1, j + 1), t = ring(i + 1, j); tri(p, q, s); tri(p, s, t); } for (let j = 1; j < n - 1; j++) tri(ring(e, 0), ring(e, j), ring(e, j + 1));
+    const m = P.count; for (const k in g.attributes) { const A = g.attributes[k], z = A.itemSize, O = new THREE.BufferAttribute(new A.array.constructor((m + Q.length) * z), z, A.normalized); for (let i = 0; i < m; i++) for (let j = 0; j < z; j++) O.setComponent(i, j, A.getComponent(i, j)); Q.forEach((q, i) => { if (k === 'position') O.setXYZ(m + i, q.x, q.y, q.z); else if (k === 'normal') O.setXYZ(m + i, N[i].x, N[i].y, N[i].z); else for (let j = 0; j < z; j++) O.setComponent(m + i, j, A.getComponent(at, j)); }); g.setAttribute(k, O); } g.setIndex([...g.index.array, ...Q.map((_, i) => m + i)]);
+  }
+}
 function furnish(g, bt, M) {
+  mend(g, M);
   const P = g.attributes.position, B = g.attributes._batchid, C = g.attributes.color, n = P.count, f = new Map(), v = new V3(), W = new Float32Array(n * 3), col = new Float32Array(n * 3), big = new Float32Array(n), loc = new Float32Array(n * 3), k = C?.normalized ? 255 : 1;
   for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(W, i * 3); const id = B ? B.getX(i) : 0; let o = f.get(id); if (!o) f.set(id, o = { b: new THREE.Box3(), c: +(bt?.getDataFromId(id)?.attributes?.['frn:function_code'] || 0), q: [1e9, 1e9, -1e9, -1e9] }); o.b.expandByPoint(v); const [a, b] = AREA.uv(v.x, v.z); o.q[0] = min(o.q[0], a); o.q[1] = min(o.q[1], b); o.q[2] = max(o.q[2], a); o.q[3] = max(o.q[3], b); }
   for (const o of f.values()) { const s = o.b.getSize(new V3()); o.big = min(s.x, s.z) > .55 && s.y > .5 && s.y < 5.5 && max(s.x, s.z) < 16 && o.c !== 2000 && o.c !== 4900 ? 1 : 0; o.mk = MARK(o.c); if (o.c === 2000 && s.y > 1.7) o.mk = 12; if (o.c === 4020 && (o.q[1] > 70 || o.q[0] < -158)) o.mk = 11; o.H = s.y; }
