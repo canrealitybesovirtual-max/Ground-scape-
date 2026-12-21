@@ -8082,7 +8082,7 @@ const CITY90RUN = {
     if (!P) return { ...common, nb: 0, nf: 0, si: .3 };
     const fi = max(0, ceil((base + .3 - (P.si || .3) - y0) / sh)), nf = max(0, floor((top - par * .55 - y0) / sh + .04) - fi); return { fr, ...common, ...P, y0: y0 + fi * sh, nf, clear: o.t === 'b' ? .25 : .38 };
   },
-  facade(B, f, which, L, base, top, o = B.o) { const q = this.layout(B, f, which, L, base, top, o), side = which === 'side'; if (side && B.D.sideM) q.mat = 6; return this.row(side ? B.sideC : o.c, q); },
+  facade(B, f, which, L, base, top, o = B.o) { const q = B.fq = this.layout(B, f, which, L, base, top, o), side = which === 'side'; if (side && B.D.sideM) q.mat = 6; return this.row(side ? B.sideC : o.c, q); },
 
   // an open wall above the ground floor: corner bay, glazed or blank strip, window fields, top storey, relief
   upper(B, f, L, lo, top, cls, e, at) {
@@ -8256,7 +8256,7 @@ const CITY90RUN = {
     // the building's name on the parapet of its main front, and a tenant's board under an upper window (Kannai street photos: day5, day8, dusk12)
     if (street && t === 0 && o.n >= 4 && L > 7 && B.par >= .5 && !B.np && (B.seed >> 3) % 10 < 4) { B.np = true; const id = this.nameOf(B), h = min(.56, B.par - .26), wd = h * this.ratio(id), x = B.seed % 2 ? .7 : L - .7 - wd, y = top - B.par + .13; if (wd < L - 1.4) { f.box(x - .04, x + wd + .04, y - .04, y + h + .04, 0, .05, M3(0, [158, 161, 161]), { bottom: true }); this.board(f, x, y, wd, .052, id, 1, h); } }
     if (street && t === 0 && !curtain && o.n >= 3 && q && q.nb > 0 && (q.si ?? 0) > .85 && n > 1 && R() < .3) { const j = 1 + floor(R() * min(2, n - 1)), i = floor(R() * q.nb), x = X(i) + q.bw / 2 - .9, y = y0 + j * sh + .16; if (x > .2 && x + 1.8 < L - .2 && y + .62 < top - .6) { const v = this.fresh('window', ['wn1', 'wn2', 'wn3', 'wn4', 'wn5', 'wn6', 'wn7', 'wn8'], 60, ...f.at(x, 0).filter((_, i) => i !== 1), R()); f.box(x - .03, x + 1.83, y - .03, y + .63, 0, .05, M3(0, [120, 122, 122]), { bottom: true }); this.board(f, x, y, 1.8, .056, v, 1, .6); } }
-    if (!street && (t === 2 || t === 7 || t > 3) && !curtain && L > 3.5 && (o.gs || 'shops') === 'shops' && R() < .5) { const x = pier > .3 ? X(R() < .5 ? 0 : q.nb) + (R() < .5 ? -.25 : .05) : .5 + R() * (L - 1.4), w = .3 + R() * .12; if (x > .12 && x + w < L - .12) { f.box(x, x + w, y0 - .5, top + .35, .06, .06 + w * .85, { ...zinc, k: 7, a: .04 }); for (let y = y0 + .6; y < min(top, 14); y += 2.4) f.box(x - .03, x + w + .03, y, y + .05, 0, .08 + w * .85, zinc, { bottom: true }); } }
+    if (!street && (t === 2 || t === 7 || t > 3) && !curtain && L > 3.5 && (o.gs || 'shops') === 'shops' && w.sx == null && R() < .5) { const g = B.fq, h = (g.bw - g.ww) / 2, r = R(), w = .3 + R() * .12, G = [...Array(g.nb + 1).keys()].map(i => [i ? g.x0 + i * g.bw - h : .12, i < g.nb ? g.x0 + i * g.bw + h : L - .12]).filter(p => p[1] - p[0] > w + .08), I = G.filter(p => p[0] > .12 && p[1] < L - .12), P = I.length ? I : G, p = P[floor(r * P.length)], x = !g.nb || !g.nf ? .5 + r * (L - 1.4) : p ? (p[0] + p[1] - w) / 2 : 0; /* on bare wall between two windows, or none */ if (x > .12 && x + w < L - .12) { f.box(x, x + w, y0 - .5, top + .35, .06, .06 + w * .85, { ...zinc, k: 7, a: .04 }); f.box(x - .03, x + w + .03, y0 - .62, y0 - .5, 0, .09 + w * .85, zinc, { bottom: true }); /* the lower end turns into the wall */ for (let y = y0 + .6; y < min(top, 14); y += 2.4) f.box(x - .03, x + w + .03, y, y + .05, 0, .08 + w * .85, zinc, { bottom: true }); } }
   },
   // rain and joints on the plain walls (street photos r11, r19, r24, r25 of the back lanes): the down pipe from the roof outlet to the ground or the lower roof, held by clips, with its hopper head;
   // a sealed joint at every floor slab on painted and cast walls; the aluminium cap on the parapet. All thin parts: they carry no fine light, so the baked picture stays as it is
@@ -8371,7 +8371,7 @@ const CITY90RUN = {
         if (cls !== 'side' && L > 3 && up && e.t !== 3 && (this.hi || cls === 'main') && k.rnd() < .5) { const x = k.rnd() < .5 && !e.c0 ? .1 : L - .2; if (!(x > 1 && e.c1)) f.box(x, x + .1, street ? y0 : base, top - .3, 0, .1, M3(0, this.mix(o.c, [150, 150, 146], .6)), { top: false }); }
         if (sx != null) this.stair(B, f, sx, (ga + gb) / 2, top);
         else if (this.hi && (e.t === 2 || e.t === 7) && L > 4 && up && o.t !== 'c' && o.t !== 'b') for (let i = 0, q = B.q, m = q && q.nb ? (q.bw - q.ww) / 2 : 0, x = q ? (k.rnd() < .5 ? q.x0 : L - q.x0) + (m > .5 ? -.4 : 0) : 0; i < 4 && q && m > .5 && q.x0 > .1; i++) { const j = i; if (i > (top - y0) / sh - 1.2 || k.rnd() < .35) continue; f.box(x - .05, x + .85, y0 + j * sh - .16, y0 + j * sh - .1, 0, .45, M3(0, [150, 152, 152]), { bottom: true }); f.ac(x, y0 + j * sh - .14, .02); }
-        if (up && e.t !== 6 && e.t !== 1) this.fittings(B, f, L, street, y0, top, sh, e.t, { base, foot: min(ga, gb), pr, side: cls === 'side' });
+        if (up && e.t !== 6 && e.t !== 1) this.fittings(B, f, L, street, y0, top, sh, e.t, { base, foot: min(ga, gb), pr, sx, side: cls === 'side' });
         } });
       // roof surface, parapet, coping, railing
       const R = p.R.map((r, i) => this.inset(r, off[i])); if (!p.flat) { this.poly(k, p.R.map(r => r.map(q => [q.u, q.v])), p.h.bind(p), this.DECKS[4]); continue; }
