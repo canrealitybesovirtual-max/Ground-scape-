@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EVENTS, WEATHER, hearMargin, seenRange, smell, S as SCENT } from './perception.js';
 import { psx } from './world.js';
 import { PARTS } from './body.js';
+import { LOOK } from './look.js';
 
 const HEIGHT = 5.5, LIM = 470, SEND_HZ = 12, REACH = 4.4, RADIUS = 1.1, SPRINT = 7.8, LEAP_V = 13;
 const MODE = ['roam', 'track', 'stalk', 'approach', 'rush', 'flee', 'rest'];
@@ -40,7 +41,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     m.traverse(o => {
       if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true;   // skinned: the bind-pose bounds lie
       const src = o.material;
-      if (/eye/i.test(src.name)) { eyeMesh = o; o.material = new THREE.MeshBasicMaterial({ color: 0xff2a14, fog: false }); return; }   // the red accent, read at range
+      if (/eye/i.test(src.name + ' ' + o.name)) { eyeMesh = o; o.material = new THREE.MeshBasicMaterial({ color: 0xff2a14, fog: false }); return; }   // the red accent, read at range
       // charred, wet-dark bark: keeps the carved relief of the normal map, swallows the light
       o.material = psx(new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughnessMap: src.metalnessMap || src.roughnessMap, color: 0x0d0b0a, roughness: .6, metalness: 0 }));   // albedo ~1 %: the beam finds wet relief, not a lit body
     });
@@ -312,6 +313,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     // eyes: when its head is turned toward you, and always while it screams
     const dx = P.x - C.x, dz = P.z - C.z, dd = Math.hypot(dx, dz) || 1;
     if (eyeMesh) eyeMesh.visible = scr || ((Math.sin(C.yaw) * dx + Math.cos(C.yaw) * dz) / dd > .7 && dd < 160);
+    if (eyeMesh?.visible) eyeMesh.material.color.setHex(0xff2a14).multiplyScalar(Math.min(1, 1.2 / LOOK.uExp.value));   // unlit: held to a dim red whatever the eye adaptation
     // sound, placed with HRTF and run through the same physics as every other sound
     const pos = { x: C.x, y: g + C.h + 1, z: C.z }, loss = k => Math.min(0, hearMargin(k, C.x, C.z, P.x, P.z) - 20 * Math.log10(({ walk: 40, run: 80, metal: 300, scream: 1500 })[k] / dd));
     const yell = (scr && C.pose !== lastPose) || C.scrN !== lastScr; lastScr = C.scrN;   // a new scream (also one at you while it was already roaring)

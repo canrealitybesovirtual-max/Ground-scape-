@@ -114,9 +114,14 @@ function belltower(it, r, add) {
 
 function graves(it, r, add, ground) {
   const R = it.r || 12;
-  for (let i = 0; i < 26; i++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * R * .85, x = Math.cos(a) * d, z = Math.sin(a) * d, y = ground(x, z), ry = (r() - .5) * .3;
-    const mound = slab(.9, .25, 1.9); mound.rotateY(ry); add('track', mound, x, y + .05, z);
+  const at = [];
+  for (let i = 0, n = 0; n < 26 && i < 400; i++) {   // rough rows facing one way, no grave across another
+    const x = (Math.floor(r() * 9) - 4) * 2.1 + (r() - .5) * .4, z = (Math.floor(r() * 7) - 3) * 3 + (r() - .5) * .5; if (Math.hypot(x, z) > R * .85 || at.some(p => Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - z) < 2.4)) continue;
+    at.push([x, z]); n++; const y = ground(x, z), ry = (r() - .5) * .16;
+    const mound = new THREE.PlaneGeometry(1.3, 2.3, 6, 10); mound.rotateX(-Math.PI / 2); mound.rotateY(ry);   // earth heaped over the grave, slumped with the years, its edge under the turf
+    const mp = mound.attributes.position, c0 = Math.cos(ry), s0 = Math.sin(ry), hh = .2 + r() * .12;
+    for (let k = 0; k < mp.count; k++) { const px = mp.getX(k), pz = mp.getZ(k), u = (px * c0 - pz * s0) / .65, v = (px * s0 + pz * c0) / 1.15, q = Math.max(0, 1 - Math.abs(u) ** 2.4 - Math.abs(v) ** 3.5); mp.setY(k, ground(x + px, z + pz) - y - .06 + hh * Math.sqrt(q) * (.88 + .24 * r())); }
+    mound.computeVertexNormals(); add('track', mound, x, y, z);
     if (r() < .2) continue;   // its cross has rotted away
     const H = 1.5 + r() * .4, lean = (r() - .5) * .35, g = new THREE.Group();
     const parts = [slab(.09, H, .07), slab(.5, .06, .06), slab(.3, .05, .05), slab(.36, .05, .05)];

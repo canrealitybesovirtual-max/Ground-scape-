@@ -27,7 +27,7 @@ import { makeBuild, PID } from './build.js';
 import { makeThings } from './things.js';
 import { makeShadows } from './shadows.js';
 import { makeTouch, TOUCH } from './touch.js';
-import { LED, BEAM_ANGLE, ledColor } from './led.js';
+import { LED, BEAM_ANGLE, ledColor, VM, viewmodel } from './led.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -68,15 +68,12 @@ sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 // Hands: both gloved hands are rigged models (hands.js) posed for what they hold (flashlight, gun, or the controller).
 const flash = new THREE.SpotLight(0xffffff, LED[0].cd, 0, BEAM_ANGLE, .35, 2);   // the beam pattern: led.js
 let ledMode = +(localStorage.getItem('gs.led') ?? 0) % LED.length;
-const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.target.position.set(0, 0, -6);
-const coneG = new THREE.ConeGeometry(2.6, 22, 18, 1, true); coneG.translate(0, -11, 0);   // the hotspot's haze, ~22 m coneG.rotateX(-Math.PI / 2);
-const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0xfff2dc, transparent: true, opacity: .045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-lamp.add(cone);   // fog backscatter haze (PC only: additive after the palette would break the VR look)
+const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.position.set(0, 0, 0); flash.target.position.set(0, 0, -6);
 const torchVM = new THREE.Group(); torchVM.add(lamp); lamp.position.z = -.163;   // origin = the grip point, lens 16 cm ahead
 const spill = new THREE.SpotLight(0xfff2dc, 0, .6, 1.4, 1, 2); spill.position.set(0, 0, -.19); spill.target.position.set(0, 0, -1.2); torchVM.add(spill, spill.target);   // a little spill out of the bezel, forward only: lights the fingers round the head, nothing behind the lens
 let torchMesh = null; torchModel(m => gltfMat(m)).then(t => { torchMesh = t; torchVM.add(t); t.visible = TORCH.at !== 'head'; });
 const glove = pbrMat('leather', { color: 0x4a4440, n: 1.2 });
-const arms = makeArms(camera, m => gltfMat(m)), FOREND = toH('rifle', .08, -.006), BOLT = toH('rifle', -.18, .03, .035);   // PC: the jacket-and-glove arms hold the guns
+const arms = makeArms(camera, m => viewmodel(gltfMat(m))), FOREND = toH('rifle', .08, -.006), BOLT = toH('rifle', -.18, .03, .035);   // PC: the jacket-and-glove arms hold the guns
 const HAND = {}; for (const side of ['left', 'right']) makeHand(side, glove).then(h => { HAND[side] = h; if (side === 'right') W.hand = h; });
 // where the flashlight is: 'left' / 'right' hand, 'chest' (VR strap clip), 'ground' (rests where it fell); 'head' on PC: a headlamp
 const TORCH = { at: 'left', vy: 0, rest: false, yaw: 0 };
@@ -386,7 +383,7 @@ hands.forEach((g, i) => {
   g.addEventListener('disconnected', e => { if (handOf[e.data.handedness]?.grip === g) handOf[e.data.handedness] = null; });
 });
 renderer.xr.addEventListener('sessionstart', () => {
-  start.style.display = 'none'; LOOK.uXR.value = 1; cone.visible = false; if (TORCH.at === 'head') TORCH.at = 'left';   // the headset: back in the hand
+  start.style.display = 'none'; LOOK.uXR.value = 1; if (TORCH.at === 'head') TORCH.at = 'left';   // the headset: back in the hand
   rig.position.set(P.x, P.y, P.z); rig.rotation.set(0, P.yaw, 0); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
 });
 renderer.xr.addEventListener('sessionend', () => { LOOK.uXR.value = 0; if (TORCH.at !== 'ground') TORCH.at = 'head'; rig.rotation.set(0, 0, 0); W.xrEnd(); });
@@ -461,24 +458,31 @@ function xrUpdate(dt) {
 const EXP_BEAM = 9, EXP_DARK0 = 15, EXP_DARK = 32, T_CONE = 25, T_ROD = 240;
 const adapt = { exp: EXP_BEAM, flashT: 0 };
 // illuminance on the hit E = cd / d^2, its luminance E*rho/pi sets how bright the eye sees the beam
-const _fw = new THREE.Vector3(), _fo = new THREE.Vector3(), _hits = [];
-function beamDistance() {
-  flash.getWorldPosition(_fo); flash.target.getWorldPosition(_fw); _fw.sub(_fo).normalize();
-  let d = 60;
-  for (let t = .5; t < d; t += .5) { const y = _fo.y + _fw.y * t; if (y < groundAt(_fo.x + _fw.x * t, _fo.z + _fw.z * t, y)) { d = t; break; } }   // ground
-  if (_near.length) { ray.set(_fo, _fw); ray.far = d; _hits.length = 0; ray.intersectObjects(_near, false, _hits); if (_hits.length) d = _hits[0].distance; }
+// Metered at four points of the beam, not one: down its axis and 6, 13 and 22 degrees below it, with the beam's own
+// share there. A level beam's axis can end 60 m off while its spill lands on the ground at your feet.
+const _fw = new THREE.Vector3(), _fo = new THREE.Vector3(), _hits = [], METER = [[0, 1], [6, .9], [13, .3], [22, .11]].map(([a, k]) => ({ y: -Math.sin(a * Math.PI / 180), z: -Math.cos(a * Math.PI / 180), k, e: 0 }));
+let meterI = 0;
+function beamMeter(m) {   // light landing on the surface at one of the points, per candela
+  flash.getWorldPosition(_fo); _fw.set(0, m.y, m.z).transformDirection(lamp.matrixWorld);
+  let d = 60, lean = 1;   // lean: ground is struck at a slant
+  for (let t = .5; t < d; t += .5) { const y = _fo.y + _fw.y * t; if (y < groundAt(_fo.x + _fw.x * t, _fo.z + _fw.z * t, y)) { d = t; lean = Math.max(.08, -_fw.y); break; } }   // ground
+  if (_near.length) { ray.set(_fo, _fw); ray.far = d; _hits.length = 0; ray.intersectObjects(_near, false, _hits); if (_hits.length) { d = _hits[0].distance; lean = 1; } }
   const fl = Math.hypot(_fw.x, _fw.z) || 1, dx = _fw.x / fl, dz = _fw.z / fl;
   for (const c of treesNear(_fo.x + dx * d / 2, _fo.z + dz * d / 2, d / 2 + 1, _tn)) {   // tree trunks as circles
     if (!c.r) continue; const ox = c.x - _fo.x, oz = c.z - _fo.z, t = ox * dx + oz * dz;
     if (t < 0 || t / fl > d) continue; const px = ox - dx * t, pz = oz - dz * t;
-    if (px * px + pz * pz < c.r * c.r) d = Math.min(d, Math.max(.3, (t - c.r) / fl));
+    if (px * px + pz * pz < c.r * c.r && (t - c.r) / fl < d) { d = Math.max(.3, (t - c.r) / fl); lean = 1; }
   }
-  return d;
+  m.e = m.k * lean / (d * d);
 }
 function updateExposure(dt) {
   adapt.flashT += dt;
   let target;
-  if (P.flash && torchHeld() && LED[ledMode].white) { const d = beamDistance(), L = 3000 / (d * d) * .25 / Math.PI * (LED[ledMode].cd / 3000) ** .45; target = THREE.MathUtils.clamp(.55 / L, .35, EXP_BEAM); }   // the iris closes down only partly: a brighter beam still looks brighter
+  if (P.flash && torchHeld()) {
+    beamMeter(METER[meterI = (meterI + 1) % METER.length]);   // one point a frame
+    let top = 0, sum = 0; for (const m of METER) { top = Math.max(top, m.e); sum += m.e; }
+    const L = 3000 * (top + sum / METER.length) / 2 * .25 / Math.PI * (LED[ledMode].cd / 3000) ** .45, t = 1 / L; target = THREE.MathUtils.clamp(t < .5 ? .5 * (t / .5) ** .75 : t, .01, EXP_BEAM);
+  }   // the iris closes down only partly: a brighter beam still looks brighter
   else { const c = Math.min(1, adapt.flashT / T_CONE); target = EXP_BEAM + (EXP_DARK0 - EXP_BEAM) * c + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - T_CONE) / T_ROD); }
   const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * .5); // light-adapting is fast, dark-adapting slow
   adapt.exp += (target - adapt.exp) * k;
@@ -619,8 +623,8 @@ function frame(now) {
   if (!xr && !ui.open && surv.on) { const t = surv.target(); surv.useGen(dt, !!(t?.gen && keys.KeyE)); hint(t); } else hint(null);
   ui.tick(dt);
   const cell = surv.battery > 20 ? 1 : .15 + .85 * surv.battery / 20;   // the cells sag at the end: the beam yellows and dims
-  const L = LED[ledMode], k = cell * cell; ledColor(ledMode, cell, flash.color); spill.color.copy(flash.color); cone.material.color.copy(flash.color);
-  flash.intensity = P.flash ? L.cd * k : 0; spill.intensity = P.flash ? .006 * k * L.cd / 3000 : 0; cone.visible = P.flash && !xr; cone.material.opacity = .05 * Math.min(1.4, L.cd / 6000 + .3);
+  const L = LED[ledMode], k = cell * cell; ledColor(ledMode, cell, flash.color); spill.color.copy(flash.color);
+  flash.intensity = P.flash ? L.cd * k : 0; spill.intensity = P.flash ? .006 * k * L.cd / 3000 : 0;
   updateExposure(dt);
   windTick(dt); SWAY.uWind.value.set(WIND.x, WIND.z, WIND.speed); SWAY.uTime.value += dt;
   const ht = net.hostTime();
@@ -628,6 +632,8 @@ function frame(now) {
   for (const a of avatars.list.values()) if (a.buf.length) trail(a.slot, a.pos.x, a.pos.z, ht / 1000);
   audio.wind(onFloor(P.x, P.y, P.z)); audio.listen(camera.matrixWorld);
   LOOK.uExp.value = adapt.exp * (.3 + .7 * Math.max(0, body.bloodFrac()) ** .6); LOOK.uFrame.value++;   // blood loss dims the world
+  LOOK.uLed.value = (P.flash && !LED[ledMode].white) || [...avatars.list.values()].some(a => a.led && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 60) ? 1 : 0;   // a red / green LED near: its colour keeps through the grade
+  VM.value = xr ? 1 : Math.min(1, 25 / (LOOK.uExp.value * Math.max(1, flash.intensity)));   // the gun and arms sit just under the lamp: not burnt white
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z, fogR()); fogCull(); }   // trees, saplings, undergrowth tiles; what the fog hides
   shadows.tick(dt, P.x, P.z);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));

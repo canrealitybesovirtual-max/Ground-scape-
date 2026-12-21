@@ -4,6 +4,7 @@
 // (pistol 25 m, rifle 100 m). Mechanisms are modelled: chamber, magazine, slide lock, bolt cycle, dry fire.
 // PC: viewmodel on the camera, hip / aim down sights / 3.5x scope. VR: the gun in the right hand, drawn from
 // a hip holster or the back, magazines and clips taken from the belt with the left hand, bolt and slide worked by hand.
+import { viewmodel } from './led.js';
 import * as THREE from 'three';
 import { ITEMS } from './items.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -71,7 +72,8 @@ export function makeWeapons(o) {
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   W.reset = () => {
     for (const t of TYPES) Object.assign(W.guns[t] || (W.guns[t] = {}), { mag: GUNS[t].cap, magIn: true, chamber: 'live', lock: false, sup: false, slide: 0, bolt: 0, boltRot: 0, boltReady: false, rec: { p: 0, pv: 0, z: 0, zv: 0 } });
-    W.cur = W.want = null; W.draw = 0; W.task = null;
+    W.cur = W.want = null; W.draw = 0; W.task = null; W.clip = null;
+    for (const t of TYPES) { const g = W.guns[t]; if (g.holder) g.holder.visible = false; if (g.can) g.can.visible = false; }
   };
   W.reset();
   W.save = () => Object.fromEntries(TYPES.map(t => { const g = W.guns[t]; return [t, { mag: g.mag, magIn: g.magIn, chamber: g.chamber, lock: g.lock, sup: g.sup }]; }));
@@ -80,7 +82,7 @@ export function makeWeapons(o) {
   const canMat = psx(new THREE.MeshLambertMaterial({ color: 0x1b1c1f }));
   for (const t of TYPES) gunScene(t).then(sc => {
     const g = W.guns[t], h = g.holder = wrapGun(t, sc), D = GUNS[t];
-    h.visible = false; h.traverse(x => { if (x.isMesh) { x.frustumCulled = false; x.renderOrder = 1; } });
+    h.visible = false; h.traverse(x => { if (x.isMesh) { x.material = viewmodel(psx(x.material.clone())); x.frustumCulled = false; x.renderOrder = 1; } });
     const can = g.can = new THREE.Mesh(new THREE.CylinderGeometry(D.can[1], D.can[1], D.can[0], 16), canMat);
     can.rotation.x = Math.PI / 2; toH(t, D.muzzle + D.can[0] / 2 - .005, D.bore, 0, can.position); can.visible = false; h.add(can);
   });

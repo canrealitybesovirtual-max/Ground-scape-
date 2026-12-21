@@ -101,7 +101,7 @@ export function makeAvatars(scene) {
       const vr = flags & 1;
       for (let h = 0; h < 2; h++) { a.hands[h].visible = !!vr && p1.length >= 16; if (a.hands[h].visible) a.hands[h].position.set(L(10 + h * 3), L(11 + h * 3), L(12 + h * 3)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -a.root.rotation.y); }
       // flashlight: from the right hand in VR, from the chest otherwise, along the look direction
-      const led = (flags >> 6) % LED.length; a.light.intensity = flags & 2 ? LED[led].cd : 0; a.light.color.setHex(LED[led].color);   // their LED setting
+      const led = (flags >> 6) % LED.length; a.led = !!(flags & 2) && !LED[led].white; a.light.intensity = flags & 2 ? LED[led].cd : 0; a.light.color.setHex(LED[led].color);   // their LED setting
       if (flags & 2) {
         if (vr && a.hands[1].visible) a.hands[1].getWorldPosition(a.light.position); else a.light.position.set(L(2), L(3) + eye + (vr ? -.3 : .07), L(4));   // VR: on the chest strap; PC: the headlamp
         q.setFromEuler(_eu.set(pitch, yaw, 0)); v.set(0, 0, -6).applyQuaternion(q);

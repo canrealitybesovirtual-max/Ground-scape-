@@ -19,7 +19,7 @@ export const MAP = {
   creek: [[-500, -170], [-400, -150], [-300, -110], [-190, -95], [-90, -60], [-30, 30], [-10, 120], [-20, 190]],
   river: [[-500, 455], [-350, 445], [-230, 458], [-190, 490], [-130, 494], [-80, 462], [-20, 450], [100, 462], [250, 450], [400, 460], [500, 452]],   // a meander loops under the railway twice
   rail: [[-500, 478], [500, 478]],
-  narrow: [[232, 22], [262, 30], [285, 105]],   // narrow-gauge logging line: Timber Yard siding to the town depot
+  narrow: [[232, 22], [240, 24], [244.5, 32], [246, 42], [249, 53.5], [255, 59.6], [265.9, 70.4]],   // narrow-gauge logging line: Timber Yard siding to the town depot
   power: [[40, -500], [60, -260], [80, -40], [250, 170], [380, 300], [430, 500]],
   // gravel loop round the lake and the yard, spurs to the areas
   roads: [

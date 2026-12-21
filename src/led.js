@@ -18,13 +18,18 @@ export function ledColor(mode, cell, out) { out.setHex(LED[mode].color); if (LED
 // LED, and a soft spill falling to the edge of the cone. Worked out in the light loop of every material (the
 // flashlights are the spot lights with exactly this cone), not with SpotLight.map: a map per light puts the ground
 // shader over the 16 textures most GPUs allow, and it then does not draw at all.
+export const VM = { value: 1 };
+export function viewmodel(m) { const f = m.onBeforeCompile; m.defines = { ...m.defines, VIEWMODEL: 1 }; m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); sh.uniforms.uVM = VM; }; return m; }
 const COS = Math.cos(BEAM_ANGLE).toFixed(7), TAN = Math.tan(BEAM_ANGLE).toFixed(7);
 const OLD = 'return smoothstep( coneCosine, penumbraCosine, angleCosine );', CH = THREE.ShaderChunk.lights_pars_begin;
 if (!CH.includes(OLD)) console.warn('led.js: three changed getSpotAttenuation, the flashlights are plain cones');
-THREE.ShaderChunk.lights_pars_begin = CH.replace(OLD, `if ( abs( coneCosine - ${COS} ) < 1e-5 ) {
+THREE.ShaderChunk.lights_pars_begin = '#ifdef VIEWMODEL\nuniform float uVM;\n#endif\n' + CH.replace(OLD, `if ( abs( coneCosine - ${COS} ) < 1e-5 ) {
     if ( angleCosine <= coneCosine ) return 0.;
     float r = sqrt( max( 0., 1. - angleCosine * angleCosine ) ) / angleCosine / ${TAN};   // 0 centre .. 1 cone edge
     float b = exp( - r * r / .04 ) + .3 * exp( - r * r / .2025 ) + .1 * pow( 1. - min( r, 1. ), .6 );
+    #ifdef VIEWMODEL
+     b *= uVM;
+    #endif
     return min( 1., b * ( 1. + .06 * sin( r * 70. ) * exp( - r * 3. ) ) ) * min( 1., ( 1. - r ) * 12. );
   }
   ${OLD}`);
