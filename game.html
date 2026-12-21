@@ -1300,6 +1300,7 @@ const VEND = {
     this.drop = new THREE.Mesh(this.geo(s), M); scene.add(this.drop); this.drop.visible = false; this.thud(.52, .55); this.thud(.8, .78, .5);
   },
   drink() { this.busy = 2; this.t = 0; },
+  hx() { return min(.17, .42 * Math.tan(camera.fov * rad / 2) * camera.aspect * .62); }, // how far right the hand is held: never outside a narrow picture
   tick(now) {
     const dt = min(.1, (now - (this.last || now)) / 1000); this.last = now; if (!KITS.vends?.length || player.frozen) return; const b = this.button(), e = camera.position;
     if ((this.k = (this.k || 0) + dt) > .2) { this.k = 0; let best = null, bd = 1.6; for (const v of KITS.vends) { const c = v.c ||= this.w(v, (v.s0 + v.s1) / 2, v.y0 + 1, v.d), dx = e.x - c.x, dz = e.z - c.z, dist = Math.hypot(dx, dz); if (dist > bd) continue; const [nx, nz] = AREA.xz(v.p[0] + v.n[0], v.p[1] + v.n[1]), [ox, oz] = AREA.xz(v.p[0], v.p[1]), fx = nx - ox, fz = nz - oz; if (dx * fx + dz * fz < .25) continue; best = v; bd = dist; } this.near = best; this.bin = this.hand && this.empty && typeof BINS !== 'undefined' ? BINS.at(e) : null; }
@@ -1307,11 +1308,11 @@ const VEND = {
     if (this.busy === 1) { const t = this.t += dt, v = this.v, s = this.s, F = v.flap; this.lamp.material.opacity = t < 1.4 ? .55 + .45 * (Math.sin(t * 22) > 0) : max(0, 1 - (t - 1.4) * 3);
       const open = t < 1.0 ? 0 : t < 1.25 ? (t - 1) / .25 : t < 2.4 ? 1 : max(0, 1 - (t - 2.4) / .3); this.hinge.rotation.x = open * 1.05; this.flap.visible = open < .55; this.hole.visible = open > .45; // pushed in at the bottom, hinge at the top: the dark slot shows the bottle
       if (t > .6) { this.drop.visible = true; const r = s.rd, k = min(1, (t - .6) / .4), q = this.w(v, F.a + (F.b - F.a) * (.3 + .4 * k), F.c + .01 + r + .25 * (1 - k * k) * (k < 1 ? 1 : 0) + (k === 1 ? Math.abs(Math.sin((t - 1) * 9)) * .02 * Math.exp(-(t - 1) * 5) : 0), F.df + .012); this.drop.position.copy(q); this.drop.quaternion.copy(this.hinge.quaternion); this.drop.rotateZ(PI / 2); this.drop.rotateY(-(t - .6) * 2.4 * Math.exp(-max(0, t - 1) * 3)); this.drop.translateY(-this.v.H * s.h / 1800 / 2); }
-      if (t > 1.6) { const k = min(1, (t - 1.6) / .7), a = this.drop.position.clone(), h = camera.localToWorld(new V3(.17, -.17, -.42)); this.drop.position.lerpVectors(a, h, k * k * (3 - 2 * k) * .35 + (k > .99 ? .65 : 0)); }
+      if (t > 1.6) { const k = min(1, (t - 1.6) / .7), a = this.drop.position.clone(), h = camera.localToWorld(new V3(this.hx(), -.17, -.42)); this.drop.position.lerpVectors(a, h, k * k * (3 - 2 * k) * .35 + (k > .99 ? .65 : 0)); }
       if (t > 2.35) { this.busy = 0; this.hand = this.drop; this.lamp.removeFromParent(); this.lamp.geometry.dispose(); this.hinge.removeFromParent(); this.tray.removeFromParent(); this.ht = 0; } }
     if (this.busy === 3) { const H = this.hand, b = this.bin0, k = min(1, (this.t += dt) / .55), p = this.from.clone().lerp(b.slot.clone().addScaledVector(b.sn, -.07), k); p.y += Math.sin(k * PI) * .2; H.position.copy(p); H.rotateX(dt * 8); H.visible = k < .93;
       if (k >= 1) { H.removeFromParent(); H.geometry.dispose(); this.hand = null; this.empty = false; this.busy = 0; this.thud(1.75, 0, .32); this.thud(1.3, .14, .2); } }
-    else if (this.hand) { const H = this.hand, k = this.busy === 2 ? min(1, (this.t += dt) / 1.4) : 0; this.ht = (this.ht || 0) + dt; const bob = Math.sin(this.ht * 1.7) * .004; H.position.copy(camera.localToWorld(new V3(.17 - .12 * Math.sin(k * PI), -.17 + .12 * Math.sin(k * PI) + bob, -.42 + .1 * Math.sin(k * PI)))); H.quaternion.copy(camera.quaternion); H.rotateZ(.12 + Math.sin(k * PI) * 1.6); H.translateY(-.08);
+    else if (this.hand) { const H = this.hand, k = this.busy === 2 ? min(1, (this.t += dt) / 1.4) : 0; this.ht = (this.ht || 0) + dt; const bob = Math.sin(this.ht * 1.7) * .004; H.position.copy(camera.localToWorld(new V3(this.hx() * (1 - .7 * Math.sin(k * PI)), -.17 + .12 * Math.sin(k * PI) + bob, -.42 + .1 * Math.sin(k * PI)))); H.quaternion.copy(camera.quaternion); H.rotateZ(.12 + Math.sin(k * PI) * 1.6); H.translateY(-.08);
       if (this.busy === 2 && k >= 1) { this.busy = 0; this.empty = true; this.ht = 0; } else if (!this.busy && this.ht > (this.empty ? 120 : 900)) { H.removeFromParent(); H.geometry.dispose(); this.hand = null; this.empty = false; } }
   }
 };
