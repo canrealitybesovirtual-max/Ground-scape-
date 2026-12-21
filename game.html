@@ -4412,6 +4412,9 @@ KITS.add({ no: '31c', name: 'Kannai ticket machines and gates', probe: [-96, 11,
   bank(l, .9, 5.3, 1.84, .4, 1.91, ['m', 'm', 'm', 'r'], 1); // centred nearer the entrance: the gate line (d -5) passes the housing at 5.0, every machine stands outside it
   // south hall: the back wall (bk = F([120.65, 62], [115, 62]); housing .4..5.3, floor 2.86, front .35, top raised to 4.62 in 31)
   bank(k.face([120.65, 62], [115, 62]), .4, 5.3, 2.86, .35, 1.76, ['m', 'm', 'm', 'r'], 1);
+  // the fare boards over the machines (one picture, set in 31) name 横浜, with a fare, where this station stands: the name from the station's own sign goes over it, and no fare
+  const here = (f, s0, s1, y0, y1, d) => { const w = s1 - s0, h = y1 - y0, c = s0 + w * .1505; f.sign(c - .0369 * w, c + .0369 * w, y1 - .551 * h, y1 - .379 * h, d, '31:stn', .5, [.10, .42, .36, .64]); f.sign(c - .029 * w, c + .029 * w, y1 - .9 * h, y1 - .7 * h, d, '31:fare', .5, [.25, .36, .30, .34]); };
+  here(l, 1.05, 6.15, 3.82, 4.78, .129); here(k.face([120.65, 62], [115, 62]), 1.0, 4.7, 4.66, 5.36, .054);
   /* ───── automatic ticket gates (JR East's normally open type: the flaps stay in the cabinets until a card or ticket is refused) ─────
      cabinets 0.25 m wide, 1.6 m long, 1 m high; aisles 0.55 m, the one beside the staffed window or partition 0.9 m (wheelchairs, at least 90 cm).
      Each cabinet: black plinth, off-white body, dark grey deck; at both ends a lit blue IC reader with the balance display and either the ticket slot or an
