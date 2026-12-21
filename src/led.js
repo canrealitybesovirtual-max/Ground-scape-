@@ -14,21 +14,17 @@ export const BEAM_ANGLE = THREE.MathUtils.degToRad(34);   // spill edge (half an
 const SAG = new THREE.Color(0xffa648);   // the cells running flat: the LED dims and its white turns warm
 export function ledColor(mode, cell, out) { out.setHex(LED[mode].color); if (LED[mode].white && cell < 1) out.lerp(SAG, (1 - cell) * .8); return out; }
 
-// the beam pattern projected through the spot light (SpotLight.map): a hot centre from the reflector, a corona
-// with the faint rings of a smooth-reflector LED, and a soft spill falling to the edge of the cone
-let tex = null;
-export function beamTexture() {
-  if (tex) return tex;
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const r = Math.hypot(x + .5 - N / 2, y + .5 - N / 2) / (N / 2);   // 0 centre .. 1 cone edge
-    const hot = Math.exp(-((r / .2) ** 2)), corona = .3 * Math.exp(-((r / .45) ** 2)), spill = .1 * Math.max(0, 1 - r) ** .6;
-    const ring = 1 + .06 * Math.sin(r * 70) * Math.exp(-r * 3);   // reflector rings, faint
-    const v = Math.min(1, (hot + corona + spill) * ring) * (r < 1 ? Math.min(1, (1 - r) * 12) : 0);
-    const i = (y * N + x) * 4, s = Math.round(255 * Math.sqrt(v)); d[i] = d[i + 1] = d[i + 2] = s; d[i + 3] = 255;   // sqrt: stored in sRGB-ish steps
+// the beam pattern: a hot centre from the reflector (~7 degrees), a corona with the faint rings of a smooth-reflector
+// LED, and a soft spill falling to the edge of the cone. Worked out in the light loop of every material (the
+// flashlights are the spot lights with exactly this cone), not with SpotLight.map: a map per light puts the ground
+// shader over the 16 textures most GPUs allow, and it then does not draw at all.
+const COS = Math.cos(BEAM_ANGLE).toFixed(7), TAN = Math.tan(BEAM_ANGLE).toFixed(7);
+const OLD = 'return smoothstep( coneCosine, penumbraCosine, angleCosine );', CH = THREE.ShaderChunk.lights_pars_begin;
+if (!CH.includes(OLD)) console.warn('led.js: three changed getSpotAttenuation, the flashlights are plain cones');
+THREE.ShaderChunk.lights_pars_begin = CH.replace(OLD, `if ( abs( coneCosine - ${COS} ) < 1e-5 ) {
+    if ( angleCosine <= coneCosine ) return 0.;
+    float r = sqrt( max( 0., 1. - angleCosine * angleCosine ) ) / angleCosine / ${TAN};   // 0 centre .. 1 cone edge
+    float b = exp( - r * r / .04 ) + .3 * exp( - r * r / .2025 ) + .1 * pow( 1. - min( r, 1. ), .6 );
+    return min( 1., b * ( 1. + .06 * sin( r * 70. ) * exp( - r * 3. ) ) ) * min( 1., ( 1. - r ) * 12. );
   }
-  g.putImageData(img, 0, 0);
-  tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+  ${OLD}`);

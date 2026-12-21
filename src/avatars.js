@@ -2,7 +2,7 @@
 // host clock and interpolated between pose packets. Their flashlights come from a fixed pool of spot
 // lights that is always in the scene (adding lights at run time would recompile every shader).
 import * as THREE from 'three';
-import { LED, BEAM_ANGLE, beamTexture } from './led.js';
+import { LED, BEAM_ANGLE } from './led.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { psx } from './world.js';
@@ -19,7 +19,7 @@ export function makeAvatars(scene) {
   });
   const lights = [];
   for (let i = 0; i < MAXP - 1; i++) {   // one per other player, intensity 0 when unused
-    const l = new THREE.SpotLight(0xffffff, 0, 0, BEAM_ANGLE, .35, 2); l.map = beamTexture();
+    const l = new THREE.SpotLight(0xffffff, 0, 0, BEAM_ANGLE, .35, 2);
     scene.add(l, l.target); lights.push(l);
   }
   A.torches = [...lights];   // their flashlights cast shadows (shadows.js)

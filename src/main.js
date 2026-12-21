@@ -27,7 +27,7 @@ import { makeBuild, PID } from './build.js';
 import { makeThings } from './things.js';
 import { makeShadows } from './shadows.js';
 import { makeTouch, TOUCH } from './touch.js';
-import { LED, BEAM_ANGLE, beamTexture, ledColor } from './led.js';
+import { LED, BEAM_ANGLE, ledColor } from './led.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
 renderer.setPixelRatio(1);
@@ -66,7 +66,7 @@ sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
 // projected beam pattern (hotspot, corona, spill). A real object: held in either hand (the gun hand is
 // the right), clipped to the chest strap (VR), or put down on the ground, still shining. The light sits at the lens.
 // Hands: both gloved hands are rigged models (hands.js) posed for what they hold (flashlight, gun, or the controller).
-const flash = new THREE.SpotLight(0xffffff, LED[0].cd, 0, BEAM_ANGLE, .35, 2); flash.map = beamTexture();   // the pattern carries the falloff
+const flash = new THREE.SpotLight(0xffffff, LED[0].cd, 0, BEAM_ANGLE, .35, 2);   // the beam pattern: led.js
 let ledMode = +(localStorage.getItem('gs.led') ?? 0) % LED.length;
 const lamp = new THREE.Group(); lamp.add(flash, flash.target); flash.target.position.set(0, 0, -6);
 const coneG = new THREE.ConeGeometry(2.6, 22, 18, 1, true); coneG.translate(0, -11, 0);   // the hotspot's haze, ~22 m coneG.rotateX(-Math.PI / 2);
@@ -110,7 +110,8 @@ const FOGC = { list: [], n: -1 };
 function fogCull() {
   if (FOGC.n !== solids.length) {   // new pieces built, things placed: re-collect
     FOGC.n = solids.length; FOGC.list = [];
-    const add = (o, c, r) => { const ms = []; o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) ms.push(m); }); FOGC.list.push({ o, ms, c, r, far: false }); };
+    const add = (o, c, r) => { const ms = []; o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) { m.layers.mask = 1; ms.push(m); } });   // starts as drawn: what the last list had hidden is judged again
+      FOGC.list.push({ o, ms, c, r, far: false }); };
     for (const m of solids) if (m.userData.c) add(m, m.userData.c, m.userData.r);
     for (const m of scene.getObjectByName('terrain')?.children || []) { m.geometry.computeBoundingSphere(); add(m, m.geometry.boundingSphere.center, m.geometry.boundingSphere.radius); }
   }
