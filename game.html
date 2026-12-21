@@ -1281,7 +1281,7 @@ const VEND = {
   w(v, s, y, d) { const p = [v.p[0] + v.t[0] * s + v.n[0] * d, v.p[1] + v.t[1] * s + v.n[1] * d], [x, z] = AREA.xz(p[0], p[1]); return new V3(x, y + v.y, z); },
   mat() { return this.m ||= new THREE.MeshBasicMaterial({ map: KITS.tex.value, side: THREE.DoubleSide }); },
   button() {
-    if (this.ui) return this.ui; const b = this.ui = document.createElement('button'); b.id = 'vbuy'; b.style.cssText = 'position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:none;padding:12px 18px;border-radius:24px;font:600 15px system-ui;color:#fff;background:rgba(17,21,26,.62);border:1px solid rgba(255,255,255,.25);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)';
+    if (this.ui) return this.ui; const b = this.ui = document.createElement('button'); b.id = 'vbuy'; b.style.cssText = 'position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;display:none;padding:12px 18px;border-radius:24px;font:600 15px system-ui;color:#fff;background:rgba(17,21,26,.62);border:1px solid rgba(255,255,255,.25);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)';
     b.onclick = e => { e.stopPropagation(); this.press(); }; ['pointerdown', 'touchstart'].forEach(ev => b.addEventListener(ev, e => e.stopPropagation(), { passive: true })); document.body.append(b); addEventListener('keydown', e => { if (e.code === 'KeyE' && !e.repeat && !e.target.matches?.('input')) this.press(); }); return b;
   },
   press() { if (this.busy) return; if (this.hand && !this.empty) return this.drink(); if (this.hand && this.bin) return this.toss(); if (this.near) this.buy(this.near); },
@@ -1302,7 +1302,7 @@ const VEND = {
   drink() { this.busy = 2; this.t = 0; },
   hx() { return min(.17, .42 * Math.tan(camera.fov * rad / 2) * camera.aspect * .62); }, // how far right the hand is held: never outside a narrow picture
   tick(now) {
-    const dt = min(.1, (now - (this.last || now)) / 1000); this.last = now; if (!KITS.vends?.length || player.frozen) return; const b = this.button(), e = camera.position;
+    const dt = min(.1, (now - (this.last || now)) / 1000); this.last = now; if (!KITS.vends?.length) return; if (player.frozen) { if (this.ui) this.ui.style.display = 'none'; return; } const b = this.button(), e = camera.position;
     if ((this.k = (this.k || 0) + dt) > .2) { this.k = 0; let best = null, bd = 1.6; for (const v of KITS.vends) { const c = v.c ||= this.w(v, (v.s0 + v.s1) / 2, v.y0 + 1, v.d), dx = e.x - c.x, dz = e.z - c.z, dist = Math.hypot(dx, dz); if (dist > bd) continue; const [nx, nz] = AREA.xz(v.p[0] + v.n[0], v.p[1] + v.n[1]), [ox, oz] = AREA.xz(v.p[0], v.p[1]), fx = nx - ox, fz = nz - oz; if (dx * fx + dz * fz < .25) continue; best = v; bd = dist; } this.near = best; this.bin = this.hand && this.empty && typeof BINS !== 'undefined' ? BINS.at(e) : null; }
     const full = this.hand && !this.empty, show = this.busy ? false : full || !!this.bin || !!this.near; b.style.display = show ? 'block' : 'none'; if (show) b.textContent = full ? 'Drink' : this.bin ? 'Throw away' : 'Buy a drink';
     if (this.busy === 1) { const t = this.t += dt, v = this.v, s = this.s, F = v.flap; this.lamp.material.opacity = t < 1.4 ? .55 + .45 * (Math.sin(t * 22) > 0) : max(0, 1 - (t - 1.4) * 3);
