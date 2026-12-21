@@ -4506,7 +4506,7 @@ const STN = {
   /* straight stair along x: first riser at x0, rising H in n risers towards dir (+1 = +x), between z0 and z1, treads td, a landing LL long after riser m.
      Treads, risers and a dark anti-slip strip on each nosing; a skirting band on both sides and handrails (0.85 m and 0.65 m) along the nosings.
      Returns the x of the last nosing. */
-  stair(fr, { x0, z0, z1, y0, H, n, td = .3, m = 0, LL = 1.8, dir = 1, wallN = true, wallS = true, rails = [], M = STN.M }) {
+  stair(fr, { x0, z0, z1, y0, H, n, td = .3, m = 0, LL = 1.8, dir = 1, wallN = true, wallS = true, rails = [], cutN = false, M = STN.M }) {
     const r = H / n, X = []; let x = x0;
     for (let i = 1; i <= n; i++) { X.push(x); x += dir * (i === m ? LL : td); }
     for (let i = 1; i <= n; i++) {
@@ -4517,11 +4517,11 @@ const STN = {
     const N = []; for (let i = 1; i <= n; i++) { N.push([X[i - 1], y0 + i * r]); if (i === m) N.push([X[i], y0 + i * r]); }
     const pre = [X[0] - dir * .45, y0], post = [X[n - 1] + dir * .45, y0 + H], line = [pre, [X[0], y0], ...N, post];
     for (let j = 0; j < line.length - 1; j++) { const [xa, ya] = line[j], [xb, yb] = line[j + 1]; if (Math.abs(xb - xa) < .01) continue;
-      if (wallN) fr.q([xa, ya - .35, z0], [xb, yb - .35, z0], [xb, yb + .12, z0], [xa, ya + .12, z0], [0, 0, 1], M.clad);
+      if (wallN && !(cutN && !j)) fr.q([xa, ya - .35, z0], [xb, yb - .35, z0], [xb, yb + .12, z0], [xa, ya + .12, z0], [0, 0, 1], M.clad);
       if (wallS) fr.q([xa, ya - .35, z1], [xb, yb - .35, z1], [xb, yb + .12, z1], [xa, ya + .12, z1], [0, 0, -1], M.clad); }
     const rl = [[X[0] - dir * .3, y0], [X[0], y0 + r], ...N.slice(1, -1), [X[n - 1], y0 + H], [X[n - 1] + dir * .3, y0 + H]];
-    for (const z of rails) for (const h of [.85, .65]) { for (let j = 0; j < rl.length - 1; j++) { const [xa, ya] = rl[j], [xb, yb] = rl[j + 1]; if (Math.abs(xb - xa) < .01) continue; fr.rod([xa, ya + h, z], [xb, yb + h, z], .036, M.steel); }
-      for (let j = 0; j < rl.length; j += 5) { const [xa, ya] = rl[j], zz = z + (z < (z0 + z1) / 2 ? -.07 : .07); if (h > .8) fr.rod([xa, ya + .65, z], [xa, ya + h + .01, z], .02, M.steel), fr.rod([xa, ya + h, z], [xa, ya + h, zz], .016, M.steel); } }
+    for (const z of rails) for (const h of [.85, .65]) { for (let j = cutN && z === rails[0] ? 1 : 0; j < rl.length - 1; j++) { const [xa, ya] = rl[j], [xb, yb] = rl[j + 1]; if (Math.abs(xb - xa) < .01) continue; fr.rod([xa, ya + h, z], [xb, yb + h, z], .036, M.steel); }
+      for (let j = cutN && z === rails[0] ? 1 : 0; j < rl.length; j += 5) { const [xa, ya] = rl[j], zz = z + (z < (z0 + z1) / 2 ? -.07 : .07); if (h > .8) fr.rod([xa, ya + .65, z], [xa, ya + h + .01, z], .02, M.steel), fr.rod([xa, ya + h, z], [xa, ya + h, zz], .016, M.steel); } }
     return X[n - 1];
   },
   /* up escalator (800 type, 30°): bottom comb at xb, rising H towards dir, centred on zc. Steps with yellow edges, comb plates, landing plates,
@@ -4737,7 +4737,7 @@ KITS.add({ no: '31e', name: 'Kannai south concourse and stairs', probe: [100, 58
   // ── the two stairs with their up escalators ──
   const stairHall = (z0, z1, sgn, escZ, yE) => { /* z0 < z1; the stair hall between them, the stair on the inner side, the escalator outside */
     const zs0 = sgn < 0 ? z0 + 1.55 : z0 + .1, zs1 = sgn < 0 ? z1 - .1 : z1 - 1.55;
-    const top = STN.stair(fr, { x0: -.52, z0: zs0, z1: zs1, y0: F0, H: PF - F0, n: 46, m: 23, dir: -1, rails: [zs0 + .07, zs1 - .07] });
+    const top = STN.stair(fr, { x0: -.52, z0: zs0, z1: zs1, y0: F0, H: PF - F0, n: 46, m: 23, dir: -1, rails: [zs0 + .07, zs1 - .07], cutN: z0 < -8 /* there the brick pier stands right at the foot of the stair */ });
     STN.escal(fr, { xb: -.6, zc: escZ, y0: F0, H: PF - F0, dir: -1 });
     const yC = x => x > -6.2 ? yE : x > -14.9 ? yE + (-6.2 - x) / 8.7 * (13.8 - yE) : 13.8;
     for (const z of [z0, z1]) { const dir = z === z0 ? 1 : -1; let xa = -.6; for (const xb of [-6.2, -14.9, -15.52]) { q([xa, F0, z], [xb, F0, z], [xb, yC(xb), z], [xa, yC(xa), z], [0, 0, dir], blue); xa = xb; } }
