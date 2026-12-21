@@ -635,7 +635,7 @@ function frame(now) {
   LOOK.uLed.value = (P.flash && !LED[ledMode].white) || [...avatars.list.values()].some(a => a.led && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 60) ? 1 : 0;   // a red / green LED near: its colour keeps through the grade
   VM.value = xr ? 1 : Math.min(1, 25 / (LOOK.uExp.value * Math.max(1, flash.intensity)));   // the gun and arms sit just under the lamp: not burnt white
   if ((lodT += dt) > .4) { lodT = 0; updateLod(P.x, P.z, fogR()); fogCull(); }   // trees, saplings, undergrowth tiles; what the fog hides
-  shadows.tick(dt, P.x, P.z);
+  shadows.tick(dt, P.x, P.z, P.y);
   net.tick(dt, net.role === 'off' ? null : localPose(dt, xr));
   avatars.update(dt, net.hostTime()); voice.update(dt); creature.update(dt, net.hostTime());
   // it screams at you: your head snaps round to it (not in the headset: never move a VR view)

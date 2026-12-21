@@ -157,8 +157,8 @@ function blockhouse(it, r, add) {
   }
   // floor round the stair well, roof slab with a drip edge, blast door open against the wall
   const wx = CW, inner = d / 2 - t;
-  box(add, 'slab', w / 2 - t - wx, .2, 2 * inner, (wx + w / 2 - t) / 2, -.1, 0); box(add, 'slab', w / 2 - t - wx, .2, 2 * inner, -(wx + w / 2 - t) / 2, -.1, 0);
-  box(add, 'slab', 2 * wx, .2, HEAD + inner, 0, -.1, (-inner + HEAD) / 2);
+  box(add, 'slab', w / 2 - t - wx, .2, 2 * inner, (wx + w / 2 - t) / 2, -.06, 0); box(add, 'slab', w / 2 - t - wx, .2, 2 * inner, -(wx + w / 2 - t) / 2, -.06, 0);   // top 4 cm over the pad: level with it, the ground showed through
+  box(add, 'slab', 2 * wx, .2, HEAD + inner, 0, -.06, (-inner + HEAD) / 2);
   box(add, 'concrete', w + .5, .35, d + .5, 0, h + .17, 0);
   const sd = door === 'E' ? 1 : -1, leaf = slab(.12, 2.05, 1.4); leaf.rotateY(sd * .5); add('steel', leaf, sd * (w / 2 + .5), 1.03, .9);
   for (const x of [-CW, CW]) for (const y of [.55, 1.1]) box(add, 'steel', .05, .05, 2.6 - HEAD, x, y, (HEAD + 2.6) / 2);
