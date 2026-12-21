@@ -7929,6 +7929,10 @@ KITS.add({ no: '78', name: 'Edge closure', make(k) {
     const L = new Float32Array(E.g.length); for (let i = 0; i < L.length; i++) { const s = -219.5 + i * .5; L[i] = D - (inRoad(s) ? 1.28 : .62); } EDGE.lim[e] = L;
   }
 } });
+/* BASEGATE pieces the kits 40 and 44 lack. They are drawn with the closure line, which is one piece for the whole square and always there: the triangle count of those kits must stay as it was when their hidden faces and fine light were baked. */
+{ const d = KITS.defs.find(d => d.no === '78'), make = d.make; d.make = k => { make(k);
+  k.face([157.524, -53.648], [158.843, -53.701]).rect(0, 1.32, .6, 8.65, 0, M3(0, [188, 186, 175])); // former City Hall wing: closes the north end of the east arcade between its shop wall and the annex
+  } }
 // LED warning lamps: blink at night (about once a second, each a little out of step), a small glow card turned to the eye
 { const f0 = scene.onBeforeRender; let M = null;
   scene.onBeforeRender = (...a) => { f0?.apply(scene, a); if (a[2] !== camera) return; const night = PU.uSunC.value.w < .5;
