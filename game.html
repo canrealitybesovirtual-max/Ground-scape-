@@ -5225,7 +5225,7 @@ KITS.add({ no: '39', name: 'Honeycomb office', replaces: ['bldg_b3c2aa26-c5d2-44
    Local metres: X east and Y south from the tower's north-west corner (block is turned 2.27° from the streets), Z above the official zero (1.15 m). */
 KITS.add({ no: '40', name: 'BASEGATE Yokohama Kannai Tower', replaces: [], probe: [100, -99, 8],
   clears: (() => { const T0 = .1780938968098583, T1 = -.007052385505772918, w = (p, q) => [T0 * p - T1 * q - 12.080342476914936, T1 * p + T0 * q - 153.89439430001573], R = (a, b, c, d, z0 = -3, z1 = 190, mesh = 'block') => ({ poly: [w(a, b), w(c, b), w(c, d), w(a, d)], y0: z0 + 1.15, y1: z1 + 1.15, mesh });
-    return [R(440, 430, 830, 800, 30, 190, 'tower'), R(451.5, 423, 784.5, 762.5), R(784.5, 415, 796.9, 762.5, 10.2), R(796.9, 415, 810, 523, 10.2), R(440, 395, 784.5, 423), R(436, 424, 451.5, 727), R(436, 727, 451.5, 775, 11), R(451.5, 762.5, 810, 775, 11),
+    return [{ mesh: 'block', poly: [[51.9, -83.8], [61, -83.8], [61, -72.8], [51.9, -72.8]], y0: 1, y1: 4.4 }, R(440, 430, 830, 800, 30, 190, 'tower'), R(451.5, 423, 784.5, 762.5), R(784.5, 415, 796.9, 762.5, 10.2), R(796.9, 415, 810, 523, 10.2), R(440, 395, 784.5, 423), R(436, 424, 451.5, 727), R(436, 727, 451.5, 775, 11), R(451.5, 762.5, 810, 775, 11),
       ...[[12.2, 12.65], [17.6, 18.05], [23, 23.45], [28.4, 28.95]].map(z => R(797.1, 523, 808, 762.5, ...z)), ...[[3.45, 3.62], [7.99, 8.16], [13.9, 16.7], [19.3, 22.1], [24.9, 25.25], [26.5, 27.2]].map(z => R(796.9, 508, 797.1, 762.5, ...z)), R(786, 478, 791, 484, 3.4, 3.7), R(786, 478, 791, 484, 7.95, 8.2), R(792.6, 494.3, 794, 496.3, 3.4, 3.7), R(792.6, 494.3, 794, 496.3, 7.95, 8.2)]; })(),
   make(k) {
     const Q = 5.6106, T0 = .1780938968098583, T1 = -.007052385505772918, G = 1.15, W = (X, Y) => { const p = 475.2 + X * Q, q = 466 + Y * Q; return [T0 * p - T1 * q - 12.080342476914936, T1 * p + T0 * q - 153.89439430001573]; };
@@ -7939,6 +7939,9 @@ KITS.add({ no: '78', name: 'Edge closure', make(k) {
 /* BASEGATE pieces the kits 40 and 44 lack. They are drawn with the closure line, which is one piece for the whole square and always there: the triangle count of those kits must stay as it was when their hidden faces and fine light were baked. */
 { const d = KITS.defs.find(d => d.no === '78'), make = d.make; d.make = k => { make(k);
   k.face([157.524, -53.648], [158.843, -53.701]).rect(0, 1.32, .6, 8.65, 0, M3(0, [188, 186, 175])); // former City Hall wing: closes the north end of the east arcade between its shop wall and the annex
+  // pavilion on the plaza: ribbed sheet all round, a glass front to the station side, under the surveyed flat roof
+  { const q = [[60.44, -83.63], [52.07, -83.3], [52.49, -72.97], [60.86, -73.3]], rib = M3(7, [66, 68, 72], .15), fr = M3(0, [44, 45, 48]); q.forEach((a, i) => { const f = k.face(a, q[(i + 1) % 4]); f.rect(0, f.L, .15, 4.55, 0, rib); if (i !== 1) return;
+    f.shop(3.05, 9.25, .72, 3.9, .02, { ...M3(9, [58, 60, 62]), inside: 2 }, .62, 4); for (let j = 0; j < 5; j++) f.box(3.01 + j * 1.55, 3.09 + j * 1.55, .72, 3.9, .02, .08, fr, { top: false }); f.box(3.01, 9.29, .4, .74, 0, .09, fr); f.box(3.01, 9.29, 3.88, 4, 0, .09, fr, { bottom: true }); }); }
   } }
 // LED warning lamps: blink at night (about once a second, each a little out of step), a small glow card turned to the eye
 { const f0 = scene.onBeforeRender; let M = null;
