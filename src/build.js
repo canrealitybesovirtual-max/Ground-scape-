@@ -323,8 +323,8 @@ export function makeBuild(o) {
   function drawBar() {
     if (!B.on || o.xr()) { bar.style.display = 'none'; return; }
     const t = ORDER[B.piece], lab = i => { const j = (i + ORDER.length) % ORDER.length; return `${j < 9 ? j + 1 + ' ' : ''}${PIECES[ORDER[j]].n}`; };
-    const line = `‹ ${lab(B.piece - 2)}   ${lab(B.piece - 1)}   [ ${lab(B.piece).toUpperCase()} ]   ${lab(B.piece + 1)}   ${lab(B.piece + 2)} ›`;
-    bar.textContent = `${line}\nneeds ${costText(t)}  ·  you carry ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\n${o.touch ? 'PLACE build · PIECE next · TURN turn · REMOVE take down yours · DONE' : 'click build · wheel / Q / 1-9 piece · R turn · X take down yours · H done'}`;
+    const line = o.touch ? `[ ${PIECES[t].n.toUpperCase()} ]  then ${PIECES[ORDER[(B.piece + 1) % ORDER.length]].n}` : `‹ ${lab(B.piece - 2)}   ${lab(B.piece - 1)}   [ ${lab(B.piece).toUpperCase()} ]   ${lab(B.piece + 1)}   ${lab(B.piece + 2)} ›`;
+    bar.textContent = `${line}\nneeds ${costText(t)}  ·  you carry ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\n${o.touch ? 'REMOVE takes down your own piece' : 'click build · wheel / Q / 1-9 piece · R turn · X take down yours · H done'}`;
     bar.style.display = 'block';
   }
   B.toggle = () => {
