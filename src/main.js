@@ -91,7 +91,7 @@ const weather = makeWeather({ scene, solids, isPC: !navigator.xr });
 const _tn = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d), onFail: () => { if (P.in) goIn(); },   // no game to join, and you are already past the start screen: your own world
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d), onFail: () => { if (P.in) { goIn(); msg(net.status, 6); } },   // no game to join (or the host left) and you are already past the start screen: your own world if none runs yet, and why
   onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : THING_OPS.has(m.op) ? things : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); net.rsend(things.snapshot(), slot); } } });
 const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']), THING_OPS = new Set(['tput', 'tset', 'tdel', 'tworld']);
 let lodT = 0;
@@ -348,9 +348,9 @@ const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const touch = makeTouch({ look: (dx, dy) => { const k = .0055 * camera.fov / 72; P.yaw -= dx * k; P.pitch = THREE.MathUtils.clamp(P.pitch - dy * k, -1.45, 1.45); },
   fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; }, aiming: () => W.aiming, gun: () => W.want, building: () => build.on });
-// your own world, unless it runs already or a friend's is on its way
-const startWorld = () => { if (!surv.on && net.role !== 'join') { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
-const goIn = () => { P.in = true; start.style.display = 'none'; touch.show(); startWorld(); };   // past the start screen: ENTER, or ENTER VR
+// your own world, unless it runs already or a friend's is on its way (a friend's world left on the start screen does not count)
+const startWorld = () => { if (net.role !== 'join' && (!surv.on || surv.guest && !P.in)) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
+const goIn = () => { startWorld(); P.in = true; start.style.display = 'none'; touch.show(); };   // past the start screen: ENTER, or ENTER VR
 const enter = () => { audio.start(); if (TOUCH.on) document.documentElement.requestFullscreen?.().catch(() => {}); else lockMouse(); goIn(); };
 { const pb = document.getElementById('play'); pb.onclick = enter; pb.disabled = false; pb.textContent = 'ENTER'; }   // ready: the world is built
 // shader warm-up: compile every material in the scene, hidden ones too (muzzle flash, flare, ghosts), before it

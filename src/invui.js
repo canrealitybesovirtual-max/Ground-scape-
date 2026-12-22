@@ -106,8 +106,9 @@ export function makeInvUI({ world: raid, msg, audio, emit, P, onClose }) {
     if (r.side === 'close') { U.hide(); return; }
     const it = r.it;
     if (r.side === 'me') {
-      if (use || U.pend?.it === it) { U.pend = null; raid.use(it); U.dirty = true; return; }
-      flush(); U.pend = { it, t: performance.now() };   // one click moves it, but only once a second click can no longer make it 'use'
+      if (U.pend?.it !== it) flush();   // another item's click was still waiting
+      if (use || U.pend) { U.pend = null; raid.use(it); U.dirty = true; return; }
+      U.pend = { it, t: performance.now() };   // one click moves it, but only once a second click can no longer make it 'use'
       if (sheet.visible) flush();   // VR: at once, A is its use button
       return;
     } else if (r.side === 'box') {
@@ -116,8 +117,8 @@ export function makeInvUI({ world: raid, msg, audio, emit, P, onClose }) {
     }
     U.dirty = true;
   };
-  function flush() {   // the waiting single click: across into the open container, else onto the ground
-    const it = U.pend?.it, b = U.box; U.pend = null; if (!it || !raid.inv.includes(it)) return;
+  function flush() {   // the waiting single click: across into the open container, else (also when that pile is gone by now) onto the ground
+    const it = U.pend?.it, b = raid.byId.has(U.box?.c) ? U.box : null; U.pend = null; if (!it || !raid.inv.includes(it)) return;
     if (b) { if (!fits(b, { ...it, x: null }, BOXES[b.kind])) { msg('No room in there'); return; } raid.put(b, it); } else raid.dropItem(it);
     audio.mech('cloth'); U.dirty = true;
   }

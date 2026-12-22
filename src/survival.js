@@ -167,7 +167,7 @@ export function makeSurvival(o) {
   const pack = it => ({ u: it.u, id: it.id, n: it.n });
   function apply(m) {
     if (m.op === 'world') { S.guest = true; load(m);   // a friend's world: never saved over your own, also after the host has left
-      S.near = Array.isArray(m.near) && m.near.every(Number.isFinite) ? m.near : null; if (!S.joined) { S.joined = true; enterWorld(); } return; }
+      S.near = Array.isArray(m.near) && m.near.every(Number.isFinite) ? m.near : null; enterWorld(); return; }   // sent once per join: always the character of this world
     if (m.op === 'take') {
       const b = S.byId.get(m.c), i = b ? b.items.findIndex(it => it.u === m.u) : -1; if (i < 0) return false;
       const [it] = b.items.splice(i, 1); if (!b.dyn && !b.looted) b.looted = Date.now();

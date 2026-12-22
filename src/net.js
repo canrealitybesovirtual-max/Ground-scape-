@@ -107,12 +107,12 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
       });
       rel.on('close', () => {   // our own leave() closes it too: that one says nothing
         if (N.peer !== peer) return; if (!joined) { fail('could not reach the host'); return; }
-        N.leave(); status('host left'); for (let s = 0; s < MAX; s++) onLeave(s); });
+        N.leave(); status('host left'); onFail?.(); });
     });
   };
   N.leave = () => {   // 'off' before destroy(): it closes the links at once, and their handlers must see we left
     const p = N.peer; clearInterval(N.pingTimer); N.peer = N.rel = N.fast = null; N.role = 'off'; N.bestRtt = 1e9;
-    p?.destroy(); N.conns.clear();
+    p?.destroy(); N.conns.clear(); for (let s = 0; s < MAX; s++) onLeave(s);   // nobody of that game stays standing in yours
   };
 
   // ---- send own pose (20 Hz): [slot, hostTime, x, y, z, yaw, pitch, eye, flags, speed, (VR) lhx,lhy,lhz, rhx,rhy,rhz]
