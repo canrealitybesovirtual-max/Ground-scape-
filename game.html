@@ -8523,7 +8523,7 @@ KITS.add({ no: '99', name: 'fittings', ghost: true, make(k) {
 /* ───────────────────────── City ───────────────────────── */
 const city = {
   init() { this.geo = new GeoTransform(SITE.lat, SITE.lon, SITE.geoid); this.ground = new Ground(this.geo); foliage.load(); surfaces(); signFaces(); facades(); this.tiles = new TileManager(this.geo, this.ground); this.block = new NewBlock(); KITS.build(); let s = null; try { s = JSON.parse(sessionStorage.getItem('spot')); sessionStorage.removeItem('spot'); } catch { } const back = s && Date.now() - s[4] < 6e4 && AREA.has(s[0], s[1], 1); this.photos(back && SETS[s[3]] ? s[3] : 'day'); back ? this.spawn(s[0], s[1], s[2]) : this.spawn(-41.2, -45.7, -177); /* start at the store's doors */ },
-  photos(k, jump) { photo.use(k); OPT.tint(); OPT.stir(4000);  ui.set(k);  },
+  photos(k, jump) { photo.use(k); OPT.tint(); OPT.plain(); OPT.stir(4000);  ui.set(k);  },
   at(id) { const p = [photo.key, ...Object.keys(POSES)].flatMap(k => POSES[k]).find(p => p[0] === id); if (!p) return; const v = this.geo.local(p[1], p[2], SITE.geoid, new V3()); this.spawn(v.x, v.z, p[3]); },
   above() { if (player.frozen) return; const k = innerWidth < innerHeight ? 1.75 : 1, [x, z] = AREA.xz(0, 262 * k); player.fly = true; document.body.classList.add('flying'); $('bF').textContent = 'Walk'; player.v.set(0, 0, 0); player.p.set(x, 268 * k, z); player.viewY = 268 * k; player.yaw = -SITE.turn * rad; player.pitch = -.86; $('cover').classList.add('off'); ui.say(''); if (TOUCH) $('hud').classList.add('off'); },
   spawn(x, z, yaw) { player.fly = false; document.body.classList.remove('flying'); $('bF').textContent = 'Fly'; player.spawn(new V3(x, 3, z), yaw); ui.wait(); document.exitPointerLock?.(); }, ready() { if (TOUCH && (SUN.busy || SUN.rt)) return void setTimeout(() => city.ready(), 300); ui.ready(); }
@@ -8561,6 +8561,8 @@ const OPT = {
   // plain sky, shown in glass until the real reflection of that street has been photographed
   none() { if (this.sky) return this.sky; const c = document.createElement('canvas'); c.width = c.height = 4; this.skyC = c; this.sky = new THREE.CubeTexture(Array(6).fill(c)); this.sky.colorSpace = THREE.SRGBColorSpace; this.tint(); return this.sky; },
   tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.g < .9 ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; },
+  // day or night has changed: glass goes back to the plain sky at once instead of showing the old light until its turn comes; pictures are taken again as soon as the new sky is there (makeSky)
+  plain() { const j = this.job; if (j) { if (!j.e.m.isMesh && j.f) j.e.m.visible = j.was; this.job = null; } for (const e of KITS.list) e.stale = false; for (const o of this.mats) o.userData.envU.value = this.none(); this.cell = -2; this.full = null; },
   // reflections: one street corner at a time, nearest first, with all glass plain while the picture is taken
   mirror() { // one face of one reflection picture per frame (every other frame on a phone), nearest first: six small steps instead of one long stall
     if (TOUCH && (this.turn = ((this.turn ?? 0) + 1) % 2)) return; let j = this.job; if (!j) { let e = null, d = 1e9; const p = camera.position; for (const q of KITS.list) if (q.stale && q.cc) { const l = q.cc.position.distanceToSquared(p); if (l < d) { d = l; e = q; } } if (!e) return; e.stale = false; j = this.job = { e, f: 0 }; }
