@@ -7910,7 +7910,7 @@ const EDGE78 = {"D":219.0,"e":{"W":{"runs":[[-219.0,-191.5],[-169.0,-157.5],[-13
    Walking stops at the fence: the fence is solid, and a hold keeps the walker inside it (flying is free). */
 const EDGE = { lamps: [], lim: {} }; window.EDGE_ = EDGE;
 KITS.add({ no: '78', name: 'Edge closure', make(k) {
-  patchesWest(k);
+  patchesWest(k); [1319, 1303, 1266, 1262, 1258, 1255, 1240, 1222, 1204, 1225, 1257, 1262].forEach((h, i) => EDGE78.e.W.g[164 + i] = h); // lane end at -135: the finished road (60) lies 10 to 19 cm above the surveyed ground
   const D = EDGE78.D;
   /* a parked vehicle the closure line would run through: the bay stays empty (its contact shadow goes with it); checked whenever the vehicles are laid out, so those placed by later files count too */
   if (typeof CARS !== 'undefined' && !CARS.edged) { CARS.edged = true; const f0 = CARS.flush; CARS.flush = function () { const gone = new Set(); this.list = this.list.filter(c => { const [L, , W] = VEH58[c.type.replace('+', '')].size, a = c.yaw * PI / 180, du = sin(a), dv = -cos(a); for (const i of [-1, 1]) for (const j of [-1, 1]) { const u = c.u + du * L / 2 * i - dv * W / 2 * j, v = c.v + dv * L / 2 * i + du * W / 2 * j; if (max(abs(u), abs(v)) > D - .35) { gone.add(c.u + ',' + c.v); return false; } } return true; }); this.blobs = this.blobs.filter(b => !gone.has(b[0] + ',' + b[1])); return f0.call(this); }; }
