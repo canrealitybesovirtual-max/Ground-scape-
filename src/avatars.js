@@ -43,7 +43,7 @@ export function makeAvatars(scene) {
   }
   function dress(a) {   // attach the model once it has loaded
     if (a.model || !tpl) return;
-    a.model = SkeletonUtils.clone(tpl.scene); a.root.add(a.model);
+    a.model = SkeletonUtils.clone(tpl.scene); a.model.rotation.y = Math.PI; a.root.add(a.model);   // the model faces -z, the avatar's root +z
     // drawn only when in view (frustum culled); the bind-pose sphere is padded so a walking or crouching pose stays inside it
     a.model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; } if (o.name === 'mixamorigHead') { a.head = o; a.headRest = o.quaternion.clone(); } });
     const b = n => a.model.getObjectByName('mixamorig' + n), wp = o => o.getWorldPosition(new THREE.Vector3());   // bones for a real crouch (knees and hips bend)
@@ -75,7 +75,7 @@ export function makeAvatars(scene) {
       const yaw = p0[5] + dy * k, pitch = L(6), eye = L(7), flags = p1[8], speed = t - b[b.length - 1][1] > 300 ? 0 : L(9);   // silent for 0.3 s (hidden tab, dropped link): he stands
       const gnd = flags & 512, nh = p1.length - (gnd ? 4 : 0);   // numbers without the grounded flashlight's four: 16 = with hands
       const nx = L(2), nz = L(4), moved = Math.hypot(nx - a.pos.x, nz - a.pos.z);
-      a.root.position.set(nx, L(3), nz); a.root.rotation.y = yaw + Math.PI;   // model faces +z
+      a.root.position.set(nx, L(3), nz); a.root.rotation.y = yaw + Math.PI;
       // footsteps: a step every stride length (longer when faster), gait from speed and head height
       a.eye = eye; a.vr = !!(flags & 1); a.gait = eye < 1.3 ? 'crouch' : speed > 2.4 ? 'run' : 'walk';
       if (moved < 3) { a.stepD += moved; const stride = .45 + .24 * speed; if (a.stepD > stride) { a.stepD = 0; a.pos.copy(a.root.position); A.onStep?.(a); } }
@@ -91,7 +91,7 @@ export function makeAvatars(scene) {
         for (const [o, r] of a.rest || []) o.quaternion.copy(r);
         const drop = THREE.MathUtils.clamp(1.62 - eye, 0, .8), th = drop > .02 && a.legLen ? Math.acos(Math.max(-.2, 1 - drop / a.legLen)) : 0;
         // bends about the body's sideways axis, in each bone's parent frame (the rig's own axes are not the hinges); a negative angle swings a bone's end forward
-        a.model.updateMatrixWorld(true); _ax.set(1, 0, 0).applyQuaternion(a.model.getWorldQuaternion(_wq));
+        a.model.updateMatrixWorld(true); _ax.set(1, 0, 0).applyQuaternion(a.root.getWorldQuaternion(_wq));
         const bend = (o, ang) => { o.parent.getWorldQuaternion(_wq).invert(); o.quaternion.premultiply(_bq.setFromAxisAngle(_ap.copy(_ax).applyQuaternion(_wq), ang)); };
         if (th) { for (const L of a.legs) { bend(L.thigh, -th); bend(L.shin, 2 * th); bend(L.foot, -th); } if (a.spine) bend(a.spine, -th * .35); }   // knees forward, feet flat, a lean over the knees
         if (a.head) bend(a.head, th * .35 - pitch * .7);   // the head stays level over the lean, then looks up or down

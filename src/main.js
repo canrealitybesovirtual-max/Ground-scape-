@@ -26,7 +26,8 @@ import { ITEMS } from './items.js';
 import { makeBuild, PID } from './build.js';
 import { makeThings } from './things.js';
 import { makeShadows } from './shadows.js';
-import { makeTouch, TOUCH } from './touch.js';
+import { makeTouch, TOUCH, onPhone } from './touch.js';
+import { warmRays } from './bvh.js';   // fast rays against buildings
 import { LED, BEAM_ANGLE, ledColor, VM, viewmodel } from './led.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // MSAA also in the headset
@@ -88,6 +89,7 @@ lampOnHead();
 
 const { colliders, treesNear, logsNear, solids, updateLod, trees } = buildWorld(scene);
 const weather = makeWeather({ scene, solids, isPC: !navigator.xr });
+warmRays(solids);
 const _tn = [], _ln = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
@@ -198,7 +200,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyR') { build.turn(); return; }
     if (e.code === 'KeyX') { build.demolish(); return; }   // a building piece, or a placed thing
   }
-  if (e.code === 'KeyX' && !body.dead && !things.takeAt() && TORCH.at === 'ground') torchPickPC();   // a flashlight left on the ground in VR: X puts it on as the headlamp
+  if (e.code === 'KeyX' && !things.takeAt() && TORCH.at === 'ground') torchPickPC();   // a flashlight left on the ground in VR: X puts it on as the headlamp
   if (e.code === 'KeyG') useFirst(['flare']);
   if (e.code === 'Digit1') W.select('pistol');
   if (e.code === 'Digit2') W.select('rifle');
@@ -222,7 +224,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 // --- body and guns (BRIEF step 6)
 const body = makeBody();
 const msgEl = document.getElementById('msg'); let msgT = 0;
-const msg = (t, s = 2.5) => { msgEl.textContent = t; msgT = s; if (renderer.xr.isPresenting) vrMsg(t); };
+const msg = (t, s = 2.5) => { msgEl.textContent = onPhone(t); msgT = s; if (renderer.xr.isPresenting) vrMsg(t); };
 const floorY = (x, z, y = heightAt(x, z) + .2) => floorAt(x, z, y - STEP, nearSolids(x, z));
 // --- the persistent world: containers that refill, your gear, death and waking up again; the gear screen
 const survOpt = { scene, camera, audio, body, net, P, heightAt, floorY, msg, avatars, wind: WIND,
@@ -352,7 +354,7 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const touch = makeTouch({ look: (dx, dy) => { const k = .0055 * camera.fov / 72; P.yaw -= dx * k; P.pitch = THREE.MathUtils.clamp(P.pitch - dy * k, -1.45, 1.45); },
-  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; }, aiming: () => W.aiming, gun: () => W.want, building: () => build.on });
+  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; }, aiming: () => W.aiming, gun: () => W.want, building: () => build.on ? 'build' : things.placing() ? 'place' : /\bX (pick|take)/.test(hintTxt) ? 'thing' : '' });
 // your own world, unless it runs already or a friend's is on its way (a friend's world left on the start screen does not count)
 const startWorld = () => { if (net.role !== 'join' && (!surv.on || surv.guest && !P.in)) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 const goIn = () => { startWorld(); P.in = true; start.style.display = 'none'; touch.show(); };   // past the start screen: ENTER, or ENTER VR
@@ -612,7 +614,7 @@ const scopeEl = document.getElementById('scope');
 const hintEl = document.getElementById('hint'); let hintTxt = '';
 function hint(t) {   // what E would do, for what is in reach
   const s = build.on ? '' : things.hint() || build.hint() || (torchNearPC() ? 'E · pick up the flashlight' : !t ? '' : t.gen ? (surv.gen ? `generator running · ${surv.genF.toFixed(1)} l of diesel` : surv.genF > .05 ? 'hold E · start the generator' : 'generator · the tank is dry (diesel)') : `E · search ${t.kind === 'body' ? 'the body' : t.kind === 'pile' ? 'the dropped items' : ({ crate: 'crate', bag: 'bag', cabinet: 'cabinet', medbox: 'medicine cabinet', milbox: 'military crate', safe: 'safe', armory: 'armory rack' })[t.kind]}`);
-  if (s !== hintTxt) { hintTxt = s; hintEl.textContent = s; }
+  if (s !== hintTxt) { hintTxt = s; hintEl.textContent = onPhone(s); }
 }
 
 function frame(now) {

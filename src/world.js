@@ -408,7 +408,7 @@ export function buildWorld(scene) {
   Object.assign(GROUND, { d: tex('assets/tex/groundatlas_d.jpg'), n: tex('assets/tex/groundatlas_n.jpg', false), m: vegMask(), w: waterLevelMap() });
   mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
   mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }), 0, 0, roadWet, 'roadwet');
-  mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }), 0, 0, roadWet, 'roadwet');
+  mats.track = psx(pbr('mud', { color: 0xc8c2ba, n: 1.2 }), 0, 0, roadWet, 'roadwet');
   for (const m of [mats.road, mats.track]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // the surface wins where a ground fold comes within a few cm
   mats.water = psx(waterMaterial(), 0, 0, waterPatch(false), 'water');   // lake and pools: wind ripples (water.js)
   mats.stream = psx(waterMaterial(), 0, 0, waterPatch(true), 'stream');   // the creek: ripples carried by the current
@@ -429,7 +429,7 @@ export function buildWorld(scene) {
   mats.canvas = psx(pbr('canvas', { color: 0x6f7452, n: 1.2, side: THREE.DoubleSide }));   // army canvas
   mats.needles = psx(new THREE.MeshLambertMaterial({ map: needleTex(false), alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide }), .0011, .002, leaf, 'leaf');
   mats.fern = psx(new THREE.MeshLambertMaterial({ map: fernTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .012, .02, leaf, 'leaf');
-  mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03, leaf, 'leaf');
+  mats.grass = psx(new THREE.MeshLambertMaterial({ map: grassTex(), color: 0xaeac9a, alphaTest: .45, alphaToCoverage: true, side: THREE.DoubleSide }), .03, .03, leaf, 'leaf');
 
   buildTerrain(scene, mats);
   const solids = [];   // building meshes: walls and floors for the player's ray collision

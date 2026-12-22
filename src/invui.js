@@ -13,6 +13,9 @@ export function makeInvUI({ world: raid, msg, audio, emit, P, onClose }) {
   const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
   Object.assign(cv.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 'min(96vw, 160vh)', height: 'auto', display: 'none', zIndex: 6, imageRendering: 'auto', touchAction: 'none', border: `1px solid ${LINE}` });
   document.body.appendChild(cv);
+  let turned = false;   // a phone held upright: the screen lies on its side and fills it (its cells would be 17 px otherwise)
+  const fit = () => { turned = matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth * 1.2; cv.style.transform = `translate(-50%,-50%)${turned ? ' rotate(90deg)' : ''}`; cv.style.width = turned ? 'min(96vh, 170vw)' : 'min(96vw, 160vh)'; };
+  addEventListener('resize', fit); fit();
   const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(.96, .54), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .97, depthTest: false, fog: false }));
   sheet.renderOrder = 10; sheet.visible = false;
@@ -126,7 +129,7 @@ export function makeInvUI({ world: raid, msg, audio, emit, P, onClose }) {
   function place2(items, B, it) { const occ = new Uint8Array(B.w * B.h); for (const o of items) { const J = ITEMS[o.id]; for (let y = 0; y < J.h; y++) for (let x = 0; x < J.w; x++) if (o.x + x < B.w && o.y + y < B.h) occ[(o.y + y) * B.w + o.x + x] = 1; }
     const I = ITEMS[it.id]; for (let y = 0; y + I.h <= B.h; y++) for (let x = 0; x + I.w <= B.w; x++) { let ok = true; for (let yy = 0; yy < I.h && ok; yy++) for (let xx = 0; xx < I.w; xx++) if (occ[(y + yy) * B.w + x + xx]) { ok = false; break; } if (ok) return true; } return false; }
   // mouse or finger on the canvas
-  const toCanvas = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * CW, (e.clientY - r.top) / r.height * CH]; };
+  const toCanvas = e => { const r = cv.getBoundingClientRect(); return turned ? [(e.clientY - r.top) / r.height * CW, (r.right - e.clientX) / r.width * CH] : [(e.clientX - r.left) / r.width * CW, (e.clientY - r.top) / r.height * CH]; };
   cv.addEventListener('pointermove', e => U.hoverAt(...toCanvas(e)));
   cv.addEventListener('pointerdown', e => { e.preventDefault(); const p = toCanvas(e); U.hoverAt(...p); U.click(...p, e.button === 2); });
   cv.addEventListener('contextmenu', e => e.preventDefault());

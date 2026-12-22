@@ -3,7 +3,11 @@
 // handlers as the mouse buttons. Shown only on touch screens (or ?touch=1), after ENTER.
 export const TOUCH = { x: 0, y: 0, run: false, on: matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1' };
 
-// aiming(), gun(), building(): what the game is really doing, so the buttons never count for themselves
+// hints and messages name the keys: on a phone they name the buttons
+const WORDS = [[/\bhold E\b/g, 'hold USE'], [/\bpress E\b/g, 'press USE'], [/\bE (?=·|on )/g, 'USE '], [/\bX (pick up|take down)/g, 'REMOVE: $1'], [/\bclick (?=place|build)/g, 'PLACE: '], [/\bR turn\b/g, 'TURN'], [/ · Esc cancel\b/g, ' · AIM cancels']];
+export const onPhone = s => TOUCH.on ? WORDS.reduce((t, [a, b]) => t.replace(a, b), s) : s;
+
+// aiming(), gun(), building() ('build', 'place' a thing in hand, 'thing' one in reach, ''): what the game is really doing, so the buttons never count for themselves
 export function makeTouch({ look, fire, aim, aiming, gun, building }) {
   if (!TOUCH.on) return { show() {}, sync() {} };
   const css = document.createElement('style');
@@ -27,13 +31,13 @@ font:600 10px system-ui,sans-serif;letter-spacing:.05em;display:grid;place-items
     ['BAG', 22, 220, () => tap('Tab')],
     ['AIM', 96, 14, () => aim(!aiming())],
     ['RELOAD', 96, 74, () => tap('KeyR')],
-    ['GUN', 96, 134, () => tap(building() ? 'KeyQ' : { pistol: 'Digit2', rifle: 'Digit3' }[gun()] || 'Digit1')],   // pistol, rifle, away; building: the next piece
+    ['GUN', 96, 134, () => tap(building() === 'build' ? 'KeyQ' : { pistol: 'Digit2', rifle: 'Digit3' }[gun()] || 'Digit1')],   // pistol, rifle, away; building: the next piece
     ['MAP', 96, 194, () => tap('KeyM')],
     ['CROUCH', 156, 14, () => tap('KeyC')],
     ['BUILD', 156, 74, () => tap('KeyH')],
-    ['MODE', 156, 134, () => tap(building() ? 'KeyX' : 'KeyL')],   // the light's mode; building: take your piece down
+    ['MODE', 156, 134, () => tap(/build|thing/.test(building()) ? 'KeyX' : 'KeyL')],   // the light's mode; building or at a placed thing: take it down
   ];
-  const BUILD = { FIRE: 'PLACE', GUN: 'PIECE', RELOAD: 'TURN', MODE: 'REMOVE', BUILD: 'DONE' }, btn = {};   // what the buttons say while building
+  const NAMES = { build: { FIRE: 'PLACE', GUN: 'PIECE', RELOAD: 'TURN', MODE: 'REMOVE', BUILD: 'DONE' }, place: { FIRE: 'PLACE', RELOAD: 'TURN', AIM: 'CANCEL' }, thing: { MODE: 'REMOVE' }, '': {} }, btn = {};   // what the buttons say while building
   const held = new Map();   // touch id -> release fn
   for (const [label, r, bt, down, up, cls] of B) {
     const b = document.createElement('div'); b.className = 'b' + (cls ? ' ' + cls : ''); b.textContent = label;
@@ -68,11 +72,11 @@ font:600 10px system-ui,sans-serif;letter-spacing:.05em;display:grid;place-items
     for (const b of root.querySelectorAll('.b.on')) if (b !== btn.AIM && ![...held.values()].length) b.classList.remove('on');
   };
   root.addEventListener('touchend', end); root.addEventListener('touchcancel', end);
-  let wasAim = false, wasBuild = false;
+  let wasAim = false, wasBuild = '';
   function sync() {   // once a frame: AIM lit while the gun is really aimed, the building names while building
-    const a = !!aiming(), bd = !!building();
+    const a = !!aiming(), bd = building();
     if (a !== wasAim) { wasAim = a; btn.AIM.classList.toggle('on', a); }
-    if (bd !== wasBuild) { wasBuild = bd; for (const k in BUILD) btn[k].textContent = bd ? BUILD[k] : k; }
+    if (bd !== wasBuild) { wasBuild = bd; for (const k in btn) btn[k].textContent = NAMES[bd][k] || k; }
   }
   return { show() { root.style.display = 'block'; }, sync };
 }

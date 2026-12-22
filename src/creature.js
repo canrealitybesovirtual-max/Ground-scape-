@@ -238,7 +238,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     if (C.ph === 'run') {
       if (C.mode === 'flee' && Math.hypot(C.goal.x - C.x, C.goal.y - C.z) < 25) { set('rest', rnd(40, 120)); return 0; }   // far enough
       if (C.mode !== 'roam') C.head = Math.atan2(C.goal.x - C.x, C.goal.y - C.z);
-      if (C.mode === 'track' && C.goal.distanceTo({ x: C.x, y: C.z }) < 8) C.phT = Math.min(C.phT, 0);
+      if (C.mode === 'track' && Math.hypot(C.goal.x - C.x, C.goal.y - C.z) < 8) { set('roam', 200); C.phT = 0; }   // where the sound was: it stops, screams once and moves on
       if (C.mode === 'roam' && (Math.abs(C.x) > LIM - 15 || Math.abs(C.z) > LIM - 15) && Math.cos(C.head - Math.atan2(-C.x, -C.z)) < 0) C.phT = 0;
       if ((C.denseT -= dt) <= 0) {   // the densest stands (well above the forest's ~5 tall trunks within 7 m): sometimes up into them
         C.denseT = 1;
@@ -254,6 +254,29 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     return 0;
   }
 
+  // buildings between it and where it goes: the way round, searched a few steps a frame over a 3 m grid (host only)
+  const STEP = 3, WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const free = (ax, az, bx, bz) => {   // room for its body along the step: a ray along each side of it
+    const L = Math.hypot(bx - ax, bz - az), ox = (bz - az) / L * .8, oz = -(bx - ax) / L * .8, ya = heightAt(ax, az) + 1.5, yb = heightAt(bx, bz) + 1.5;
+    return !(walls(ax + ox, ya, az + oz, bx + ox, yb, bz + oz) > 0) && !(walls(ax - ox, ya, az - oz, bx - ox, yb, bz - oz) > 0);
+  };
+  function* search(gx, gz) {   // the waypoints to the goal, or to a place well on the way to a far one; none: null
+    const X = C.x, Z = C.z, far = Math.hypot(gx - X, gz - Z), end = Math.max(4, far - 60), h = (i, j) => Math.hypot(X + i * STEP - gx, Z + j * STEP - gz);
+    const todo = [{ i: 0, j: 0, g: 0, f: far, up: null }], best = new Map([[0, 0]]);
+    for (let n = 1; todo.length && n < 1600; n++) {
+      let k = 0; for (let q = 1; q < todo.length; q++) if (todo[q].f < todo[k].f) k = q;
+      const c = todo[k]; todo[k] = todo[todo.length - 1]; todo.pop(); if (c.g > best.get(c.i * 4096 + c.j)) continue;   // reached a shorter way since
+      if (h(c.i, c.j) < end) { const out = []; for (let p = c; p.up; p = p.up) out.unshift([X + p.i * STEP, Z + p.j * STEP]); return out; }
+      for (const [a, b] of WAYS) {
+        const i = c.i + a, j = c.j + b, g = c.g + (a && b ? 1.42 : 1) * STEP, id = i * 4096 + j; if (g >= (best.get(id) ?? 1e9)) continue;
+        const ax = X + c.i * STEP, az = Z + c.j * STEP; if (!free(ax, az, ax + a * STEP, az + b * STEP)) continue;
+        best.set(id, g); todo.push({ i, j, g, f: g + h(i, j), up: c });
+      }
+      if (n % 12 === 0) yield;
+    }
+    return null;
+  }
+  let find = null, path = null, pathMode = '', pathT = 0, pathCd = 0; const pathG = { x: 0, y: 0 };
   const wallAt = (a, r) => { const y = heightAt(C.x, C.z) + 1.5; return walls?.(C.x, y, C.z, C.x + Math.sin(a) * r, y, C.z + Math.cos(a) * r) > 0; };   // a building within r m that way
   // movement: speed by mode; turning is quick, the walk clip plays at the speed it really goes
   function move(dt) {
@@ -280,11 +303,20 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (near < 9) { if (!C.sw) C.sw = sd > 0 ? 1 : -1; want = want + C.sw * (.6 + .6 * (1 - near / 6)); }   // keeps to one side until past it
       else C.sw = 0;
     }
+    // shut in by buildings on its way to somewhere: it finds the way round and follows it
+    if ((find || path) && (C.mode !== pathMode || C.stagger > 0 || Math.hypot(C.goal.x - pathG.x, C.goal.y - pathG.y) > 12)) find = path = null;
+    if (find) { const r = find.next(); if (r.done) { find = null; path = r.value; pathT = 0; if (!path) pathCd = ms0 + 6; } else v = 0; }
+    if (path) {
+      if (v > 0 && (pathT += dt) > 3) { path = null; pathCd = ms0 + 2; }   // held up on it
+      else { while (path.length && Math.hypot(path[0][0] - C.x, path[0][1] - C.z) < 1.8) { path.shift(); pathT = 0; }
+        if (!path.length) path = null; else if (v > 0) { want = Math.atan2(path[0][0] - C.x, path[0][1] - C.z); v = Math.min(v, 7); } }
+    }
     // buildings stop it: it digs in, turns until the way is clear and keeps that heading for a second before it goes for its goal again
-    if (v === 0) C.wall = false;
+    if (v === 0 || path) { C.wall = false; C.wallT = 0; }
     else if ((C.wallCk -= dt) <= 0) {
       C.wallCk = .1; const hit = wallAt(C.yaw, 1.5 + C.spd * .1);
       C.wallN = C.wallN < 0 || hit ? C.wallN + .1 : Math.max(0, C.wallN - .03);
+      if (hit && C.wallN > .3 && ms0 > pathCd && C.mode !== 'roam' && C.mode !== 'rest' && walls) { find = search(C.goal.x, C.goal.y); pathMode = C.mode; pathG.x = C.goal.x; pathG.y = C.goal.y; }
       if (C.wallN > 4) C.wallN = -2;   // shut in on every side: it breaks out
       C.wall = hit && C.wallN >= 0;
       if (C.wall) { if (C.wallK <= 0) C.wsw = wallAt(C.yaw + 1, 3) ? -1 : wallAt(C.yaw - 1, 3) ? 1 : Math.sin(want - C.yaw) < 0 ? -1 : 1; C.wallT = 1; C.wallK = 4; }   // round the open side, and the same side until it is past
