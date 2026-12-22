@@ -834,7 +834,7 @@ const WOOD = {
        if(cd<9.){float b=g*.030*(1.-smoothstep(4.,9.,cd));vec3 px=dFdx(vWP),py=dFdy(vWP),r1=cross(py,N),r2=cross(N,px);float dt=dot(px,r1);vec3 gd=sign(dt)*(dFdx(b)*r1+dFdy(b)*r2)/max(abs(dt),1e-7);N=normalize(N-gd*min(1.,.8/max(length(gd),1e-4)));}
        float V=skyAt(vWP,N0),a=vB.x;vec3 k=c*uGain*uAmb*(uSunC.w>.5?min(1.08,.42+.9*V):.62+.6*V)*a*(.80+.20*N.y);
        if(uSunC.w>.5){float nl=dot(N,uSunD);k+=c*uSunC.rgb*((nl>0.?nl*sunAt(vWP,N0):0.)+V*a*(.035+.075*(1.-abs(N.y))));}
-       else{vec3 L=night(vWP,N);k+=c*.80*(mix(vec3(dot(L,vec3(.3,.5,.2))),L,.75)*uLampK*mix(.5,1.,a)+vec3(.006,.0065,.008));}
+       else{vec3 L=night(vWP,N0)*max(dot(N,N0),0.);k+=c*.80*(mix(vec3(dot(L,vec3(.3,.5,.2))),L,.75)*uLampK*mix(.5,1.,a)+vec3(.006,.0065,.008));}
        diffuseColor.rgb=film(k,vWP);}`);
     };
     m.customProgramCacheKey = () => 'wood'; return m;
