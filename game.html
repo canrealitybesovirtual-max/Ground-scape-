@@ -7037,7 +7037,7 @@ const POLES60 = {
   },
   // pools of light missing from the baked lamp map (u, v, strength, radius): the lamp post at the List corner, whose two lanterns the bake did not know. Painted into a copy that is only used by night
   pools: [[-175.7, -109.68, 1.05, 15], [-174.12, -109.78, 1.05, 15]],
-  glow(on, n = 0) { this.nt = on; const U = PU.uLamp, i = U.value.image; if (this.l0) { U.value = on ? this.l1 : this.l0; return; } if (!on) return; if (U.value === blank || !i?.width) { if (n < 400) setTimeout(() => this.nt && this.glow(true, n + 1), 150); return; }
+  glow(on) { this.nt = on; const U = PU.uLamp, i = U.value.image; if (this.l0) { U.value = on ? this.l1 : this.l0; return; } if (!on) return; if (U.value === blank || !i?.width || !OPT.ready) { setTimeout(() => this.nt && this.glow(true), 300); return; }
     const S = 880, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.drawImage(i, 0, 0, S, S); g.globalCompositeOperation = 'lighten'; for (const [u, v, s, m] of this.pools) { const x = (u + 220) / 440 * S, y = (v + 220) / 440 * S, r = m * S / 440, G = g.createRadialGradient(x, y, 0, x, y, r); for (let j = 0; j <= 8; j++) { const f = j / 8, b = 255 * .74 * s * Math.sqrt(Math.pow(1 - f, 2) * (1 - .5 * f)); G.addColorStop(f, `rgb(${Math.round(b)},${Math.round(b * .92)},${Math.round(b * .79)})`); } g.fillStyle = G; g.fillRect(x - r, y - r, 2 * r, 2 * r); } const q = new THREE.CanvasTexture(c); q.flipY = false; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; this.l0 = U.value; this.l1 = U.value = q; }
 };
 KITS.add({ no: '60', name: 'Poles', probe: [0, -166, 8], make(k) { POLES60.make(k); } }); // its lamps are part of the baked night light (scripts/night.py)
