@@ -8562,7 +8562,7 @@ const OPT = {
   env(o, s) { s.uniforms.uEnv = o.userData.envU; },
   // plain sky, shown in glass until the real reflection of that street has been photographed
   none() { if (this.sky) return this.sky; const c = document.createElement('canvas'); c.width = c.height = 4; this.skyC = c; this.sky = new THREE.CubeTexture(Array(6).fill(c)); this.sky.colorSpace = THREE.SRGBColorSpace; this.tint(); return this.sky; },
-  tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.g < .9 ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; },
+  tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.y < .9 /* a V3: it has no .g, so the night colour was never used */ ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; },
   // day or night has changed: glass goes back to the plain sky at once instead of showing the old light until its turn comes; pictures are taken again as soon as the new sky is there (makeSky)
   plain() { const j = this.job; if (j) { if (!j.e.m.isMesh && j.f) j.e.m.visible = j.was; this.job = null; } for (const e of KITS.list) e.stale = false; for (const o of this.mats) o.userData.envU.value = this.none(); this.cell = -2; this.full = null; },
   // reflections: one street corner at a time, nearest first, with all glass plain while the picture is taken
