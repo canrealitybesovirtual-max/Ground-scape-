@@ -643,9 +643,9 @@ const SUN = {
 };
 /* soft halo round every lamp head at night: one draw call, no bloom pass */
 const GLOW = {
-  show(on) { if (!this.m && on && typeof BLOCK !== 'undefined') this.make(); if (this.m) for (const m of this.m) m.visible = on; },
+  show(on) { if (!this.m && on && typeof BLOCK !== 'undefined') this.make(); if (on || this.m) POLES60.glow(on); if (this.m) for (const m of this.m) m.visible = on; },
   make() {
-    const L = [...(BLOCK.heads || []), ...POLES60.lamps.filter(l => l[3]).map(l => [l[0], l[1], l[3], l[4] || .1])], a = new Float32Array(L.length * 4); L.forEach(([u, v, y, k], i) => { const [x, z] = AREA.xz(u, v); a.set([x, y, z, k || 0], i * 4); });
+    const L = [...(BLOCK.heads || []), [-175.7, -109.68, 8.15], [-174.12, -109.78, 8.15] /* the post at the List corner */, ...POLES60.lamps.filter(l => l[3]).map(l => [l[0], l[1], l[3], l[4] || .1])], a = new Float32Array(L.length * 4); L.forEach(([u, v, y, k], i) => { const [x, z] = AREA.xz(u, v); a.set([x, y, z, k || 0], i * 4); });
     const add = (P, vs, fs) => { const G = new THREE.InstancedBufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('at', new THREE.InstancedBufferAttribute(a, 4)); G.instanceCount = L.length;
       const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 at;varying vec2 q;varying float k,k2;void main(){q=position.xy;k2=at.w>.05&&at.w<.5?1.:-1.;' + vs + '}', fragmentShader: 'varying vec2 q;varying float k,k2;void main(){' + fs + '}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); scene.add(m); return m; };
     this.m = [add([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 'vec4 c=viewMatrix*vec4(at.xyz,1.);float d=length(c.xyz);k=smoothstep(1.5,6.,d)*(1.-smoothstep(120.,230.,d))*(1.-.45*at.w)*(1.+min(d,90.)*.006);float r=(1.5+d*.02)*(1.-.35*at.w);c.xyz*=1.-min(.45/d,.5);c.xy+=position.xy*r;gl_Position=projectionMatrix*c;',
@@ -7035,8 +7035,10 @@ const POLES60 = {
       { const L = A(1.25, y + 5.25); boxed([L[0], L[1] + .046, L[2]], n, .5, .15, .02, M3(0, [186, 188, 186])); boxed(A(.95, y + 5.262), n, .14, .085, .085, M3(0, [186, 188, 186])); }
     }
   },
-  // pools of light under the new lamps, added to the baked lamp map
-  glow(L) { let n = 0; const go = () => { const t = PU.uLamp.value, i = t.image; if (t === blank || !i?.width || i.width < 64) { if (n++ < 400) setTimeout(go, 150); return; } const S = 880, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.drawImage(i, 0, 0, S, S); g.globalCompositeOperation = 'lighten'; for (const [u, v, s] of L) { const x = (u + 220) / 440 * S, y = (v + 220) / 440 * S, r = 13 * S / 440, G = g.createRadialGradient(x, y, 0, x, y, r); for (let j = 0; j <= 8; j++) { const f = j / 8, b = Math.round(255 * .74 * s * Math.sqrt(Math.pow(1 - f, 2) * (1 - .5 * f))); G.addColorStop(f, `rgb(${b},${b},${b})`); } g.fillStyle = G; g.fillRect(x - r, y - r, 2 * r, 2 * r); } const q = new THREE.CanvasTexture(c); q.flipY = false; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; PU.uLamp.value = q; }; go(); }
+  // pools of light missing from the baked lamp map (u, v, strength, radius): the lamp post at the List corner, whose two lanterns the bake did not know. Painted into a copy that is only used by night
+  pools: [[-175.7, -109.68, 1.05, 15], [-174.12, -109.78, 1.05, 15]],
+  glow(on, n = 0) { this.nt = on; const U = PU.uLamp, i = U.value.image; if (this.l0) { U.value = on ? this.l1 : this.l0; return; } if (!on) return; if (U.value === blank || !i?.width) { if (n < 400) setTimeout(() => this.nt && this.glow(true, n + 1), 150); return; }
+    const S = 880, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.drawImage(i, 0, 0, S, S); g.globalCompositeOperation = 'lighten'; for (const [u, v, s, m] of this.pools) { const x = (u + 220) / 440 * S, y = (v + 220) / 440 * S, r = m * S / 440, G = g.createRadialGradient(x, y, 0, x, y, r); for (let j = 0; j <= 8; j++) { const f = j / 8, b = 255 * .74 * s * Math.sqrt(Math.pow(1 - f, 2) * (1 - .5 * f)); G.addColorStop(f, `rgb(${Math.round(b)},${Math.round(b * .92)},${Math.round(b * .79)})`); } g.fillStyle = G; g.fillRect(x - r, y - r, 2 * r, 2 * r); } const q = new THREE.CanvasTexture(c); q.flipY = false; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; this.l0 = U.value; this.l1 = U.value = q; }
 };
 KITS.add({ no: '60', name: 'Poles', probe: [0, -166, 8], make(k) { POLES60.make(k); } }); // its lamps are part of the baked night light (scripts/night.py)
 KITS.add({ no: '97', name: 'Pole parts', ghost: true, make(k) { POLES60.fine(k); } }); // only drawn near the walker (opt.js)
