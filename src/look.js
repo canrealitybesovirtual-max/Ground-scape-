@@ -35,7 +35,7 @@ vec3 lookGrade(vec3 lin, vec2 px, float vig){
   float led=uLed*max((1.-smoothstep(.06,.16,max(h.g,h.b)))*step(.999,h.r), (1.-smoothstep(.2,.4,max(h.r,h.b)))*step(.999,h.g));
   float red=smoothstep(.3,.45,mx-mn)*smoothstep(2.6,3.4,c.r/max(c.g,.01))*smoothstep(2.6,3.4,c.r/max(c.b,.01))*(1.-led);
   vec3 acc=lum<.5?mix(uAcc[0],uAcc[1],lum*2.):mix(uAcc[1],uAcc[2],(lum-.5)*2.);
-  vec3 col=pow(h,vec3(1./2.2))*mx*(1.-vig)*.92;
+  vec3 col=max(pow(h,vec3(1./2.2))*mx*(1.-vig)*.92,uPal[0]);
   return mix(mix(grade,acc,red),col,led*.85);
 }`;
 

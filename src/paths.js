@@ -148,9 +148,9 @@ function conveyor(add, pts, rise, rise2) {   // ends: a fixed height over the gr
 }
 const nearRoad = (x, z) => MAP.roads.some(rd => rd.some((p, i) => i && distSeg(x, z, rd[i - 1], p) < 7));
 function distSeg(x, z, [ax, az], [bx, bz]) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }
-function heating(add, pts) {   // two 0.4 m mains in aluminium cladding on T-stilts; 5.5 m up where they cross a road
+function heating(add, pts) {   // two 0.4 m mains in aluminium cladding on T-stilts; 5.5 m up where they cross a road, 3 m along the panel blocks' doors
   const top = [];   // heights along the line, eased between low runs and the arches
-  walk(pts, 1, (x, z) => top.push([x, z, nearRoad(x, z) ? 5.5 : 1.4]));
+  walk(pts, 1, (x, z) => top.push([x, z, nearRoad(x, z) ? 5.5 : x > 370 ? 3 : 1.4]));
   for (let i = 0; i < top.length; i++) { let m = 0; for (let j = Math.max(0, i - 6); j <= Math.min(top.length - 1, i + 6); j++) m = Math.max(m, top[j][2] - Math.abs(i - j) * .7); top[i][3] = H(top[i][0], top[i][1]) + Math.max(top[i][2], m); }
   for (let i = 0; i < top.length - 1; i++) {
     const [x0, z0, , y0] = top[i], [x1, z1, , y1] = top[i + 1], nx = z1 - z0, nz = -(x1 - x0);

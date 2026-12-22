@@ -93,8 +93,8 @@ export function makeAvatars(scene) {
         // bends about the body's sideways axis, in each bone's parent frame (the rig's own axes are not the hinges); a negative angle swings a bone's end forward
         a.model.updateMatrixWorld(true); _ax.set(1, 0, 0).applyQuaternion(a.root.getWorldQuaternion(_wq));
         const bend = (o, ang) => { o.parent.getWorldQuaternion(_wq).invert(); o.quaternion.premultiply(_bq.setFromAxisAngle(_ap.copy(_ax).applyQuaternion(_wq), ang)); };
-        if (th) { for (const L of a.legs) { bend(L.thigh, -th); bend(L.shin, 2 * th); bend(L.foot, -th); } if (a.spine) bend(a.spine, -th * .35); }   // knees forward, feet flat, a lean over the knees
-        if (a.head) bend(a.head, th * .35 - pitch * .7);   // the head stays level over the lean, then looks up or down
+        if (th) { for (const L of a.legs) { bend(L.thigh, -th); bend(L.shin, 2 * th); bend(L.foot, -th); } if (a.spine) bend(a.spine, th * .35); }   // knees forward, feet flat, a lean over the knees
+        if (a.head) bend(a.head, -th * .35 - pitch * .7);   // the head stays level over the lean, then looks up or down
         a.model.position.y = -a.legLen * (1 - Math.cos(th));
       }
       a.dead = !!(flags & 32); a.root.visible = !a.dead;

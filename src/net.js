@@ -70,7 +70,7 @@ export function makeNet({ onStatus, onPose, onLeave, onNoise, onShot, onHit, onR
   N.join = async (code, device) => {
     const me = ++run; if (N.peer) N.leave();
     let joined = false, peer = null;
-    const fail = s => { if (me !== run) return; N.leave(); status(s); onFail?.(); };   // back to 'off': ENTER, HOST or JOIN work again
+    const fail = s => { if (me !== run) return; N.leave(); status(s); onFail?.(true); };   // back to 'off': ENTER, HOST or JOIN work again
     N.role = 'join'; N.code = code; status('connecting…');
     let Peer; try { Peer = await peerLib(); } catch { fail(NOLIB); return; }
     if (me !== run) return;

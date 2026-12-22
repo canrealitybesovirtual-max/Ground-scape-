@@ -167,7 +167,7 @@ export const SITES = {
     { t: 'b', n: 'Bus shelter', x: -12, z: 0, w: 4, d: 1.5, h: 2.4, k: 'concrete' },
     { t: 'b', n: 'Boiler house', x: -62, z: 45, w: 18, d: 12, h: 8, door: 'E', note: 'coal boilers, heats the whole town' },
     { t: 'o', k: 'mast', n: 'brick chimney (40 m, outside ladder: sniper perch, landmark)', x: -76, z: 45 },
-    { t: 'p', k: 'conveyor', n: 'heating pipes on stilts (arch over the street)', pts: [[-53, 45], [-20, 40], [19, 30], [19, -30]] },
+    { t: 'p', k: 'conveyor', n: 'heating pipes on stilts (arch over the street)', pts: [[-53, 45], [-20, 40], [15, 30], [15, 2]] },
     { t: 'b', n: 'Garage row (8 bays)', x: 80, z: -10, w: 6, d: 24, h: 2.6, door: 'W' },
     { t: 'b', n: 'Engine shed (depot)', x: -84, z: -60, w: 10, d: 30, r: 2.3416, h: 7, door: 'S', note: 'narrow-gauge locomotive, workshop' },
     { t: 'b', n: 'Shunting locomotive', x: -85.43, z: -61.39, w: 2.6, d: 11.2, r: 2.3416, h: 3.8, k: 'steel', glb: 'shunter', note: 'centre-cab diesel shunter on the 750 mm depot track (model in game)' },   // 2 m in from the shed centre, on its rails

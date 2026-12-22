@@ -124,7 +124,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       const m = hearMargin(e.kind, e.x, e.z, C.x, C.z);
       if (m > best) { best = m; heard = e; }
     }
-    for (const e of EVENTS) C.evSeen = Math.max(C.evSeen, e.t);
+    for (const e of EVENTS) if (e.t <= ms + 5e3) C.evSeen = Math.max(C.evSeen, e.t);   // not the stamps of a host's clock that has left
     while (C.hits.length && t - C.hits[0] > 10) C.hits.shift();
     if (C.hits.length >= 3 && C.mode !== 'flee') { flee(C.hx, C.hz); C.hits.length = 0; return; }   // sustained fire on it
     const seen = alive.find(p => Math.hypot(p.x - C.x, p.z - C.z) < seenRange(p, WEATHER.vis, C.x, C.z) * 1.4 && open(p));
@@ -256,9 +256,9 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
 
   // buildings between it and where it goes: the way round, searched a few steps a frame over a 3 m grid (host only)
   const STEP = 3, WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  const free = (ax, az, bx, bz) => {   // room for its body along the step: a ray along each side of it
+  const free = (ax, az, bx, bz) => {   // room for its body along the step: a ray down its middle and along each side
     const L = Math.hypot(bx - ax, bz - az), ox = (bz - az) / L * .8, oz = -(bx - ax) / L * .8, ya = heightAt(ax, az) + 1.5, yb = heightAt(bx, bz) + 1.5;
-    return !(walls(ax + ox, ya, az + oz, bx + ox, yb, bz + oz) > 0) && !(walls(ax - ox, ya, az - oz, bx - ox, yb, bz - oz) > 0);
+    return !(walls(ax, ya, az, bx, yb, bz) > 0) && !(walls(ax + ox, ya, az + oz, bx + ox, yb, bz + oz) > 0) && !(walls(ax - ox, ya, az - oz, bx - ox, yb, bz - oz) > 0);
   };
   function* search(gx, gz) {   // the waypoints to the goal, or to a place well on the way to a far one; none: null
     const X = C.x, Z = C.z, far = Math.hypot(gx - X, gz - Z), end = Math.max(4, far - 60), h = (i, j) => Math.hypot(X + i * STEP - gx, Z + j * STEP - gz);
@@ -281,7 +281,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
   // movement: speed by mode; turning is quick, the walk clip plays at the speed it really goes
   function move(dt) {
     C.t -= dt; C.stagger -= dt; ms0 += dt;
-    if (C.leap) { leapStep(dt); return; }
+    if (C.leap) { find = path = null; leapStep(dt); return; }   // it lands somewhere else: any way round starts afresh
     C.h = 0;
     const tgt = ppl.find(p => p.slot === C.tgt);
     let v, want;
@@ -307,7 +307,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     if ((find || path) && (C.mode !== pathMode || C.stagger > 0 || Math.hypot(C.goal.x - pathG.x, C.goal.y - pathG.y) > 12)) find = path = null;
     if (find) { const r = find.next(); if (r.done) { find = null; path = r.value; pathT = 0; if (!path) pathCd = ms0 + 6; } else v = 0; }
     if (path) {
-      if (v > 0 && (pathT += dt) > 3) { path = null; pathCd = ms0 + 2; }   // held up on it
+      if (v > 0 && (pathT += dt) > 2 + 8 / Math.min(v, 7)) { path = null; pathCd = ms0 + 2; }   // held up on it
       else { while (path.length && Math.hypot(path[0][0] - C.x, path[0][1] - C.z) < 1.8) { path.shift(); pathT = 0; }
         if (!path.length) path = null; else if (v > 0) { want = Math.atan2(path[0][0] - C.x, path[0][1] - C.z); v = Math.min(v, 7); } }
     }

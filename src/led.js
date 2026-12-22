@@ -28,7 +28,7 @@ THREE.ShaderChunk.lights_pars_begin = '#ifdef VIEWMODEL\nuniform float uVM;\n#en
     float r = sqrt( max( 0., 1. - angleCosine * angleCosine ) ) / angleCosine / ${TAN};   // 0 centre .. 1 cone edge
     float b = exp( - r * r / .04 ) + .3 * exp( - r * r / .2025 ) + .1 * pow( 1. - min( r, 1. ), .6 );
     #ifdef VIEWMODEL
-     b *= uVM;
+     b = min( b, .15 ) * uVM;
     #endif
     return min( 1., b * ( 1. + .06 * sin( r * 70. ) * exp( - r * 3. ) ) ) * min( 1., ( 1. - r ) * 12. );
   }

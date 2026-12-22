@@ -93,7 +93,7 @@ warmRays(solids);
 const _tn = [], _ln = [];
 const avatars = makeAvatars(scene);
 const audio = makeAudio();
-const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d), onFail: () => { if (P.in) { goIn(); msg(net.status, 6); } },   // no game to join (or the host left) and you are already past the start screen: your own world if none runs yet, and why
+const net = makeNet({ onStatus: s => { netStatus.textContent = s; }, onPose: avatars.pose, onLeave: s => { voice.leave(s); avatars.leave(s); forget(s); }, onNoise: remoteNoise, onShot: remoteShot, onHit: d => body.hit(PARTS[d.p], d.d), onCreature: d => creature.receive(d), onFail: never => { if (P.in) { if (never) P.in = false; goIn(); msg(net.status, 6); } },   // no game to join (or the host left) and you are already past the start screen: your own world if none runs yet, and why
   onRaid: (m, from) => (BUILD_OPS.has(m.op) ? build : THING_OPS.has(m.op) ? things : surv).onNet(m, from), onPeer: slot => { if (surv.on) { net.rsend(surv.snapshot(), slot); net.rsend(build.snapshot(), slot); net.rsend(things.snapshot(), slot); } } });
 const BUILD_OPS = new Set(['bput', 'bdoor', 'bdel', 'block', 'bworld']), THING_OPS = new Set(['tput', 'tset', 'tdel', 'tworld']);
 let lodT = 0;
@@ -354,7 +354,7 @@ function torchTick(dt, xr) {   // where the flashlight and both hands are this f
 const start = document.getElementById('start');
 const netStatus = document.getElementById('netStatus'), codeIn = document.getElementById('code');
 const touch = makeTouch({ look: (dx, dy) => { const k = .0055 * camera.fov / 72; P.yaw -= dx * k; P.pitch = THREE.MathUtils.clamp(P.pitch - dy * k, -1.45, 1.45); },
-  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) press(2); else W.aiming = false; }, aiming: () => W.aiming, gun: () => W.want, building: () => build.on ? 'build' : things.placing() ? 'place' : /\bX (pick|take)/.test(hintTxt) ? 'thing' : '' });
+  fire: down => down ? press(0) : W.trigger(false), aim: on => { if (on) { if (!things.cancel()) press(2); } else W.aiming = false; }, aiming: () => W.aiming, gun: () => W.want, building: () => build.on ? 'build' : things.placing() ? 'place' : /\bX (pick|take)/.test(hintTxt) ? 'thing' : '' });
 // your own world, unless it runs already or a friend's is on its way (a friend's world left on the start screen does not count)
 const startWorld = () => { if (net.role !== 'join' && (!surv.on || surv.guest && !P.in)) { surv.startHost(); build.start(surv.seed); things.start(surv.seed); } };
 const goIn = () => { startWorld(); P.in = true; start.style.display = 'none'; touch.show(); };   // past the start screen: ENTER, or ENTER VR
@@ -481,7 +481,7 @@ function beamMeter(m) {   // light landing on the surface at one of the points, 
   flash.getWorldPosition(_fo); _fw.set(0, m.y, m.z).transformDirection(lamp.matrixWorld);
   let d = 60, lean = 1;   // lean: ground is struck at a slant
   for (let t = .5; t < d; t += .5) { const y = _fo.y + _fw.y * t; if (y < groundAt(_fo.x + _fw.x * t, _fo.z + _fw.z * t, y)) { d = t; lean = Math.max(.08, -_fw.y); break; } }   // ground
-  if (_near.length) { ray.set(_fo, _fw); ray.far = d; _hits.length = 0; ray.intersectObjects(_near, false, _hits); if (_hits.length) { d = _hits[0].distance; lean = 1; } }
+  { ray.set(_fo, _fw); ray.far = d; _hits.length = 0; ray.intersectObjects(solids, false, _hits); if (_hits.length) { d = _hits[0].distance; lean = 1; } }
   const fl = Math.hypot(_fw.x, _fw.z) || 1, dx = _fw.x / fl, dz = _fw.z / fl;
   for (const c of treesNear(_fo.x + dx * d / 2, _fo.z + dz * d / 2, d / 2 + 1, _tn)) {   // tree trunks as circles
     if (!c.r) continue; const ox = c.x - _fo.x, oz = c.z - _fo.z, t = ox * dx + oz * dz;
@@ -496,7 +496,7 @@ function updateExposure(dt) {
   if (P.flash && torchHeld()) {
     beamMeter(METER[meterI = (meterI + 1) % METER.length]);   // one point a frame
     let top = 0, sum = 0; for (const m of METER) { top = Math.max(top, m.e); sum += m.e; }
-    const L = 3000 * (top + sum / METER.length) / 2 * .25 / Math.PI * (LED[ledMode].cd / 3000) ** .45, t = 1 / L; target = THREE.MathUtils.clamp(t < .5 ? .5 * (t / .5) ** .75 : t, .01, EXP_BEAM);
+    const L = 3000 * (top + sum / METER.length) / 2 * .25 / Math.PI * (LED[ledMode].cd / 3000) ** .45, t = 1 / L; target = THREE.MathUtils.clamp(Math.min(t < .5 ? .5 * (t / .5) ** .75 : t, 2.6 * t), 3e-4, EXP_BEAM);
   }   // the iris closes down only partly: a brighter beam still looks brighter
   else { const c = Math.min(1, adapt.flashT / T_CONE); target = EXP_BEAM + (EXP_DARK0 - EXP_BEAM) * c + (EXP_DARK - EXP_DARK0) * Math.min(1, Math.max(0, adapt.flashT - T_CONE) / T_ROD); }
   const k = target < adapt.exp ? 1 - Math.exp(-dt * 6) : 1 - Math.exp(-dt * .5); // light-adapting is fast, dark-adapting slow

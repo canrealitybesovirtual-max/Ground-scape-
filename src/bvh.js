@@ -8,18 +8,19 @@ const MIN = 200, LEAF = 6, trees = new WeakMap(), old = THREE.Mesh.prototype.ray
 const _s = new THREE.Sphere(), _inv = new THREE.Matrix4(), _ray = new THREE.Ray(), _e = new THREE.Vector3();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Vector3(), _w = new THREE.Vector3(), stack = new Int32Array(128);
 
-function build(geo) {
+function* grow(geo) {   // in slices: a yield every few thousand triangles
   const P = geo.attributes.position, I = geo.index, n = (I ? I.count : P.count) / 3 | 0, box = new Float32Array(n * 6), tri = new Uint32Array(n), v = new THREE.Vector3();
   for (let t = 0; t < n; t++) {
+    if (t % 2000 === 1999) yield;
     tri[t] = t; const o = t * 6; box[o] = box[o + 1] = box[o + 2] = Infinity; box[o + 3] = box[o + 4] = box[o + 5] = -Infinity;
     for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I ? I.getX(t * 3 + k) : t * 3 + k);
       for (let a = 0; a < 3; a++) { const x = v.getComponent(a); if (x < box[o + a]) box[o + a] = x; if (x > box[o + 3 + a]) box[o + 3 + a] = x; } }
   }
   const nb = [], kid = [], num = [];   // per node: its box; first child (the second follows it) or first triangle; triangles (0: a branch)
   const node = (s, e) => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = s; i < e; i++) { const o = tri[i] * 6; for (let a = 0; a < 3; a++) { b[a] = Math.min(b[a], box[o + a]); b[a + 3] = Math.max(b[a + 3], box[o + a + 3]); } } nb.push(...b); kid.push(s); num.push(e - s); return num.length - 1; };
-  const todo = [[node(0, n), 0, n]];
+  let work = 0; const todo = [[node(0, n), 0, n]];
   while (todo.length) {
-    const [id, s, e] = todo.pop(); if (e - s <= LEAF) continue;
+    const [id, s, e] = todo.pop(); if (e - s <= LEAF) continue; if ((work += e - s) > 6000) { work = 0; yield; }
     let ax = 0, lo = 0, hi = 0;   // split across the longest spread of centres, at its middle
     for (let a = 0; a < 3; a++) { let l = Infinity, h = -Infinity; for (let i = s; i < e; i++) { const o = tri[i] * 6 + a, c = box[o] + box[o + 3]; if (c < l) l = c; if (c > h) h = c; } if (h - l > hi - lo) { ax = a; lo = l; hi = h; } }
     const mid = (lo + hi) / 2; let i = s, j = e - 1;
@@ -29,6 +30,7 @@ function build(geo) {
   }
   return { ver: P.version, n, tri, box: new Float32Array(nb), kid: new Int32Array(kid), num: new Uint16Array(num) };
 }
+const build = geo => { const it = grow(geo); let r; do r = it.next(); while (!r.done); return r.value; };
 
 THREE.Mesh.prototype.raycast = function (rc, hits) {
   const geo = this.geometry, P = geo.attributes.position, m = this.material, cnt = P ? (geo.index ? geo.index.count : P.count) : 0;
@@ -60,9 +62,15 @@ THREE.Mesh.prototype.raycast = function (rc, hits) {
   }
 };
 
-// the trees made ahead, one mesh per idle moment, so no ray has to wait for one (models keep arriving for a while)
+// the trees made ahead in idle moments, a slice at a time, so no ray has to wait for one (models keep arriving for a while)
 export function warmRays(list) {
-  let i = 0; const idle = window.requestIdleCallback || (f => setTimeout(f, 60));
-  const step = () => { const m = list[i++], G = m?.geometry, P = G?.attributes.position; if (P && (G.index ? G.index.count : P.count) >= MIN * 3 && !trees.has(G)) trees.set(G, build(G)); if (i < list.length) idle(step); else setTimeout(() => idle(step), 1000); if (i > list.length) i = list.length; };
+  let i = 0, it = null, geo = null; const idle = window.requestIdleCallback || (f => setTimeout(f, 60));
+  const step = left => {
+    do {
+      if (it) { const r = it.next(); if (r.done) { if (!trees.has(geo)) trees.set(geo, r.value); it = null; } }
+      else { const G = list[i++]?.geometry, P = G?.attributes.position; if (P && (G.index ? G.index.count : P.count) >= MIN * 3 && !trees.has(G)) it = grow(geo = G); }
+    } while ((it || i < list.length) && (left?.timeRemaining?.() ?? 0) > 2);
+    if (it || i < list.length) idle(step); else { i = list.length; setTimeout(() => idle(step), 1000); }
+  };
   idle(step);
 }
