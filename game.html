@@ -9676,7 +9676,7 @@ const FAR = {
       float V=mix(m.y,1.,smoothstep(0.,32.,hg)),sh=m.x<0.?smoothstep(1.,9.,hg):smoothstep(-.9,.9,vP.y-m.x),nl=dot(N,uSunD);if(ty==6)sh=m.x<0.?1.:max(sh,step(m.x,vP.y+2.));c*=((.66+.23*dot(N,vec3(.91,.33,.29)))*1.05);
       vec3 s=c*uGain*uAmb*(day?min(1.04,.34+.9*V):.62+.6*V);
       if(day){s+=c*uSunC.rgb*(max(nl,0.)*sh*cloud(vP)+V*(.035+.075*(1.-abs(N.y))+.05*max(-N.y,0.)));s=mix(s,gl*mix(.55,1.,V),g);}
-      else{vec3 L=m.z*vec3(1.,.87,.71)*(exp(-max(hg-1.5,0.)/6.)*.8*(ty==5?smoothstep(-3.,1.2,vP.y)*.8+.2:1.)+.03)+vec3(.020,.022,.029);s+=c*L*uLampK;s=mix(s,gl*.6+m.z*vec3(.030,.026,.020)*exp(-hg/12.),g)+em;}
+      else{vec3 L=m.z*vec3(1.,.87,.71)*(exp(-max(hg-1.5,0.)/6.)*.8*(ty==5?(smoothstep(-3.,1.2,vP.y)*.8+.2)*(N.y>.5?1.-smoothstep(3.,6.,vP.y):1.):1.)+.03)+vec3(.020,.022,.029);s+=c*L*uLampK;s=mix(s,gl*.6+m.z*vec3(.030,.026,.020)*exp(-hg/12.),g)+em;}
       gl_FragColor=vec4(fin(s,vP,cd,vH,vS),1.);\n#include <colorspace_fragment>\n}`, m = this.mat(`${FARVS}attribute vec4 a,k,nm;attribute vec2 q;varying vec3 vN;varying vec2 vQ;flat varying vec4 vA,vC;void main(){vP=position;vN=nm.xyz;vQ=q/256.;vA=a;vC=k;air(vP);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, fs);
     for (const [B, d] of [[W, 0], [R, 0]]) {
       const n = B.n, G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(B.P.slice(0, n * 3), 3)); G.setAttribute('q', new THREE.BufferAttribute(B.Q.slice(0, n * 2), 2)); G.setAttribute('a', new THREE.BufferAttribute(B.A.slice(0, n * 4), 4, true)); G.setAttribute('k', new THREE.BufferAttribute(B.C.slice(0, n * 4), 4, true)); G.setAttribute('nm', new THREE.BufferAttribute(B.N.slice(0, n * 4), 4, true));
