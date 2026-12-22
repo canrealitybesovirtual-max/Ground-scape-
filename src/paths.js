@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
-import { heightAt, LAKE_LEVEL, ROADS } from './terrain.js';
+import { heightAt, LAKE_LEVEL, ROADS, RAIL, PADS, STREAMS } from './terrain.js';
 import { slab } from './buildings.js';
 
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -185,7 +185,7 @@ function ballast(add, pts, tw, bed, yOf) {   // the stone prism the sleepers lie
 function track(add, pts, gauge, sleeperK, bed, yOf = H) {
   const half = gauge / 2 + .035, len = gauge + .9;
   if (bed > .2) ballast(add, pts, len / 2 + .35, bed, yOf);
-  walk(pts, gauge > 1 ? .55 : .7, (x, z, h) => put(add, sleeperK, slab(len, .14, .2), x, yOf(x, z) + bed + .07, z, h + Math.PI / 2));
+  walk(pts, gauge > 1 ? .55 : .7, (x, z, h) => put(add, sleeperK, slab(len, .14, .2), x, yOf(x, z) + bed + .07, z, h));
   segs(pts, ([ax, az], [bx, bz]) => {
     const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 4), nx = (bz - az) / L, nz = -(bx - ax) / L;
     for (let i = 0; i < n; i++) {
@@ -195,25 +195,27 @@ function track(add, pts, gauge, sleeperK, bed, yOf = H) {
   });
 }
 function railway(add, pts) {   // 1520 mm on concrete sleepers and ballast; plate girders over the dips the river cuts
-  const P = []; walk(pts, 2, (x, z) => P.push([x, z, H(x, z)]));
-  const grade = P.map((_, i) => { const w = P.slice(Math.max(0, i - 30), i + 31).map(p => p[2]).sort((a, b) => a - b); return w[Math.floor(w.length * .6)]; });
-  const yAt = (x, z) => { let k = 0, best = 1e9; for (let i = 0; i < P.length; i++) { const d = Math.abs(P[i][0] - x) + Math.abs(P[i][1] - z); if (d < best) { best = d; k = i; } } return Math.max(P[k][2], grade[k] - .05); };
+  // on terrain.js RAIL's even grade (the ground is cut and filled to it; the river crossings are open under it)
+  const n = RAIL.y.length - 1, [[ax, az], [bx, bz]] = pts, L = Math.hypot(bx - ax, bz - az);
+  const yAt = (x, z) => { const f = Math.max(0, Math.min(n, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L / L * n)), i = Math.min(n - 1, Math.floor(f)); return RAIL.y[i] + (RAIL.y[i + 1] - RAIL.y[i]) * (f - i); };
   track(add, pts, 1.52, 'concrete', .35, yAt);
-  for (let i = 0; i < P.length; i++) {
-    const [x, z, g] = P[i], y = Math.max(g, grade[i] - .05);
+  for (let i = 0; i <= n; i++) {
+    const [x, z] = RAIL.pts[i], g = H(x, z), y = RAIL.y[i];
     if (y - g > 2.5) {   // on a bridge (the river gorge): deck girders, piers every 16 m, railings; lower dips are filled by the embankment
       for (const s of [-1, 1]) put(add, 'steel', slab(2.05, 1.1, .03), x, y - .2, z + s * 1.4);
       if (i % 8 === 0) put(add, 'concrete', slab(4, y - g + 1, 1.4), x, g + (y - g) / 2 - .5, z);
       for (const s of [-1, 1]) put(add, 'steel', slab(2.05, .04, .04), x, y + 1.2, z + s * 1.9);
       put(add, 'steel', slab(2.05, .12, 3.2), x, y + .25, z);
-    } else put(add, 'track', slab(2.05, .35, 3.4), x, y + .17, z);   // ballast shoulder
+    }
   }
 }
 function powerLine(add, pts) {   // 11 m concrete poles every 55 m, a crossarm with three insulators, sagging conductors
-  const poles = []; walk(pts, 55, (x, z, h) => poles.push([x, z, h, H(x, z)]));
+  const taken = (x, z) => ROADS.some(r => r.pts.some((p, i) => i && distSeg(x, z, r.pts[i - 1], p) < r.w / 2 + 1)) || Math.abs(z - MAP.rail[0][1]) < 4 || STREAMS.some(st => st.pts.some(([a, b]) => Math.hypot(a - x, b - z) < st.half * 1.9 + 1.5))
+    || PADS.some(({ A, it }) => { const c = Math.cos(it.r || 0), s = Math.sin(it.r || 0), dx = x - A.x - it.x, dz = z - A.z - it.z; return Math.abs(dx * c + dz * s) < it.w / 2 + 1 && Math.abs(-dx * s + dz * c) < it.d / 2 + 1; });
+  const poles = []; let next = 0; walk(pts, 1, (x, z, h, s) => { if (s < next || taken(x, z)) return; poles.push([x, z, h, H(x, z)]); next = Math.max(next + 55, s + 20); });   // every 55 m, moved on along the line where a road, the railway, water or a building is
   for (const [x, z, h, y] of poles) {
     const g = new THREE.CylinderGeometry(.13, .2, 12, 10); put(add, 'concrete', g, x, y + 5.5, z);
-    put(add, 'steel', slab(2.6, .12, .12), x, y + 10.6, z, h + Math.PI / 2);
+    put(add, 'steel', slab(2.6, .12, .12), x, y + 10.6, z, h);
     for (const s of [-1, 0, 1]) { const ins = new THREE.CylinderGeometry(.06, .08, .35, 8); put(add, 'rubber', ins, x + Math.cos(h) * s * 1.1, y + 10.85 + (s ? 0 : .3), z - Math.sin(h) * s * 1.1); }
   }
   for (let i = 0; i < poles.length - 1; i++) {

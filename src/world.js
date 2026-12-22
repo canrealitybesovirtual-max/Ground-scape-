@@ -121,13 +121,40 @@ export const RAIN_NOW = { value: 0 }, RAIN_T = { value: 0 };   // rain falling n
 const CV_SEG = 5.66 * CULVERT_R / .969, cvN = c => Math.max(1, Math.round(c.len / CV_SEG));
 const CV_U = { a: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.x, c.z, c.dx, c.dz) : new THREE.Vector4(); }) },
   b: { value: Array.from({ length: 4 }, (_, i) => { const c = CULVERTS[i]; return c ? new THREE.Vector4(c.y, cvN(c) * CV_SEG * .4975 + .3, CULVERT_R * .97, 0) : new THREE.Vector4(); }) } };
+// rain on open ground, shared by the ground and the road surfaces. In: sampledDiffuseColor, gNrm, gRgh, wB (bare 0..1), rk (rock 0..1), dry (0 under a roof)
+const RAIN_GLSL = ` // rain (weather.js): the ground soaks unevenly (open, bare and packed ground first, then the litter), wet soil and
+ // stone go darker and satin, never mirror-like; standing water collects only on near-flat ground in the low patches,
+ // first in the ruts and pits of bare ground, spreading as it keeps raining, with a wet dark rim; rain rings in it
+ float fl = smoothstep(.975, .995, normalize(vWN).y), patchy = texture2D(map, vWXZ * .013 + .71).g;
+ float soak = dry * smoothstep(.15 + .5 * patchy * (1. - wB), .65 + .35 * patchy * (1. - wB), uRainWet);   // bare ground first, duff and grass later
+ float rw = soak * (1. - .35 * rk);
+ float pit = .62 * pdNoise(vWXZ / 9.) + .38 * pdNoise(vWXZ / 2.7 + 17.), lev = (.17 + .13 * smoothstep(.35, 1., uRainWet)) - .1 * (1. - wB);   // dips in metres; the water level rises with the soaking (bare ground ~10 %, litter ~2 %)
+ float pud = dry * fl * (1. - rk) * smoothstep(lev, lev - .012, pit) * smoothstep(.35, .6, uRainWet), rim = fl * (1. - rk) * smoothstep(lev + .04, lev, pit) * soak;
+ sampledDiffuseColor.rgb *= 1. - .34 * rw - .1 * rim - .12 * pud;   // water in the pores darkens; a puddle is clear water over the dark mud
+ gRgh = mix(gRgh, max(gRgh * .5, .36), rw); gRgh = mix(gRgh, .03, pud);
+ vec2 rp = vec2(0.); if (pud > .01 && uRainNow > .02) rp = clamp(ripples(vWXZ * 2.6, uRipT) * uRainNow, -1., 1.);
+ gNrm = mix(gNrm, vec3(.5 + rp * .5, 1.), pud);`;
+const surfNormal = sh => {   // the surface maps' normal and roughness replaced by gNrm / gRgh (the chunks are still #includes here)
+  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'gNrm'))
+    .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'vec4(gRgh)')); };
+function roadWet(sh) {   // gravel and mud roads soak and puddle with the bare ground they lie on
+  Object.assign(sh.uniforms, { uRainWet: RAIN_WET, uRainNow: RAIN_NOW, uRipT: RAIN_T });
+  sh.vertexShader = 'varying vec3 vWN; varying vec2 vWXZ;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vWXZ = (modelMatrix * vec4(position, 1.)).xz;');
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; uniform float uRainWet, uRainNow, uRipT;
+${RIPPLE_GLSL}
+` + sh.fragmentShader.replace('#include <map_fragment>', `float wB = 1., rk = 0., dry = 1.;
+ vec4 sampledDiffuseColor = texture2D(map, vMapUv); vec3 gNrm = texture2D(normalMap, vNormalMapUv).xyz; float gRgh = texture2D(roughnessMap, vRoughnessMapUv).g;
+${RAIN_GLSL}
+ diffuseColor *= sampledDiffuseColor;`);
+  surfNormal(sh);
+}
 function groundBlend(sh) {   // three layers by the vegetation mask (terrain.js vegMask): pine-needle duff under the trees, worn dry grass in clearings, the bare scan on roads, pads and shores; rock on steep ground
   sh.uniforms.gaD = { value: GROUND.d }; sh.uniforms.gaN = { value: GROUND.n }; sh.uniforms.vegM = { value: GROUND.m }; sh.uniforms.watL = { value: GROUND.w };
   sh.uniforms.uHole = HOLE_U;   // openings over bunker stairs and hatches (world rects)
   sh.uniforms.uCaveA = CAVE_U.a; sh.uniforms.uCaveB = CAVE_U.b;   // cave mouths cut in the quarry faces
   sh.uniforms.uCvA = CV_U.a; sh.uniforms.uCvB = CV_U.b; sh.uniforms.uTrS = TRENCH_U; sh.uniforms.uRainWet = RAIN_WET; sh.uniforms.uRainNow = RAIN_NOW; sh.uniforms.uRipT = RAIN_T;
-  sh.vertexShader = 'uniform sampler2D vegM, watL; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vVeg = texture2D(vegM, (vWXZ + 500.) / 1000.).r; vWet = texture2D(watL, (vWXZ + 500.) / 1000.).r - vWY;');   // vWet: water level over this point (linear over a triangle: exact per pixel)
-  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vWY, vWet; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4]; uniform float uRainWet, uRainNow, uRipT;
+  sh.vertexShader = 'uniform sampler2D vegM, watL; varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vRoof, vWY, vWet;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vWN = normalize(mat3(modelMatrix) * objectNormal); vec4 wp4 = modelMatrix * vec4(position, 1.); vWXZ = wp4.xz; vWY = wp4.y; vec2 vm2 = texture2D(vegM, (vWXZ + 500.) / 1000.).rg; vVeg = vm2.r; vRoof = vm2.g; vWet = texture2D(watL, (vWXZ + 500.) / 1000.).r - vWY;');   // vWet: water level over this point (linear over a triangle: exact per pixel)
+  sh.fragmentShader = `varying vec3 vWN; varying vec2 vWXZ; varying float vVeg, vRoof, vWY, vWet; uniform sampler2D gaD, gaN; uniform vec4 uHole[8], uCvA[4], uCvB[4]; uniform float uRainWet, uRainNow, uRipT;
 ${RIPPLE_GLSL}
 ${CAVE_GLSL}
 ${TRENCH_GLSL}
@@ -160,21 +187,10 @@ vec3 gaNrm(vec2 uv, float k, out float r) { return gaN3(gaS(gaN, uv, k), r); }
  sampledDiffuseColor.rgb *= .78 + .44 * gn;
  float gWet = vWet > -50. ? smoothstep(-.5, -.04, vWet + (gn - .5) * .18) : 0.;   // the bank soaked to ~0.4 m over the water, ragged; under it all wet
  sampledDiffuseColor.rgb *= 1. - .48 * gWet; gRgh = mix(gRgh, gRgh * .3, gWet);   // water fills the pores: darker, glossy
- // rain (weather.js): the ground soaks unevenly (open, bare and packed ground first, then the litter), wet soil and
- // stone go darker and satin, never mirror-like; standing water collects only on near-flat ground in the low patches,
- // first in the ruts and pits of bare ground, spreading as it keeps raining, with a wet dark rim; rain rings in it
- float fl = smoothstep(.975, .995, normalize(vWN).y), patchy = texture2D(map, vWXZ * .013 + .71).g;
- float soak = smoothstep(.15 + .5 * patchy * (1. - wB), .65 + .35 * patchy * (1. - wB), uRainWet);   // bare ground first, duff and grass later
- float rw = soak * (1. - .35 * rk);
- float pit = .62 * pdNoise(vWXZ / 9.) + .38 * pdNoise(vWXZ / 2.7 + 17.), lev = (.17 + .13 * smoothstep(.35, 1., uRainWet)) - .1 * (1. - wB);   // dips in metres; the water level rises with the soaking (bare ground ~10 %, litter ~2 %)
- float pud = fl * (1. - rk) * smoothstep(lev, lev - .012, pit) * smoothstep(.35, .6, uRainWet), rim = fl * (1. - rk) * smoothstep(lev + .04, lev, pit) * soak;
- sampledDiffuseColor.rgb *= 1. - .34 * rw - .1 * rim - .12 * pud;   // water in the pores darkens; a puddle is clear water over the dark mud
- gRgh = mix(gRgh, max(gRgh * .5, .36), rw); gRgh = mix(gRgh, .03, pud);
- vec2 rp = vec2(0.); if (pud > .01 && uRainNow > .02) rp = clamp(ripples(vWXZ * 2.6, uRipT) * uRainNow, -1., 1.);
- gNrm = mix(gNrm, vec3(.5 + rp * .5, 1.), pud);
- diffuseColor *= sampledDiffuseColor;`)
-    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'gNrm'))   // (the chunks are still #includes here)
-    .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )', 'vec4(gRgh)'));
+ float dry = 1. - smoothstep(.3, .7, vRoof);   // under a roof no rain falls
+${RAIN_GLSL}
+ diffuseColor *= sampledDiffuseColor;`);
+  surfNormal(sh);
 }
 // Weathering for everything built in code: walls are never one clean colour. Mud splashed up the base
 // (ragged, ~0.4-0.8 m), dark rain streaks running down, and broad uneven grime, all in world space so
@@ -391,8 +407,8 @@ export function buildWorld(scene) {
   const mats = {};
   Object.assign(GROUND, { d: tex('assets/tex/groundatlas_d.jpg'), n: tex('assets/tex/groundatlas_n.jpg', false), m: vegMask(), w: waterLevelMap() });
   mats.ground = psx(pbr('ground', { color: 0x9a9a9a, n: 1.3 }), 0, 0, groundBlend, 'ground');
-  mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }));
-  mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }));
+  mats.road = psx(pbr('gravel', { color: 0xa09c94, n: 1.2 }), 0, 0, roadWet, 'roadwet');
+  mats.track = psx(pbr('mud', { color: 0x8a8680, n: 1.2 }), 0, 0, roadWet, 'roadwet');
   for (const m of [mats.road, mats.track]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // the surface wins where a ground fold comes within a few cm
   mats.water = psx(waterMaterial(), 0, 0, waterPatch(false), 'water');   // lake and pools: wind ripples (water.js)
   mats.stream = psx(waterMaterial(), 0, 0, waterPatch(true), 'stream');   // the creek: ripples carried by the current
@@ -432,6 +448,15 @@ export function buildWorld(scene) {
   function treesNear(x, z, r, out) {
     out.length = 0;
     for (let i = Math.floor((x - r) / GRID); i <= Math.floor((x + r) / GRID); i++) for (let j = Math.floor((z - r) / GRID); j <= Math.floor((z + r) / GRID); j++) { const l = cellsOf.get(key(i, j)); if (l) for (const c of l) out.push(c); }
+    return out;
+  }
+
+  // fallen trunks as capsules (two axis ends, radius) in the same kind of grid, under every cell they cross: stepped over (main.js floorAt), stop rounds (weapons.js)
+  const logCells = new Map(), gridOf = v => Math.floor(v / GRID);
+  const addLog = l => { const n = Math.ceil(Math.hypot(l.bx - l.ax, l.bz - l.az) * 2); for (let i = 0, last = -1; i <= n; i++) { const t = i / n, k = key(gridOf(l.ax + (l.bx - l.ax) * t), gridOf(l.az + (l.bz - l.az) * t)); if (k !== last) { const c = logCells.get(k) || logCells.set(k, []).get(k); if (!c.includes(l)) c.push(l); last = k; } } };
+  function logsNear(x, z, r, out) {   // a log lying across cells may come twice
+    out.length = 0;
+    for (let i = gridOf(x - r); i <= gridOf(x + r); i++) for (let j = gridOf(z - r); j <= gridOf(z + r); j++) { const l = logCells.get(key(i, j)); if (l) for (const c of l) out.push(c); }
     return out;
   }
 
@@ -506,6 +531,7 @@ export function buildWorld(scene) {
     q.setFromEuler(_e.set(Math.PI / 2 - Math.atan2(y1 - y0, Lr), yaw, 0, 'YXZ')).multiply(_q2.setFromAxisAngle(yAx, a));   // laid along the line, rolled about its own axis
     m4.compose(pv.set(fx, y0 + r0 * .6, fz), q, sv.set(sr, sr, sr));
     trunksS.bm.setMatrixAt(trunksS.bm.addInstance(trunksS.ids[ki]), m4); crownsS.bm.setMatrixAt(crownsS.bm.addInstance(crownsS.ids[ki]), m4);
+    addLog({ ax: fx, ay: y0 + r0 * .6, az: fz, bx: fx + (tx - fx) * .8, by: y0 + r0 * .6 + (y1 - y0) * .8, bz: fz + (tz - fz) * .8, r: r0 * .6 });   // the thin top end gives way
   }
   const sapId = crowns.ids[crowns.ids.length - 1];
   for (const [x, z, s, a] of saps) {
@@ -521,6 +547,7 @@ export function buildWorld(scene) {
     if (Math.abs(hm - (h0 + h1) / 2) > .35) continue;   // a hump or a hollow under the middle: it would hang or sink
     q.setFromEuler(_e.set(0, a, Math.atan2(h1 - h0, 7), 'YXZ')); m4.compose(pv.set(x, (h0 + h1) / 2 + .2, z), q, sv.set(1, 1, 1));
     logs.bm.setMatrixAt(logs.bm.addInstance(logs.ids[0]), m4); n++;
+    const ym = (h0 + h1) / 2 + .2, k = 3.5 / Math.hypot(3.5, (h1 - h0) / 2); addLog({ ax: x - dx * k, ay: ym - (h1 - h0) / 2 * k, az: z - dz * k, bx: x + dx * k, by: ym + (h1 - h0) / 2 * k, bz: z + dz * k, r: .24 });
   }
   // LOD and range: detailed crowns within 45 m, cards to the fog's end, nothing past it
   const LOD_NEAR = 45;
@@ -540,7 +567,7 @@ export function buildWorld(scene) {
     streamer(batch([twigG], mats.litter, 121 * 11, false), 11, .3, 1.8, 303, 1),
   ];
   updateLod(0, 0);
-  return { colliders, treesNear, solids, updateLod, trees: [trunks.bm, crowns.bm, logs.bm, ...(nSnap ? [trunksS.bm, crownsS.bm] : [])] };   // trees: shadow casters (shadows.js)
+  return { colliders, treesNear, logsNear, solids, updateLod, trees: [trunks.bm, crowns.bm, logs.bm, ...(nSnap ? [trunksS.bm, crownsS.bm] : [])] };   // trees: shadow casters (shadows.js)
 }
 
 function streamer(B, per, sMin, sMax, seed, twig, open = 0, shade = 1) {   // share kept in clearings (open: weeds grow back thicker in the light; never on roads, pads or water) and under the trees (shade)
