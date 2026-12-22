@@ -25,10 +25,11 @@ const ang = a => Math.atan2(Math.sin(a), Math.cos(a));
 const norm = s => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
 const _trees = [];
 
-export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair }) {
+export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, treesNear, lair, walls }) {
   const C = { x: lair[0] + 30, z: lair[1], h: 0, yaw: 0, spd: 0, pose: 0, mode: 'rest', t: 30, tgt: -1, goal: new THREE.Vector2(lair[0] + 30, lair[1]), ring: 70, arc: 0, rushD: 0,
     evSeen: 0, hits: [], stagger: 0, act: 0, actN: 0, ready: false,
-    ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0, scrT: 0, scrN: 0, spotAt: {} };
+    ph: 'run', phT: 8, head: 0, leap: null, hops: 0, denseT: 0, leapCd: 0, scrT: 0, scrN: 0, spotAt: {},
+    wall: false, wallCk: 0, wallT: 0, wallN: 0, wallK: 0, wsw: 1 };
   let ms0 = 0;   // own clock (s) for cool-downs
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root); root.visible = false;
   let mixer = null, A = {}, walkV = 1.7, eyeMesh = null, one = null, crackT = 10, creakT = 3, sendT = 0, thinkT = 0, rx = null, lastAct = 0, lastPose = 0, lastScr = 0, tilt = 0, runV = 7, wDur = 1, rDur = 1, rOff = 0, gait = 0, vYaw = 0, yawV = 0, bank = 0, landT = 0, rxT = 0;
@@ -90,16 +91,27 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
   const ppl = [];
   function players() {
     ppl.length = 0;
-    ppl.push({ slot: net.slot, x: P.x, z: P.z, yaw: P.yaw, crouch: P.eye < 1.3 || P.crouch, spd: P.spd, dead: body.dead, flash: P.flash, hurt: body.bloodFrac?.() < .8 });
-    for (const a of avatars.list.values()) if (a.buf.length) ppl.push({ slot: a.slot, x: a.pos.x, z: a.pos.z, yaw: a.root.rotation.y - Math.PI, crouch: a.eye < 1.3, spd: a.buf[a.buf.length - 1][9] || 0, dead: a.dead, flash: a.light?.intensity > 0, hurt: false });
+    ppl.push({ slot: net.slot, x: P.x, y: P.y, z: P.z, yaw: P.yaw, crouch: P.eye < 1.3 || P.crouch, spd: P.spd, dead: body.dead, flash: P.flash, hurt: body.bloodFrac?.() < .8 });
+    for (const a of avatars.list.values()) if (a.buf.length) ppl.push({ slot: a.slot, x: a.pos.x, y: a.pos.y, z: a.pos.z, yaw: a.root.rotation.y - Math.PI, crouch: a.eye < 1.3, spd: a.buf[a.buf.length - 1][9] || 0, dead: a.dead, flash: a.light?.intensity > 0, hurt: false });
     return ppl;
   }
   const facing = (p, x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1; return (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / d; };   // 1 = looking straight at it
+  // in its sight and reach: not underground, no higher than it can grab, no wall or floor between its chest and theirs
+  const buried = p => p.y - heightAt(p.x, p.z) < -2;
+  const open = p => !buried(p) && p.y - heightAt(p.x, p.z) < 4.5 && !(walls?.(C.x, heightAt(C.x, C.z) + C.h + 2.5, C.z, p.x, p.y + 1.2, p.z) > 0);
   const near = (p, list, r) => list.filter(q => q !== p && !q.dead && Math.hypot(q.x - p.x, q.z - p.z) < r).length;
   const set = (m, t) => { C.mode = m; C.t = t; };
   const goTo = (x, z) => C.goal.set(THREE.MathUtils.clamp(x, -LIM, LIM), THREE.MathUtils.clamp(z, -LIM, LIM));
   const running = () => C.mode === 'roam' || C.mode === 'track' || C.mode === 'flee';
-  function flee(fromX, fromZ) { const a = Math.atan2(C.x - fromX, C.z - fromZ) + rnd(-.6, .6); goTo(C.x + Math.sin(a) * 1000, C.z + Math.cos(a) * 1000); set('flee', 90); C.tgt = -1; C.ph = 'run'; C.phT = rnd(10, 18); }
+  function flee(fromX, fromZ) {   // straight away from it, turned until there is room to run before the map's edge
+    const a0 = Math.atan2(C.x - fromX, C.z - fromZ) + rnd(-.6, .6), M = LIM - 40;
+    for (let k = 0; k < 12; k++) {
+      const a = a0 + (k & 1 ? 1 : -1) * ((k + 1) >> 1) * .5;
+      C.goal.set(THREE.MathUtils.clamp(C.x + Math.sin(a) * 1000, -M, M), THREE.MathUtils.clamp(C.z + Math.cos(a) * 1000, -M, M));
+      if (Math.hypot(C.goal.x - C.x, C.goal.y - C.z) > 200) break;
+    }
+    set('flee', 90); C.tgt = -1; C.ph = 'run'; C.phT = rnd(10, 18);
+  }
 
   function think(dt, ms) {
     const t = ms / 1000;
@@ -115,7 +127,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     for (const e of EVENTS) C.evSeen = Math.max(C.evSeen, e.t);
     while (C.hits.length && t - C.hits[0] > 10) C.hits.shift();
     if (C.hits.length >= 3 && C.mode !== 'flee') { flee(C.hx, C.hz); C.hits.length = 0; return; }   // sustained fire on it
-    const seen = alive.find(p => Math.hypot(p.x - C.x, p.z - C.z) < seenRange(p, WEATHER.vis, C.x, C.z) * 1.4);
+    const seen = alive.find(p => Math.hypot(p.x - C.x, p.z - C.z) < seenRange(p, WEATHER.vis, C.x, C.z) * 1.4 && open(p));
     const m = C.mode;
     if (m === 'rest' || m === 'flee') { if (C.t <= 0) set(m === 'flee' ? 'rest' : 'roam', m === 'flee' ? rnd(40, 120) : 90); if (m === 'rest' && seen) { set('stalk', rnd(90, 300)); spot(seen, t); } return; }
     if (m === 'roam' || m === 'track') {
@@ -137,6 +149,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (C.t <= 0) { if (weak) set('approach', 60); else { set('roam', 60); C.tgt = -1; } }
       return;
     }
+    if (buried(tgt)) { set('stalk', rnd(60, 180)); return; }   // gone underground: it waits about up here
     if (m === 'approach') {
       if (faced && d > 30) { set('stalk', rnd(60, 180)); C.ring = rnd(60, 110); return; }   // seen coming: back off and wait
       goTo(tgt.x, tgt.z);
@@ -145,7 +158,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     }
     if (m === 'rush') {
       goTo(tgt.x, tgt.z);
-      if (d < REACH && !one) strike(tgt);
+      if (d < REACH && !one && open(tgt)) strike(tgt);
       else if (C.rushD > 250 || C.t <= 0) { set('stalk', rnd(120, 300)); C.ring = rnd(80, 110); }
     }
   }
@@ -155,7 +168,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
   function strike(p) { C.act = Math.random() < .5 ? 1 : 2; C.actN++; C.blow = { slot: p.slot, at: .45 }; }
   function land() {
     const b = C.blow; C.blow = null; const p = players().find(q => q.slot === b.slot);
-    if (p && !p.dead && Math.hypot(p.x - C.x, p.z - C.z) < REACH + 1) { if (p.slot === net.slot) body.hit('thorax', 220); else net.hit(p.slot, PARTS.indexOf('thorax'), 220); }
+    if (p && !p.dead && Math.hypot(p.x - C.x, p.z - C.z) < REACH + 1 && open(p)) { if (p.slot === net.slot) body.hit('thorax', 220); else net.hit(p.slot, PARTS.indexOf('thorax'), 220); }
     flee(C.x - Math.sin(C.yaw), C.z - Math.cos(C.yaw));
   }
   // a round from anyone (host only): a vertical capsule around the trunk; returns true on a hit
@@ -223,9 +236,10 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
   function roamStep(dt) {
     C.phT -= dt;
     if (C.ph === 'run') {
+      if (C.mode === 'flee' && Math.hypot(C.goal.x - C.x, C.goal.y - C.z) < 25) { set('rest', rnd(40, 120)); return 0; }   // far enough
       if (C.mode !== 'roam') C.head = Math.atan2(C.goal.x - C.x, C.goal.y - C.z);
       if (C.mode === 'track' && C.goal.distanceTo({ x: C.x, y: C.z }) < 8) C.phT = Math.min(C.phT, 0);
-      if ((Math.abs(C.x) > LIM - 15 || Math.abs(C.z) > LIM - 15) && Math.cos(C.head - Math.atan2(-C.x, -C.z)) < 0) C.phT = 0;
+      if (C.mode === 'roam' && (Math.abs(C.x) > LIM - 15 || Math.abs(C.z) > LIM - 15) && Math.cos(C.head - Math.atan2(-C.x, -C.z)) < 0) C.phT = 0;
       if ((C.denseT -= dt) <= 0) {   // the densest stands (well above the forest's ~5 tall trunks within 7 m): sometimes up into them
         C.denseT = 1;
         let n = 0; for (const c of treesNear(C.x, C.z, 7, _trees)) if (c.cb !== 99 && treeH(c) >= 8 && Math.hypot(c.x - C.x, c.z - C.z) < 7) n++;
@@ -240,6 +254,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
     return 0;
   }
 
+  const wallAt = (a, r) => { const y = heightAt(C.x, C.z) + 1.5; return walls?.(C.x, y, C.z, C.x + Math.sin(a) * r, y, C.z + Math.cos(a) * r) > 0; };   // a building within r m that way
   // movement: speed by mode; turning is quick, the walk clip plays at the speed it really goes
   function move(dt) {
     C.t -= dt; C.stagger -= dt; ms0 += dt;
@@ -265,10 +280,22 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (near < 9) { if (!C.sw) C.sw = sd > 0 ? 1 : -1; want = want + C.sw * (.6 + .6 * (1 - near / 6)); }   // keeps to one side until past it
       else C.sw = 0;
     }
+    // buildings stop it: it digs in, turns until the way is clear and keeps that heading for a second before it goes for its goal again
+    if (v === 0) C.wall = false;
+    else if ((C.wallCk -= dt) <= 0) {
+      C.wallCk = .1; const hit = wallAt(C.yaw, 1.5 + C.spd * .1);
+      C.wallN = C.wallN < 0 || hit ? C.wallN + .1 : Math.max(0, C.wallN - .03);
+      if (C.wallN > 4) C.wallN = -2;   // shut in on every side: it breaks out
+      C.wall = hit && C.wallN >= 0;
+      if (C.wall) { if (C.wallK <= 0) C.wsw = wallAt(C.yaw + 1, 3) ? -1 : wallAt(C.yaw - 1, 3) ? 1 : Math.sin(want - C.yaw) < 0 ? -1 : 1; C.wallT = 1; C.wallK = 4; }   // round the open side, and the same side until it is past
+    }
+    C.wallK -= dt;
+    if (C.wallT > 0) { C.wallT -= dt; want = C.wall ? C.yaw + C.wsw * 1.2 : C.yaw; }
     const turn = ang(want - C.yaw), tr = C.ph === 'turn' || C.mode === 'rush' || C.scrT > 0 ? 7 : running() ? 3.5 : 1.2;
     yawV += (THREE.MathUtils.clamp(turn * 5, -tr, tr) - yawV) * Math.min(1, dt * 9);   // turn rate builds and settles, no whip
     C.yaw += THREE.MathUtils.clamp(yawV * dt, -Math.abs(turn), Math.abs(turn));
     C.spd += (v * Math.max(running() && C.ph === 'run' ? .8 : 0, Math.cos(turn)) - C.spd) * Math.min(1, dt * (v > C.spd ? 2.5 : 3.5));   // digs in and stops
+    if (C.wall) C.spd = 0;
     let nx = C.x + Math.sin(C.yaw) * C.spd * dt, nz = C.z + Math.cos(C.yaw) * C.spd * dt;
     for (const c of treesNear(nx, nz, 2, _trees)) {   // slips past the trunks
       const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + .5;
@@ -309,7 +336,7 @@ export function makeCreature({ scene, net, audio, P, avatars, body, heightAt, tr
       if (C.act === 3) audio.beast?.('hit', { x: C.x, y: g + C.h + 2.5, z: C.z }, 0);
     }
     root.visible = Math.hypot(P.x - C.x, P.z - C.z) < 180;   // past the eyes' reach (160 m) nothing of it shows: no skinning, no shadow
-    if (root.visible) mixer.update(dt);
+    if (root.visible || one) mixer.update(dt);   // a blow or flinch plays out even where the host cannot see it: the damage and the next blow wait on the clip
     // eyes: when its head is turned toward you, and always while it screams
     const dx = P.x - C.x, dz = P.z - C.z, dd = Math.hypot(dx, dz) || 1;
     if (eyeMesh) eyeMesh.visible = scr || ((Math.sin(C.yaw) * dx + Math.cos(C.yaw) * dz) / dd > .7 && dd < 160);

@@ -285,7 +285,7 @@ export function makeBuild(o) {
     const sh = PIECES[t].deck || (t === 'roof' ? 'sq' : null);
     if (!q && (t === 'floor' || t === 'floorTri' || t === 'platform')) {   // free: a new building where you aim, turned with R
       const r = Math.round(o.P.yaw / (Math.PI / 12)) * Math.PI / 12 + B.rot * Math.PI / 12, [, hi] = groundSpan(sh, p.x, p.z, r);
-      q = { x: p.x, z: p.z, r, y: hi + (t === 'platform' ? 2.4 : .55), free: true };
+      q = { x: p.x, z: p.z, r, y: hi + (t === 'platform' ? 2.4 : .42), free: true };   // a deck a step up from the highest ground (main.js STEP .45), its sleepers just clear of it
     }
     if (!q) return { t, ok: false, why: t === 'door' ? 'A door goes in a doorway' : t === 'stairs' ? 'Stairs go on a floor' : high(t) ? 'Needs walls under it' : isEdge(t) ? 'Walls go on the edge of a floor' : 'Nowhere to put it', x: p.x, y: p.y, z: p.z, r: 0 };
     q = { ...q, t, ok: true, why: '' };
@@ -319,12 +319,12 @@ export function makeBuild(o) {
   if (o.touch) Object.assign(bar.style, { bottom: 'auto', top: 'calc(92px + env(safe-area-inset-top, 0px))', maxWidth: '94vw', width: 'max-content', boxSizing: 'border-box', whiteSpace: 'pre-wrap' });   // phones: over the buttons, wrapped to the screen
   document.body.appendChild(bar);
   const costText = t => Object.entries(PIECES[t].cost).map(([id, n]) => `${n} ${id}`).join(' ');
-  const has = id => o.surv.count(id);
+  const has = id => o.surv.count(id), short = t => `Not enough: needs ${costText(t)}. Boards and iron sheets can lie piled beside you (drop them within 4 m)`;
   function drawBar() {
     if (!B.on || o.xr()) { bar.style.display = 'none'; return; }
     const t = ORDER[B.piece], lab = i => { const j = (i + ORDER.length) % ORDER.length; return `${j < 9 ? j + 1 + ' ' : ''}${PIECES[ORDER[j]].n}`; };
     const line = o.touch ? `[ ${PIECES[t].n.toUpperCase()} ]  then ${PIECES[ORDER[(B.piece + 1) % ORDER.length]].n}` : `‹ ${lab(B.piece - 2)}   ${lab(B.piece - 1)}   [ ${lab(B.piece).toUpperCase()} ]   ${lab(B.piece + 1)}   ${lab(B.piece + 2)} ›`;
-    bar.textContent = `${line}\nneeds ${costText(t)}  ·  you carry ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\n${o.touch ? 'REMOVE takes down your own piece' : 'click build · wheel / Q / 1-9 piece · R turn · X take down yours · H done'}`;
+    bar.textContent = `${line}\nneeds ${costText(t)}  ·  ${o.touch ? 'carried + near' : 'carried + piled within 4 m'}: ${has('boards')} boards, ${has('nails')} nails, ${has('sheet')} iron sheets\n${o.touch ? 'REMOVE takes down your own piece' : 'click build · wheel / Q / 1-9 piece · R turn · X take down yours · H done'}`;
     bar.style.display = 'block';
   }
   B.toggle = () => {
@@ -339,12 +339,12 @@ export function makeBuild(o) {
     if (PIECES[ORDER[B.piece]].thing) {   // furniture goes to things.js
       const q = o.things.preview(ORDER[B.piece], B.rot); if (!q) return;
       if (!q.ok) { o.msg(q.why); o.audio.mech('dry'); return; }
-      if (!o.surv.consume(PIECES[q.k].cost)) { o.msg(`Not enough: ${costText(q.k)}`); o.audio.mech('dry'); return; }
+      if (!o.surv.consume(PIECES[q.k].cost)) { o.msg(short(q.k), 5); o.audio.mech('dry'); return; }
       o.things.put(q); drawBar(); return;
     }
     const q = plan(ORDER[B.piece]); if (!q) return;
     if (!q.ok) { o.msg(q.why); o.audio.mech('dry'); return; }
-    const t = q.t; if (!o.surv.consume(PIECES[t].cost)) { o.msg(`Not enough: ${costText(t)}`); o.audio.mech('dry'); return; }
+    const t = q.t; if (!o.surv.consume(PIECES[t].cost)) { o.msg(short(t), 5); o.audio.mech('dry'); return; }
     send({ op: 'bput', t, x: +q.x.toFixed(3), y: +q.y.toFixed(3), z: +q.z.toFixed(3), r: +q.r.toFixed(4), u: Date.now() % 1e9 * 1e3 + (Math.random() * 1e3 | 0), own: PID });
     o.audio.mech('hit'); drawBar();
   };

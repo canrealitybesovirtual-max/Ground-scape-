@@ -76,7 +76,7 @@ export function makeBody() {
   B.fall = v => { if (v > 6.5) { const d = (v - 6.5) ** 2 * 3.5; B.hit('legL', d); B.hit('legR', d); } };   // ~3 m drop hurts, ~6 m breaks legs
   // treatment with an item: returns what happened, or null when it would do nothing (the item is kept)
   B.treat = id => {
-    const heavy = B.bleeds.find(b => b.rate === HEAVY), light = B.bleeds.find(b => b.rate === LIGHT);
+    const heavy = B.bleeds.find(b => b.rate === HEAVY), light = B.bleeds.find(b => b.rate <= LIGHT);   // a light bleed's rate falls as it clots
     if (id === 'dressing') { if (heavy) { heavy.rate = LIGHT; return 'Arterial bleed packed down'; } if (light) { B.bleeds.splice(B.bleeds.indexOf(light), 1); return 'Bleeding stopped'; } return null; }
     if (id === 'tourniquet') { const h = B.bleeds.find(b => b.rate === HEAVY && /arm|leg/.test(b.part)); if (!h) return null; B.bleeds.splice(B.bleeds.indexOf(h), 1); return 'Tourniquet on: arterial bleed stopped'; }
     if (id === 'splint') { const p = ['legL', 'legR', 'armL', 'armR'].find(p => B.hp[p] <= 0); if (!p) return null; B.hp[p] = 1; if (/leg/.test(p)) B.splint = true; return 'Broken limb splinted'; }

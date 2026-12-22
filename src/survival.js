@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { MAP } from './mapdata.js';
 import { SITES } from './sites.js';
 import { ITEMS, BOXES, rng, rollBox, place, itemKg, KIT } from './items.js';
-import { psx, gltfMat } from './world.js';
+import { gltfMat } from './world.js';
 import { CRATES } from './crates.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -15,7 +15,6 @@ export const GRIDS = [{ g: 'rig', n: 'Chest rig', w: 4, h: 2 }, { g: 'pk', n: 'P
 const takes = (G, inv, it) => !!ITEMS[it.id].carry === !!G.carry && (!G.carry || !inv.some(i => i.g === G.g));
 // container models (assets/models, restyled CC0 scans; ASSETS.md) at real size, scale where the scan is off
 const BOX_GLB = { crate: 1, bag: 1, cabinet: .75, medbox: 1, milbox: 1, safe: 1, armory: 1, generator: 1 };
-const BOX_SIZE = { crate: [.8, .6, .6], bag: [.31, .4, .29], cabinet: [.6, 1.4, .45], medbox: [.55, .7, .3], milbox: [1.1, .45, .55], safe: [.63, 1.02, .62], armory: [1.5, 1.6, .5], pile: [.5, .1, .5], body: [.5, .3, 1.75] };
 const REFILL_MIN = 20, NEAR_M = 60, PILE_MIN = 30, BODY_MIN = 20, SAVE_S = 15;   // loot respawn, nobody within, despawn times
 const WORLD_KEY = 'gs.world.v1', ME_KEY = 'gs.me.v1', GEN_TANK = 60, GEN_BURN = 1.8;
 
@@ -53,7 +52,16 @@ export function makeSurvival(o) {
   const S = { seed: 0, boxes: [], byId: new Map(), inv: [], on: false, alive: true, uid: 1, gen: false, battery: 100, dyn: [] };
   const statics = siteBoxes(o.floorY);
   dressBoxes(scene, statics, o.floorY);
-  const dynMat = psx(new THREE.MeshLambertMaterial({ color: 0x3a3436 }));
+  // dropped piles are the scanned backpack, bodies the scanned person who died (avatars.js); filled in when the model has loaded
+  let bagGlb = null;
+  const bagLoaded = new GLTFLoader().loadAsync('assets/models/bag.glb').then(g => { g.scene.traverse(n => { if (n.isMesh) n.material = gltfMat(n.material); }); bagGlb = g.scene; });
+  const undress = b => { scene.remove(b.mesh); b.mesh.traverse(n => n.skeleton?.dispose()); };   // geometry and materials are shared
+  function dynMesh(b, ry) {
+    b.mesh = new THREE.Group(); b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.set(0, ry, 0, 'YXZ'); scene.add(b.mesh);
+    if (b.kind === 'body' && Math.abs(b.y - o.heightAt(b.x, b.z)) < .2) { const c = .8 * Math.cos(ry), s = .8 * Math.sin(ry); b.mesh.rotation.x = Math.atan2(o.heightAt(b.x - s, b.z - c) - o.heightAt(b.x + s, b.z + c), 1.6); }   // lies along the slope
+    const fill = () => { const m = b.kind === 'body' ? o.avatars.corpse() : bagGlb?.clone(); if (m) b.mesh.add(m); return !!m; };
+    if (!fill()) (b.kind === 'body' ? o.avatars.loaded : bagLoaded).then(fill);
+  }
   // the flare: a fixed green light, always in the scene (no shader recompiles), plus its glowing star
   const flareLight = new THREE.PointLight(0x7dff8a, 0, 0, 2); scene.add(flareLight);
   const flareSpr = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xbfffc0, fog: false, blending: THREE.AdditiveBlending, depthWrite: false })); flareSpr.visible = false; scene.add(flareSpr);
@@ -66,7 +74,7 @@ export function makeSurvival(o) {
 
   // ---- the world: the host loads its save (or makes a new one) and sends it to everyone who joins
   function load(w) {
-    for (const b of S.boxes) if (b.mesh) { scene.remove(b.mesh); b.mesh.geometry.dispose(); }
+    for (const b of S.boxes) if (b.mesh) undress(b);
     const byK = new Map((w.boxes || []).filter(b => b.k).map(b => [b.k, b]));   // an old save has no names: by line number
     S.seed = w.seed; S.gen = !!w.gen; S.dyn = []; S.on = true;
     S.genF = Number.isFinite(w.genF) ? w.genF : 4 + rng(w.seed ^ 0x9e37)() * 8;   // diesel left in the yard set's tank when it was abandoned: 4-12 l
@@ -124,10 +132,16 @@ export function makeSurvival(o) {
   const removeItem = it => { const i = S.inv.indexOf(it); if (i >= 0) S.inv.splice(i, 1); };
   S.weight = () => S.inv.reduce((a, it) => a + itemKg(it), 0);
   S.has = id => S.inv.some(it => it.id === id);
-  S.count = id => S.inv.filter(it => it.id === id).length;
-  S.consume = cost => {   // building: take the materials from the gear, all or nothing
+  // bulky things (boards, iron sheets) are carried one at a time: what lies dropped within 4 m counts and is used too
+  const nearPiles = id => ITEMS[id].carry ? S.boxes.filter(b => b.kind === 'pile' && Math.hypot(b.x - o.P.x, b.z - o.P.z) < 4 && Math.abs(b.y - o.P.y) < 2).flatMap(b => b.items.filter(it => it.id === id).map(it => ({ b, it }))) : [];
+  S.count = id => S.inv.filter(it => it.id === id).length + nearPiles(id).length;
+  S.consume = cost => {   // building: take the materials from the gear and the piles beside you, all or nothing
     for (const id in cost) if (S.count(id) < cost[id]) return false;
-    for (const id in cost) for (let k = 0; k < cost[id]; k++) removeItem(S.inv.find(it => it.id === id));
+    for (const id in cost) for (let k = 0; k < cost[id]; k++) {
+      const own = S.inv.find(it => it.id === id); if (own) { removeItem(own); continue; }
+      const { b, it } = nearPiles(id)[0], m = { op: 'take', c: b.c, u: it.u, by: -1 };   // by nobody: used up
+      if (net.role === 'join') { apply(m); net.rsend(m); } else send(m);   // a joiner takes it at once, so the next one found is another
+    }
     o.dirty(); return true;
   };
   S.remove = it => { removeItem(it); o.dirty(); };   // placed in the world (things.js)
@@ -161,7 +175,7 @@ export function makeSurvival(o) {
   S.put = (b, it) => { removeItem(it); send({ op: 'put', c: b.c, it: pack(it), by: net.slot }); };
   function drop(items, kind = 'pile') {   // a pile (or your body) on the ground that everyone can see and loot
     const P = o.P, f = kind === 'pile' ? .6 : 0;
-    send({ op: 'box', c: nextU(), kind, x: P.x - Math.sin(P.yaw) * f, y: P.y, z: P.z - Math.cos(P.yaw) * f, items: items.map(pack), exp: Date.now() + (kind === 'body' ? BODY_MIN : PILE_MIN) * 6e4 });
+    send({ op: 'box', c: nextU(), kind, x: P.x - Math.sin(P.yaw) * f, y: P.y, z: P.z - Math.cos(P.yaw) * f, ry: +(kind === 'body' ? P.yaw + Math.PI : P.yaw).toFixed(2), items: items.map(pack), exp: Date.now() + (kind === 'body' ? BODY_MIN : PILE_MIN) * 6e4 });
   }
   S.dropItem = it => { removeItem(it); drop([it]); };
   const pack = it => ({ u: it.u, id: it.id, n: it.n });
@@ -179,7 +193,7 @@ export function makeSurvival(o) {
     if (m.op === 'box') {
       if (S.byId.has(m.c)) return;
       const b = { c: m.c, kind: m.kind, x: m.x, y: m.y, z: m.z, items: m.items.map(it => ({ ...it })), seen: 0, dyn: true, exp: m.exp };
-      const [w, h, d] = BOX_SIZE[m.kind]; b.mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), dynMat); b.mesh.position.set(m.x, m.y + h / 2, m.z); scene.add(b.mesh);
+      dynMesh(b, m.ry || 0);
       layout(b); S.boxes.push(b); S.byId.set(b.c, b); S.dyn.push(m); return;
     }
     if (m.op === 'del') { const b = S.byId.get(m.c); if (b?.dyn) removeBox(b); return; }
@@ -190,7 +204,7 @@ export function makeSurvival(o) {
       if (m.k === 'flare') launchFlare(m);
     }
   }
-  function removeBox(b) { scene.remove(b.mesh); b.mesh.geometry.dispose(); S.boxes.splice(S.boxes.indexOf(b), 1); S.byId.delete(b.c); S.dyn = S.dyn.filter(d => d.c !== b.c); }
+  function removeBox(b) { undress(b); S.boxes.splice(S.boxes.indexOf(b), 1); S.byId.delete(b.c); S.dyn = S.dyn.filter(d => d.c !== b.c); }
   // network: requests reach the host; the host applies and tells everyone (a take only if the item is still there)
   S.onNet = (m, from) => {
     if (!okMsg(m)) return;
@@ -206,7 +220,7 @@ export function makeSurvival(o) {
     if (!m || typeof m.op !== 'string') return false;
     if (m.op === 'take') return num(m.c) && num(m.u) && num(m.by);
     if (m.op === 'put') return num(m.c) && okIt(m.it);
-    if (m.op === 'box') return num(m.c) && BOXES[m.kind] && num(m.x) && num(m.y) && num(m.z) && Array.isArray(m.items) && m.items.length < 80 && m.items.every(okIt);
+    if (m.op === 'box') return num(m.c) && BOXES[m.kind] && num(m.x) && num(m.y) && num(m.z) && (m.ry == null || num(m.ry)) && Array.isArray(m.items) && m.items.length < 80 && m.items.every(okIt);
     if (m.op === 'del') return num(m.c);
     if (m.op === 'refill') return num(m.c) && num(m.gen);
     if (m.op === 'genf') return num(m.f);
