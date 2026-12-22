@@ -161,7 +161,7 @@ function moveBody(dx, dz, dt) {
   const [nx, nz] = collide(P.x + mx, P.z + mz), d = Math.hypot(nx - P.x, nz - P.z), g1 = groundAt(nx, nz, P.y), rise = g1 - groundAt(P.x, P.z, P.y);
   if (!(d > 1e-4 && rise > .05 + d * MAX_SLOPE && g1 > P.y + .1)) { P.x = nx; P.z = nz; }
   const fl = floorAt(P.x, P.z, P.y, near);
-  if (fl >= P.y - .02) { P.y = fl; P.vy = 0; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) { body.fall(-P.vy); P.vy = 0; } }
+  if (fl >= P.y - .02) { P.y = fl; P.vy = 0; P.woke = false; } else { P.vy -= 9.81 * dt; P.y = Math.max(fl, P.y + P.vy * dt); if (P.y === fl) { if (!P.woke) body.fall(-P.vy); P.vy = 0; P.woke = false; } }
 }
 
 // --- player (real speeds: walk 1.4 m/s, jog 3.5, crouch 0.8; eye 1.68 m, crouched 1.05 m)
@@ -228,6 +228,7 @@ const floorY = (x, z, y = heightAt(x, z) + .2) => floorAt(x, z, y - STEP, nearSo
 const survOpt = { scene, camera, audio, body, net, P, heightAt, floorY, msg, avatars, wind: WIND,
   emit: (k, x, y, z) => emit(k, x, y, z, net.hostTime(), net.slot), dirty: () => { if (ui) ui.dirty = true; },
   onSpawn: fresh => {   // placed in the world: freshly woken, or back where you left
+    P.woke = !fresh;   // a saved place whose ground has been reshaped since: the first drop onto it breaks no legs
     ui?.hide(); deadEl.style.display = 'none'; ownX = P.x; ownZ = P.z; P.flash = true; TORCH.at = 'left';
     if (renderer.xr.isPresenting) { rig.position.set(P.x, P.y, P.z); rig.rotation.y = P.yaw; }
     if (fresh) msg('You wake up in the cold. Find light, ammunition, something to eat.', 6);
