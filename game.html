@@ -1501,6 +1501,11 @@ KITS.add({ no: '02', name: 'Kannai subway entrance', probe: [-156, -110, 4], mak
   k.box(-162.2, -160.9, -126.6, -119.6, .8, 1.55, brick, M3(0, [52, 44, 34])); k.box(-161.62, -161.46, -127.35, -124.5, 2.85, 6.04, navy, navy, true); k.face([-161.46, -124.5], [-161.46, -127.35]).sign(0, 2.85, 2.87, 6.02, .006, 'board', 1); k.box(-161.6, -161.46, -127.95, -127.38, 3.3, 6.04, M3(0, [196, 30, 40]), undefined, true); k.face([-161.46, -127.38], [-161.46, -127.95]).sign(0, .57, 3.3, 6.02, .006, 'banner', 1); for (const v of [-124.9, -126, -127.2]) k.box(-161.64, -161.5, v - .07, v + .07, .9, 2.9, cream);
   k.box(-163.2, -162.85, -132.8, -127.6, .8, 6.45, brick, step); k.box(-162.85, -161.2, -132.8, -128, .8, 2.5, brick, M3(0, [52, 44, 34]));
 } });
+/* Small pieces that belong to finished buildings and survey shells of the west side. They are made with kit 78, because the finished kits carry baked lists (hidden faces, fine light) that only fit their own number of pieces. */
+const patchesWest = k => {
+  const paint = M3(0, [244, 245, 243]);
+  k.face([-137.87, -133.33], [-137.16, -121.96]).side(0, -1.02, -.64, .6, 5.33, true, paint); // 03: closes the slot between the end pier and the wall of the station stair
+};
 /* 3 · LIST EAST BLD. (1963, formerly Yokohama Daiichi Yuraku Building), menswear shop on the cut corner. Band heights, columns, shopfronts, signs and the
    ground-floor recesses measured on four street photos refitted to this building's own corners; rear, east end and roof plant completed from the same 3.3 m storeys. */
 KITS.add({ no: '03', name: 'List East corner', replaces: ['bldg_91aeae96-9dc7-40e4-a1f8-95ed51caeb15'], probe: [-131, -97, 7], make(k) {
@@ -7890,6 +7895,7 @@ const EDGE78 = {"D":219.0,"e":{"W":{"runs":[[-219.0,-191.5],[-169.0,-157.5],[-13
    Walking stops at the fence: the fence is solid, and a hold keeps the walker inside it (flying is free). */
 const EDGE = { lamps: [], lim: {} }; window.EDGE_ = EDGE;
 KITS.add({ no: '78', name: 'Edge closure', make(k) {
+  patchesWest(k);
   const D = EDGE78.D;
   /* a parked vehicle the closure line would run through: the bay stays empty (its contact shadow goes with it); checked whenever the vehicles are laid out, so those placed by later files count too */
   if (typeof CARS !== 'undefined' && !CARS.edged) { CARS.edged = true; const f0 = CARS.flush; CARS.flush = function () { const gone = new Set(); this.list = this.list.filter(c => { const [L, , W] = VEH58[c.type.replace('+', '')].size, a = c.yaw * PI / 180, du = sin(a), dv = -cos(a); for (const i of [-1, 1]) for (const j of [-1, 1]) { const u = c.u + du * L / 2 * i - dv * W / 2 * j, v = c.v + dv * L / 2 * i + du * W / 2 * j; if (max(abs(u), abs(v)) > D - .35) { gone.add(c.u + ',' + c.v); return false; } } return true; }); this.blobs = this.blobs.filter(b => !gone.has(b[0] + ',' + b[1])); return f0.call(this); }; }
