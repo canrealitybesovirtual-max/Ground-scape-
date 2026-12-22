@@ -7111,9 +7111,9 @@ KITS.add({ no: '61', name: 'Odori Park', build() {
   // lawn, its kerb, strip before the end wall
   const green = [...arc(16, 126.7, 53.3, 8), [9.55, 41.2], [-9.55, 41.2]]; L.poly(green, grass, { yf: lawn, cell: 2.4 }); L.poly([[-9.7, 41.2], [9.7, 41.2], [9.7, 42.5], [-9.7, 42.5]], grey);
   // tree strips
-  const strip = [[16.8, 42.3], [16.8, -11.6], ...arc(20.5, -34.6, -42, 2), [17, -16.6], [21.9, -14.8], [21.9, 42.9]]; for (const f of [p => p, flip]) L.poly(f(strip), cover, { yf: bed, cell: 2.6 });
+  const strip = [[16.8, 42.3], [16.8, -11.6], ...arc(20.5, -34.6, -42, 2), [17, -16.6], [21.9, -14.8], [21.9, 42.5]]; /* the planting ends under the end wall */ for (const f of [p => p, flip]) L.poly(f(strip), cover, { yf: bed, cell: 2.6 });
   // strip behind the end wall, up to the pavement laid by the streets
-  L.poly([[-21.9, 42.5], [22.1, 42.5], [22, 43.1], [-21.7, 45.2]], walk);
+  L.poly([[-21.9, 42.5], [22.1, 42.5], [22, 43.1], [-21.7, 45.2]], walk); { const e = x => 43.1 + (22 - x) * .04805, h = [[8.9, -.072], [19, -.036], [20, -.048], [21, -.08], [22, -.116]]; L.skirt([[22, 43.1], [8, e(8)]], walk, .15); L.poly([[22, 43.1], [8, e(8)], [8, e(8) + .3], [22, 43.4]], walk, { over: true, cell: 1, yf: (x, y) => path(x, e(x)) + tab(h, x) - (y - e(x)) * .03 }); } /* the step down to the pavement and, just under it, the floor of the slit and the notch between the two */
   // rings and spokes of pale stone
   for (const [r, w] of [[4.6, .22], [6.3, .3], [9.9, .3], [13.4, .3]]) { T.ring(0, 0, r, r + w, -59.5, 239.5, white, { yf: () => G + .008, over: true }); T.ring(0, 0, r, r + w, -120.5, -59.5, white, { yf: (x, y) => ramp(x, y) + .008, over: true }); } T.ring(0, 0, 16.9, 17.2, -120.5, -59.5, white, { yf: (x, y) => ramp(x, y) + .008, over: true });
   for (let i = 0; i < 16; i++) { const a = i * 22.5 + 11.25, q = a > 180 ? a - 360 : a; if (abs(q - 90) < 44) continue; const c = cos(a * D), s = sin(a * D), w = .19, rm = abs(q + 90) < 30, r1 = abs(q) < 20 || abs(q) > 160 ? 16.6 : rm ? 20.3 : 17, yf = rm ? (x, y) => ramp(x, y) + .012 : () => G + .012; for (let j = 0; j < 4; j++) { const a0 = 6.6 + (r1 - 6.6) * j / 4, b0 = 6.6 + (r1 - 6.6) * (j + 1) / 4, P = [[a0, -w], [b0, -w], [b0, w], [a0, w]].map(([r, t]) => [r * c - t * s, r * s + t * c]); T.tri([P[0], P[1], P[2]], grey, yf, true); T.tri([P[0], P[2], P[3]], grey, yf, true); } }
@@ -7136,7 +7136,7 @@ KITS.add({ no: '61', name: 'Odori Park', build() {
   for (const x of [-15.45, 15.45]) Q.box(x - .5, x + .5, -14.55, -13.3, 1.2, G + .5, stone, stone, 0);
   // seat walls round the tree strips, street kerb, lawn kerb, end wall
   const inn = [[16.8, 42.2], [16.8, -2], [16.8, -11.4], ...arc(20.4, -34.6, -42, 2)]; Q.kerb([...inn].reverse(), stone, { w: -.36, h: .42, yf: (x, y) => y < 4 ? G : path(x, y) }); Q.kerb(flip(inn), stone, { w: -.36, h: .42, yf: (x, y) => y < 4 ? G : path(x, y) });
-  for (const [P, h] of [[[[21.9, 42.9], [21.9, 28], [21.9, 14], [21.9, 0], [21.9, -14.9], [17, -16.7]], sE], [[[-17, -16.7], [-21.9, -14.9], [-21.9, 0], [-21.9, 14], [-21.9, 28], [-21.9, 42.9]], sW]]) Q.kerb(P, M3(1, [150, 146, 138], .9, .3), { w: .18, h: .34, d: .7, yf: (x, y) => h(y) });
+  for (const [P, h] of [[[[21.9, 42.6], [21.9, 28], [21.9, 14], [21.9, 0], [21.9, -14.9], [17, -16.7]], sE], [[[-17, -16.7], [-21.9, -14.9], [-21.9, 0], [-21.9, 14], [-21.9, 28], [-21.9, 42.6]], sW]]) Q.kerb(P, M3(1, [150, 146, 138], .9, .3), { w: .18, h: .34, d: .7, yf: (x, y) => h(y) });
   Q.kerb([...green.slice(0, 9), [9.55, 28], [9.55, 41.2], [-9.55, 41.2], [-9.55, 28]], stone, { w: -.14, h: .1, d: .3, closed: true, yf: (x, y) => path(x, y) + .04 });
   for (const [a, b] of [[-21.9, -16.8], [-9.7, 9.7], [16.8, 22]]) Q.box(a, b, 42.3, 42.66, -.2, .46, stone, stone, 1.93); for (const x of [-9.95, 9.95, -16.55, 16.55]) Q.box(x - .25, x + .25, 42.2, 42.76, -.2, .66, stone, stone, 1.93);
   for (const x of [-15.5, -14, -12.5, -11, 11, 12.5, 14, 15.5]) { Q.cyl(x, 43.05, .055, 0, .82, M3(0, [74, 68, 62]), 7); Q.cyl(x, 43.05, .058, .66, .72, M3(0, [196, 194, 186]), 7, false); }
