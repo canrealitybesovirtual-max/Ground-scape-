@@ -1505,6 +1505,7 @@ KITS.add({ no: '02', name: 'Kannai subway entrance', probe: [-156, -110, 4], mak
 const patchesWest = k => {
   const paint = M3(0, [244, 245, 243]);
   k.face([-137.87, -133.33], [-137.16, -121.96]).side(0, -1.02, -.64, .6, 5.33, true, paint); // 03: closes the slot between the end pier and the wall of the station stair
+  { const a = [4.568, 1.965, -8.225], b = [4.582, 2.018, -8.225], c = [4.64, 2.039, -8.226], m = M3(0, [196, 199, 199]); k.tube(a, b, .031, m, 6); k.tube(b, c, .031, m, 6); } // alley rail south of 50: the bend between its first post and the top rail, missing in the survey
   { // the two brick entrances to the underground mall came from the survey without their stairs: the paving is open here and a flight leads down to a lowered shutter, as at the subway entrance (02). Top step corner to corner, first nosing, paving height at both ends of it
     const step = M3(1, [122, 118, 112], .6, .35), alu = M3(0, [188, 190, 190]), nose = M3(0, [214, 186, 92]), blister = M3(0, [206, 168, 48]), sh = M3(4, [150, 153, 154], .09), h = 17 * .165, U = [[0, 0], [2.8, 0], [2.8, .3], [0, .3]];
     for (const [p, q, d0, yp, yq] of [[[-129.85, 90.6], [-129.07, 87.83], -2.68, 1.139, 1.169], [[-164.57, 8.57], [-167.44, 7.91], -1.35, 1.429, 1.445]]) {
