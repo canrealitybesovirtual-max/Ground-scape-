@@ -8898,7 +8898,7 @@ const SHOP = {
       for (const c of C) for (const e of c.I) if (e.de > c.I[0].de + .01) for (let n = 0; n < 3; n++) V.setUint8(e.t.p + 40 + n, Math.max(V.getUint8(e.t.p + 40 + n), V.getUint8(c.I[0].t.p + 40 + n) * (top ? .85 : .55)));
       if (touch && (top || g.ax)) for (const e of on) if (top || V.getUint8(e.t.p + 3) < 3) V.setUint8(e.t.p + 3, 0); if (touch && !top) continue; // phones: full depth only where it is seen
       const ends = []; for (const [c, dir] of [[C[0], -1], [C[C.length - 1], 1]]) { let free = dir < 0 ? c.al - c.w / 2 - g.a : g.b - c.al - c.w / 2, k = 0; const w = c.w + .004; while (free > w + .012 && k < 4) { k++; free -= w; ends.push({ al: c.al + dir * k * w, w: c.w, k: c.k, I: c.I, copy: true }); } }
-      for (const c of [...C, ...ends]) { if (c.copy) for (const e of c.I) put(e.t, g, c.al, e.de, 1); const de = c.I[c.I.length - 1].de, B = c.I.filter(e => e.de > de - .01), d = B[0].t.d + .004; for (let k = 1; k <= (top ? 14 : 2) && de + k * d + d / 2 < g.D; k++) for (const e of B) put(e.t, g, c.al, de + k * d, Math.pow(.95, k), true); }
+      for (const c of [...C, ...ends]) { if (c.copy) for (const e of c.I) put(e.t, g, c.al, e.de, 1); const de = c.I[c.I.length - 1].de, B = c.I.filter(e => e.de > de - .01), d = B[0].t.d + .004; for (let k = 1; k <= (top ? touch && J.parts['i_' + J.shapes[V.getUint8(B[0].t.p)][0]][1] > 200 ? 3 : 14 : 2) && de + k * d + d / 2 < g.D; k++) for (const e of B) put(e.t, g, c.al, de + k * d, Math.pow(.95, k), true); }
       C.push(...ends); C.sort((a, b) => a.al - b.al);
     }
     const out = new Uint8Array(l + add.length * 48); out.set(new Uint8Array(r.B, o, l)); add.forEach((b, i) => out.set(b, l + i * 48)); return out;
