@@ -468,8 +468,8 @@ void sharp(int t,vec2 q,vec2 s,vec3 N,float cd,float k,inout vec3 alb,inout vec3
   else{ // grain of layer 9, folded inside the part without cracks
     vec2 a=t==0||t==6?vec2(.30,.62):t==3?vec2(.34,.55):t==7?vec2(.42,.16):t==4?vec2(.34,.42):t==10?vec2(.17,.34):t==9?vec2(.08,.16):vec2(.10,.14);float z=t==7||t==9?.62:1.;
     vec2 r=(p+.03*sin(p.yx*vec2(5.3,4.1)))/(vec2(.40,.62)*z);float e=max(.0021,cd*.0011)/z;
-    float h=texture(uSurf,vec3(.18+.32*abs(fract(r.x)*2.-1.),r.y,9.)).g*4.44;
-    ${TOUCH ? 'vec2 px=dFdx(p),py=dFdy(p);float D=px.x*py.y-px.y*py.x,hx=dFdx(h),hy=dFdy(h);sl=clamp(-dot(vec2(hx*py.y-hy*px.y,hy*px.x-hx*py.x),d)/(abs(D)<1e-9?1e-9:D)*e,-1.,1.)*a.y;' : 'vec2 u=r+d*e/vec2(.40,.62);sl=clamp(h-texture(uSurf,vec3(.18+.32*abs(fract(u.x)*2.-1.),u.y,9.)).g*4.44,-1.,1.)*a.y;'}
+    float h=texture(uSurf,vec3(.18+.32*abs(fract(r.x)*2.-1.),r.y,9.)${TOUCH ? ',1.1' : ''}).g*4.44;${TOUCH ? ' /* a little softer than the pixels: the relief below comes from neighbouring pixels, and grain as fine as those is only noise that crawls as you move */' : ''}
+    ${TOUCH ? 'vec2 px=dFdx(p),py=dFdy(p);float D=px.x*py.y-px.y*py.x,hx=dFdx(h),hy=dFdy(h);sl=clamp(-dot(vec2(hx*py.y-hy*px.y,hy*px.x-hx*py.x),d)/(abs(D)<1e-9?1e-9:D)*e,-1.,1.)*a.y*.8;' : 'vec2 u=r+d*e/vec2(.40,.62);sl=clamp(h-texture(uSurf,vec3(.18+.32*abs(fract(u.x)*2.-1.),u.y,9.)).g*4.44,-1.,1.)*a.y;'}
     c=mix(1.,min(h,1.7),a.x);if(t==3)c*=1.-.45*smoothstep(.42,.2,h);
     if(t==1||t==4||t==7){vec2 g=q/s;if(t!=7)g.x+=.5*mod(floor(g.y),2.);vec2 f=fract(g)-.5,e1=fwidth(q)+1e-5,j=(.5-abs(f))*s,o=(1.-smoothstep(vec2(0.),max(vec2(.0035),e1*1.4),j-(t==7?.004:.006)))*min(j/e1,1.);sl+=dot(sign(f)*o,d)*(t==7?.3:.6)+(h21(floor(g)+5.)-.5)*(t==1?.16:.06);}
   }
