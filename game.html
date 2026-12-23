@@ -4650,7 +4650,7 @@ KITS.add({ no: '31d', name: 'Kannai north concourse, stairs and lifts', probe: [
   const fr = STN.frame(k, [-88.64, 35.65], [.979, .202]), { wz, wx, hz, box, q, sz, sx, lamp, rod } = fr, M = STN.M;
   const F0 = 1.84, PF = 10.3, CH = 4.75, CV = 4.95;
   const floor = M3(1, [196, 193, 186], .6, .6), band = M3(1, [132, 134, 136], .6, .6), ceil = M3(2, [236, 236, 232], .2, 2.4), white = M3(2, [228, 228, 224], 1.2, 2.4), whiteW = M3(2, [232, 232, 228], 1.8, 3),
-    base = M3(0, [74, 76, 78]), ribG = M3(7, [168, 170, 170], .09), blue = M3(2, [30, 62, 168], 1.2, 2.4), green = M3(0, [22, 132, 74]), red = M3(0, [196, 46, 40]), bluP = M3(0, [36, 110, 200]), grnP = M3(0, [40, 150, 80]);
+    base = M3(0, [74, 76, 78]), ribG = M3(7, [168, 170, 170], .09), blue = M3(2, [34, 94, 172], 1.2, 2.4), green = M3(0, [22, 132, 74]), red = M3(0, [196, 46, 40]), bluP = M3(0, [36, 110, 200]), grnP = M3(0, [40, 150, 80]);
   // ── floors ──
   hz(-19.85, -14.87, -2.85, 8.95, F0, floor); hz(-14.87, 13, -9.45, 9.45, F0, floor); hz(-2.5, 2.0, -13.95, -9.45, F0, floor); hz(7.5, 12.5, 9.45, 13.7, F0, floor);
   hz(-14.87, -13.9, -2.85, 4.6, F0 + .003, band); /* dark band under the gates */
@@ -4749,7 +4749,7 @@ KITS.add({ no: '31d', name: 'Kannai north concourse, stairs and lifts', probe: [
     for (const z of [-4, 4]) rod([-11, CH - .12, z], [-11, CH, z], .03, M.steel); }
   // ── platform level: the tower walls rebuilt with their openings (31 keeps its old flat walls folded) ──
   { const pw = (A, B, ys, holes) => { /* A to B with the platform on the face's +d side; holes [s0, s1, height] */
-      const f = k.face(A, B), L = f.L, y0 = ys[0], yT = ys[1], bl = M3(2, [32, 64, 170], 1.25, 1.85), wt = M3(2, [232, 232, 228], 1.25, 1.2), cut = [[0, 0], ...holes.map(h => [h[0], h[1]]), [L, L]];
+      const f = k.face(A, B), L = f.L, y0 = ys[0], yT = ys[1], bl = M3(2, [36, 97, 174], 1.25, 1.85), wt = M3(2, [232, 232, 228], 1.25, 1.2), cut = [[0, 0], ...holes.map(h => [h[0], h[1]]), [L, L]];
       for (let i = 0; i < cut.length - 1; i++) { const a = cut[i][1], b = cut[i + 1][0]; if (b - a < .01) continue; f.rect(a, b, y0, y0 + 1.85, .08, bl); f.rect(a, b, y0 + 1.85, yT, .08, wt); f.rect(a, b, y0, yT, -.08, whiteW); f.box(a, b, y0, y0 + .08, .08, .1, base, { top: false }); }
       for (const [a, b, hh] of holes) { f.rect(a, b, y0 + hh, yT, .08, wt); f.rect(a, b, y0 + hh, yT, -.08, whiteW); f.level(a, b, -.08, .08, y0 + hh, false, M.alu); f.side(a, -.08, .08, y0, y0 + hh, true, M.alu); f.side(b, -.08, .08, y0, y0 + hh, false, M.alu); f.level(a, b, -.1, .1, y0 + .004, true, M.land); }
       return f; };
@@ -4773,7 +4773,7 @@ KITS.add({ no: '31e', name: 'Kannai south concourse and stairs', probe: [100, 58
   const fr = STN.frame(k, [83, 57], [.9995, .036]), { wz, wx, hz, box, q, sz, sx, lamp, rod } = fr, M = STN.M;
   const F0 = 2.86, PF = 10.3, CH = 5.4;
   const floor = M3(1, [204, 200, 192], .6, .6), ceil = M3(2, [236, 236, 232], .2, 2.4), white = M3(2, [230, 230, 226], 1.2, 2.4), base = M3(0, [74, 76, 78]),
-    blue = M3(2, [30, 58, 160], 1.5, 2.4), ribG = M3(7, [168, 170, 170], .09), bluP = M3(0, [36, 110, 200]), grnP = M3(0, [40, 150, 80]), red = M3(0, [196, 46, 40]);
+    blue = M3(2, [34, 88, 164], 1.5, 2.4), ribG = M3(7, [168, 170, 170], .09), bluP = M3(0, [36, 110, 200]), grnP = M3(0, [40, 150, 80]), red = M3(0, [196, 46, 40]);
   const XG = 22.85, ZN = -7.75, ZS = 10.4;
   // ── floor, tactile lines, ceiling, lamps ──
   hz(-.6, XG, ZN, ZS, F0, floor); q([XG, F0, ZN], [22.91, F0, ZN], [23.3, F0, ZS], [XG, F0, ZS], [0, 1, 0], floor); /* to the gate wall's slanted line, where the hall floor begins */
@@ -4845,7 +4845,7 @@ KITS.add({ no: '31f', name: 'Kannai platform fittings', probe: [0, 40, 12], make
   const X = ST.map(s => { const { c, t } = walk(s); let w = walk(max(0, s - 3)).t, x = walk(min(total, s + 3)).t, a = [(w[0] + x[0]) / 2, (w[1] + x[1]) / 2], l = hypot(...a); a = a.map(v => v / l); const n = [-a[1], a[0]]; return { c, t: a, n, no: hit(NO, c, n), ni: hit(NI, c, n), si: hit(SI, c, n), so: hit(SO, c, n) }; });
   const yNO = [[-113, 13.75], [-100, 14], [-60, 14.5], [-20, 14.6], [0, 14.6], [20, 14.45], [40, 14.3], [57, 14.1], [66, 14.1]], yNI = [[-113, 15.1], [-80, 15.5], [-50, 15.8], [-25, 16], [-8, 15.9], [20, 15.65], [40, 15.4], [62, 15.1]], ySO = [[-113, 14.5], [-90, 14.3], [-72, 14.1], [-45, 13.9], [-25, 13.9], [0, 14], [15, 14.1], [35, 14.3], [60, 14.5]], ySI = [[-113, 15.5], [-90, 15.2], [-45, 15], [-20, 14.9], [0, 15], [20, 15.2], [45, 15.4], [63, 15.4]];
   const RAIL = 9.25, PF = 10.3, west = i => i < 4, high = i => X[i].c[0] > -63;
-  const M = STN.M, blueW = M3(2, [30, 60, 168], 1.25, 1.65), blueC = M3(0, [34, 66, 170]), red = M3(0, [204, 40, 36]), wht = M3(0, [236, 236, 232]), dk = M3(0, [40, 42, 45]), seat = M3(0, [64, 120, 196]), frame = M3(0, [150, 154, 158]);
+  const M = STN.M, blueW = M3(2, [34, 91, 172], 1.25, 1.65), blueC = M3(0, [38, 100, 174]), red = M3(0, [204, 40, 36]), wht = M3(0, [236, 236, 232]), dk = M3(0, [40, 42, 45]), seat = M3(0, [64, 120, 196]), frame = M3(0, [150, 154, 158]);
   const hidN = um => (um > -99.5 && um < -92) || (um > -79.5 && um < -62), hidS = um => (um > -99.5 && um < -93) || (um > -78 && um < -57);
   const yS = i => high(i) ? 11.95 : 11.2;
   for (const N of [1, 0]) for (let i = 0; i < 40; i++) {
