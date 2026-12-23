@@ -8828,9 +8828,9 @@ Object.assign(foliage, { mat: LEAF.mat,
 /* ───────────────────────── Rooms you can walk into ─────────────────────────
    A finished interior made by scripts/<room>/build.py with scripts/roomkit: fixtures with path-traced light on every corner point, goods as instances, glass, sliding doors, one reflection picture taken inside the room. */
 const ROOMGL = {
-  v: `attribute vec4 l;attribute vec4 c;varying vec3 vP,vN,vC,vL;varying vec2 vT;flat varying float vK,vG,vE;
+  v: `attribute vec4 l;attribute vec4 c;varying vec3 vP,vN,vC,vL,vQ;varying vec2 vT;flat varying float vK,vG,vE,vS;uniform vec4 uShop;
 #ifdef GOODS
-attribute vec3 iP,iS;attribute vec2 iR;attribute vec4 iA,iB,iC,l2;attribute float k;uniform float uG;
+attribute vec3 iP,iS;attribute vec2 iR;attribute vec4 iA,iB,iC,l2;attribute float k;uniform float uG,uS;
 #else
 attribute vec4 p4;attribute vec4 n4;uniform vec3 uC;uniform float uQ;
 #endif
@@ -8839,19 +8839,25 @@ void main(){
 #ifdef GOODS
  float a=cos(iR.x),b=sin(iR.x),d=cos(iR.y),e=sin(iR.y);mat3 M=mat3(a,b,0.,-b*d,a*d,e,b*e,-a*e,d);vec3 q=position;vP=M*(q*iS)+iP;vec3 n=normalize(normal/iS);vN=M*n;vG=uG;vE=0.;int s=int(k+.5);
  vec4 r=s==1?iB:iA;vT=s==3?t:r.xy+t*r.zw;vK=s==2?20.:21.;vC=s==2||s==3?pow(iC.rgb,vec3(2.2)):vec3(1.);
- vec3 L=mix(l2.rgb*l2.rgb,l.rgb*l.rgb,clamp(q.z,0.,1.))*4.;vL=L*(.5+.5*clamp(-n.y,0.,1.)+.22*clamp(n.z,-1.,1.))*mix(.62,1.,smoothstep(-.1,.25,q.z));
+ vec3 L=mix(l2.rgb*l2.rgb,l.rgb*l.rgb,clamp(q.z,0.,1.))*4.;vL=L*(.5+.5*clamp(-n.y,0.,1.)+.22*clamp(n.z,-1.,1.))*mix(.62,1.,smoothstep(-.1,.25,q.z));vQ=vec3(q.xy*iS.xy,q.z);vS=uS+fract(iP.x*7.13+iP.y*3.7)*.5;if(uS>.5&&uS<2.&&(s==2||q.z>.94||q.z<.035)){vK=3.;vC=vec3(.93,.94,.95);}
 #else
- vP=p4.xyz*uQ+uC;vN=n4.xyz;vK=n4.w*127.;vG=p4.w*.001;vT=t;vC=pow(c.rgb,vec3(2.2));vE=c.a;vL=l.rgb*l.rgb*4.;
+ vP=p4.xyz*uQ+uC;vN=n4.xyz;vK=n4.w*127.;vG=p4.w*.001;vT=t;vC=pow(c.rgb,vec3(2.2));vE=c.a;vL=l.rgb*l.rgb*4.;vQ=vec3(0.);vS=0.;
 #endif
+ if(vP.y<uShop.y)vL*=uShop.x*vec3(.93,1.,1.06);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(vP,1.);}`,
-  f: `precision highp sampler2DArray;uniform sampler2D uA;uniform sampler2DArray uM;uniform samplerCube uEnv;uniform vec3 uMin,uMax,uPc,uCam;uniform float uHdr,uDim;
-varying vec3 vP,vN,vC,vL;varying vec2 vT;flat varying float vK,vG,vE;
+  f: `precision highp sampler2DArray;uniform sampler2D uA;uniform sampler2DArray uM;uniform samplerCube uEnv;uniform vec3 uMin,uMax,uPc,uCam;uniform float uHdr,uDim;uniform vec4 uShop;
+varying vec3 vP,vN,vC,vL,vQ;varying vec2 vT;flat varying float vK,vG,vE,vS;
 vec3 room(vec3 p,vec3 r,float lod){vec3 t=max((uMin-p)/r,(uMax-p)/r);float d=max(min(min(t.x,t.y),t.z),0.);vec3 q=p+r*d-uPc;return textureLod(uEnv,vec3(q.x,q.z,-q.y),lod).rgb;}
-void main(){int k=int(vK+.5);vec3 V=normalize(uCam-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;vec3 a=vC;
- if(k<20)a*=texture(uM,vec3(vT,float(k))).rgb;else if(k==21)a*=texture2D(uA,vT).rgb;
- vec3 c;if(k==22)c=a*vE*7.;else{float nv=max(dot(N,V),0.),metal=k==3?1.:0.,ro=1.-vG;vec3 F0=mix(vec3(k==0?.075:.045),a*.75,metal),F=F0+(max(vec3(1.-ro),F0)-F0)*pow(1.-nv,5.);
-  vec3 R=reflect(-V,N);c=a*vL*(1.-metal*.55)+(uHdr>.5?vec3(0.):room(vP,R,1.+ro*6.)*F*smoothstep(.16,.5,vG)*min(1.,.35+dot(vL,vec3(.3))));c+=a*vE*2.2;}
- c*=uDim;if(uHdr>.5){gl_FragColor=vec4(c,1.);return;}c=1.-exp(-c*1.22);gl_FragColor=vec4(c,1.);
+void main(){int k=int(vK+.5);vec3 V=normalize(uCam-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;vec3 a=vC;float cl=floor(vS),sd=fract(vS)*40.,gl=vG,lo=1.+(1.-vG)*6.;
+ if(cl>1.5&&uHdr<.5){ /* film: soft folds, sharper towards the crimped ends; lids and wraps nearly flat */
+  vec3 T=normalize(vec3(N.y,-N.x,0.)+vec3(1e-4,0.,0.)),B=cross(N,T);float z=vQ.z,x=vQ.x+vQ.y*.6,e=smoothstep(.62,1.,z)+smoothstep(.34,0.,z),f=cl<2.5?1.:cl<3.5?.55:.28;vec2 w=vec2(x*62.+2.2*sin(z*9.+sd)+sd,z*11.+1.7*sin(x*46.+sd));
+  vec2 g=vec2((.10+.30*e)*sin(w.x+1.3*sin(w.y))+.13*sin(w.x*2.3-w.y*1.9+sd),.12*sin(w.y*1.7+w.x*.8)+.09*sin(w.y*3.1-w.x*1.4));N=normalize(N+(T*g.x+B*g.y)*f);lo=cl<2.5?2.6:cl<3.5?2.2:1.8;gl=1.;}
+ else if(cl>.5&&uHdr<.5){lo=k==3?3.2:2.4;gl=1.;}
+  if(k<20)a*=texture(uM,vec3(vT,float(k))).rgb;else if(k==21)a*=texture2D(uA,vT).rgb;
+ vec3 c;if(k==22)c=a*vE*7.;else{float nv=max(dot(N,V),0.),metal=k==3?1.:0.,ro=1.-gl;if(cl>.5&&cl<1.5&&k!=3)a=mix(a,a*a*1.25,.55);vec3 F0=mix(vec3(k==0?.075:cl>1.5?.06:cl>.5?.05:.045)+(cl>.5&&cl<1.5&&k!=3?a*.28:vec3(0.)),a*.75,metal),F=F0+(max(vec3(1.-ro),F0)-F0)*pow(1.-nv,5.);
+  vec3 R=reflect(-V,N);c=a*vL*(1.-metal*.55)+(uHdr>.5?vec3(0.):room(vP,R,lo)*F*smoothstep(.16,.5,gl)*min(1.,.35+dot(vL,vec3(.3))));c+=a*vE*2.2;
+  if(cl>.5&&cl<1.5&&vP.y<uShop.y&&uHdr<.5){float q=max(dot(normalize(R.xy+vec2(1e-4)),vec2(.80,.6)),0.),p=max(dot(normalize(R.xy+vec2(1e-4)),vec2(-.80,.6)),0.);c+=.55*(pow(q,90.)+pow(p,90.))*(vec3(.12)+a*.55)*vL*(1.-abs(R.z));}}
+ c*=uDim;if(uHdr>.5){gl_FragColor=vec4(c,1.);return;}c=1.-exp(-c*(1.22+uShop.w));if(uShop.z>0.){vec3 h=sqrt(c);h=mix(h,h*h*(3.-2.*h),uShop.z);c=h*h;}gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
 }`,
   gv: `attribute float s;varying vec3 vP,vN;varying float vS;void main(){vP=position;vN=normal;vS=s;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -8871,7 +8877,7 @@ const SHOP = {
     const J = r.J, [o, l] = J.parts.sv, V = new DataView(r.B, o, l), q = 1 / (J.q || 5000), S = []; let last = -9, g = null;
     for (let i = 0, p = 0; p < l; i++, p += 28) {
       if (V.getInt8(p + 11) !== 21) continue; const u = V.getFloat32(p + 12, true) * J.atlas[0], v = V.getFloat32(p + 16, true) * J.atlas[1]; if (v < 3627) continue; let k = 211; while (k < 220 && !(u > J.cells[k][0] - 1 && u < J.cells[k][0] + J.cells[k][2] + 1 && v > J.cells[k][1] - 1 && v < J.cells[k][1] + J.cells[k][3] + 1)) k++; if (k > 219) continue;
-      V.setInt8(p + 11, 20); [[243, 196, 28], [18, 146, 78], [226, 228, 228]][(k - 211) % 3].forEach((c, n) => V.setUint8(p + 20 + n, c)); if (v > J.cells[k][1] + 10) continue; // lower edge
+      V.setInt8(p + 11, 20); [[214, 216, 213], [18, 146, 78], [226, 228, 228]][(k - 211) % 3].forEach((c, n) => V.setUint8(p + 20 + n, c)); if (v > J.cells[k][1] + 10) continue; // lower edge
       const P = [0, 1, 2].map(n => V.getInt16(p + n * 2, true) * q + J.c[n]), ax = Math.abs(V.getInt8(p + 8)) > 90 ? 1 : 0, L = [24, 25, 26].map(n => V.getUint8(p + n) / 255), a = P[ax];
       if (i === last + 1 && g && g.ax === ax) { g.L.push([a, ...L]); g.a = Math.min(g.a, a); g.b = Math.max(g.b, a); } else S.push(g = { ax, s: Math.sign(V.getInt8(p + 8 + 1 - ax)), c: P[1 - ax], z: P[2], a, b: a, L: [[a, ...L]], h: [.046, .048, .034][(k - 211) % 3] }); last = i;
     }
@@ -8898,10 +8904,10 @@ const SHOP = {
   },
   cards(r, touch) {
     const N = new Map(this.T.split(' ').reduce((a, s) => { const m = /^(\w+):(.*?):(\d+)(\*?)$/.exec(a.pend ? a.pend + ' ' + s : s); if (m) { a.push([m[1], m]); a.pend = ''; } else a.pend = a.pend ? a.pend + ' ' + s : s; return a; }, [])), use = new Map(), Q = [];
-    for (const g of r.rails) { let G = null; const L = []; for (const c of g.cols) { const k = String(c.k); if (!N.has(k)) { G = null; continue; } if (G && G.k === k && c.al - G.b < c.w + .12) { G.b = c.al; continue; } L.push(G = { k, a: c.al, b: c.al }); } let x = g.a - .01; const h = g.h - .007, w = h * 2; for (const e of L) { const m = Math.min(Math.max((e.a + e.b) / 2, x + w / 2 + .003), g.b - w / 2 - .004); if (m - w / 2 < x) continue; x = m + w / 2; if (!use.has(e.k)) use.set(e.k, use.size); Q.push([g, m, w, h, use.get(e.k)]); } }
+    for (const g of r.rails) { let G = null; const L = []; for (const c of g.cols) { const k = String(c.k); if (!N.has(k)) { G = null; continue; } if (G && G.k === k && c.al - G.b < c.w + .12 && c.al - G.a < .36) { G.b = c.al; continue; } L.push(G = { k, a: c.al, b: c.al }); } let x = g.a - .01; const h = g.h - .007, w = h * 2; for (const e of L) { const m = Math.min(Math.max((e.a + e.b) / 2, x + w / 2 + .003), g.b - w / 2 - .004); if (m - w / 2 < x) continue; x = m + w / 2; if (!use.has(e.k)) use.set(e.k, use.size); Q.push([g, m, w, h, use.get(e.k)]); } }
     if (!Q.length) return null; const cw = touch ? 96 : 144, ch = cw / 2, nx = 8, ny = Math.ceil(use.size / nx), c = document.createElement('canvas'); c.width = cw * nx; c.height = ch * ny; const x = c.getContext('2d'), F = '"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans CJK JP","Noto Sans JP","Yu Gothic",Meiryo,sans-serif', s = cw / 144; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.textBaseline = 'alphabetic';
     for (const [k, i] of use) { const [, , name, price, tax] = N.get(k), X = i % nx * cw, Y = (i / nx | 0) * ch, t = (v, px, a, b, col, right, max) => { x.font = `${px > 11 ? 700 : 500} ${px * s}px ${F}`; x.fillStyle = col; x.textAlign = right ? 'right' : 'left'; x.fillText(v, X + a * s, Y + b * s, max * s); }; x.fillStyle = '#fbfbf8'; x.fillRect(X, Y, cw, ch); x.fillStyle = '#c9c9c4'; x.fillRect(X, Y, cw, s); x.fillRect(X, Y + ch - s, cw, s); x.fillRect(X, Y, s, ch); x.fillRect(X + cw - s, Y, s, ch);
-      t(name, 17, 6, 20, '#1b1b1d', 0, 132); t('円', 13, 138, 56, '#1b1b1d', 1, 14); t(price, 36, 123, 57, '#c31a24', 1, 74); t(`税込${Math.floor(price * (tax ? 1.1 : 1.08))}円`, 10, 6, 66, '#333', 0, 48); for (let b = 0, e = i * 7919 + 13; b < 40; b++) { e = e * 1103515245 + 12345 & 0x7fffffff; if (e >> 16 & 1) { x.fillStyle = '#26262a'; x.fillRect(X + (6 + b) * s, Y + 30 * s, s, 20 * s); } } }
+      t(name, 17, 6, 20, '#1b1b1d', 0, 132); t('円', 13, 138, 56, '#1b1b1d', 1, 14); t(price, 36, 123, 57, '#1b1b1d', 1, 74); t(`税込${Math.floor(price * (tax ? 1.1 : 1.08))}円`, 10, 6, 66, '#333', 0, 48); for (let b = 0, e = i * 7919 + 13; b < 40; b++) { e = e * 1103515245 + 12345 & 0x7fffffff; if (e >> 16 & 1) { x.fillStyle = '#26262a'; x.fillRect(X + (6 + b) * s, Y + 30 * s, s, 20 * s); } } }
     const T = r.tags = new THREE.CanvasTexture(c); T.flipY = false; T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 8; T.onUpdate = () => { T.onUpdate = null; c.width = c.height = 1; };
     const n = Q.length, p4 = new Float32Array(n * 16), n4 = new Float32Array(n * 16), uv = new Float32Array(n * 8), li = new Float32Array(n * 16), co = new Float32Array(n * 16), I = new Uint16Array(n * 6), J = r.J, q = J.q || 5000;
     Q.forEach(([g, m, w, h, i], j) => { const L = g.L, a = L[0], b = L[L.length - 1], f = Math.min(Math.max((m - a[0]) / (b[0] - a[0] || 1), 0), 1), U = i % nx, W = i / nx | 0; for (let v = 0; v < 4; v++) { const R = v & 1, dn = v >> 1, P = [0, 0, g.z - .0035 - dn * h]; P[g.ax] = m + (R ? .5 : -.5) * w * (g.ax ? g.s : -g.s); P[1 - g.ax] = g.c + g.s * .0016; const o = j * 16 + v * 4; P.forEach((e, k) => p4[o + k] = (e - J.c[k]) * q); p4[o + 3] = 260; n4[o + 1 - g.ax] = g.s; n4[o + 3] = 21 / 127; uv[j * 8 + v * 2] = (U + (R ? 1 : 0)) / nx; uv[j * 8 + v * 2 + 1] = (W + dn) / ny; for (let k = 0; k < 3; k++) { li[o + k] = a[1 + k] + (b[1 + k] - a[1 + k]) * f; co[o + k] = 1; } } const o = j * 4; I.set([o, o + 2, o + 1, o + 1, o + 2, o + 3], j * 6); });
@@ -8911,7 +8917,7 @@ const SHOP = {
 class Room {
   constructor(J, B, world) { // world(x, y, z) → scene position of a local point
     this.J = J; this.B = B; this.g = new THREE.Group(); this.open = 0; this.ready = false; this.T = new THREE.Matrix4(); const o = world(0, 0, 0), X = world(1, 0, 0).sub(o), Y = world(0, 1, 0).sub(o); this.M = new THREE.Matrix4().makeBasis(X, Y, new THREE.Vector3(0, 1, 0)).setPosition(o); this.I = this.M.clone().invert(); this.g.matrixAutoUpdate = false; this.g.matrix.copy(this.M);
-    const P = J.poly, b = k => P.map(p => p[k]), tex = new THREE.Texture(), none = new THREE.CubeTexture(); this.u = { uA: { value: tex }, uM: { value: null }, uEnv: { value: none }, uMin: { value: new THREE.Vector3(Math.min(...b(0)), Math.min(...b(1)), J.z0 || 0) }, uMax: { value: new THREE.Vector3(Math.max(...b(0)), Math.max(...b(1)), J.H) }, uC: { value: new THREE.Vector3(...J.c) }, uQ: { value: 1 / (J.q || 5000) }, uPc: { value: new THREE.Vector3(...J.pc) }, uCam: { value: new THREE.Vector3() }, uHdr: { value: 0 }, uDim: { value: 1 }, uOut: { value: .3 } };
+    const P = J.poly, b = k => P.map(p => p[k]), tex = new THREE.Texture(), none = new THREE.CubeTexture(); this.u = { uA: { value: tex }, uM: { value: null }, uEnv: { value: none }, uMin: { value: new THREE.Vector3(Math.min(...b(0)), Math.min(...b(1)), J.z0 || 0) }, uMax: { value: new THREE.Vector3(Math.max(...b(0)), Math.max(...b(1)), J.H) }, uC: { value: new THREE.Vector3(...J.c) }, uQ: { value: 1 / (J.q || 5000) }, uPc: { value: new THREE.Vector3(...J.pc) }, uCam: { value: new THREE.Vector3() }, uHdr: { value: 0 }, uDim: { value: 1 }, uOut: { value: .3 }, uShop: { value: J.shop ? new THREE.Vector4(1.3, .83, .6, -.14) : new THREE.Vector4(1, -99, 0, 0) } }; // the shop: light in the drinks wall, where it ends, contrast, exposure
   }
   part(n, T) { const [o, l] = this.J.parts[n]; return new T(this.B, o, l / T.BYTES_PER_ELEMENT); }
   async load(atlas, surf, key) {
@@ -8931,7 +8937,7 @@ class Room {
       J.shapes.forEach(([nm, gl], s) => { const L = by[s]; if (!L.length) return; const [a, b] = J.parts['v_' + nm], z = 24, G = new THREE.InstancedBufferGeometry(), f = new THREE.InterleavedBuffer(new Float32Array(this.B, a, b / 4), 6), q = new THREE.InterleavedBuffer(new Int8Array(this.B, a, b), z); G.setAttribute('position', new THREE.InterleavedBufferAttribute(f, 3, 0)); G.setAttribute('normal', new THREE.InterleavedBufferAttribute(q, 3, 12, true)); G.setAttribute('k', new THREE.InterleavedBufferAttribute(q, 1, 15, false)); G.setAttribute('t', new THREE.InterleavedBufferAttribute(f, 2, 4)); G.setIndex(new THREE.BufferAttribute(this.part('i_' + nm, Uint16Array), 1));
         const A = { iP: [3, Float32Array, (p, k) => V.getFloat32(p + 4 + k * 4, true)], iS: [3, Float32Array, (p, k) => V.getFloat32(p + 16 + k * 4, true)], iR: [2, Float32Array, (p, k) => V.getFloat32(p + 28 + k * 4, true)], iC: [4, Uint8Array, (p, k) => V.getUint8(p + 36 + k)], l: [4, Uint8Array, (p, k) => V.getUint8(p + 40 + k)], l2: [4, Uint8Array, (p, k) => V.getUint8(p + 44 + k)] }; for (const n_ in A) { const [w, T, g] = A[n_], d = new T(L.length * w); L.forEach((p, i) => { for (let k = 0; k < w; k++) d[i * w + k] = g(p, k); }); G.setAttribute(n_, new THREE.InstancedBufferAttribute(d, w, T === Uint8Array)); }
         for (const [n_, o_] of [['iA', 1], ['iB', 2]]) { const d = new Float32Array(L.length * 4); L.forEach((p, i) => d.set(R(V.getUint8(p + o_)), i * 4)); G.setAttribute(n_, new THREE.InstancedBufferAttribute(d, 4)); }
-        G.instanceCount = L.length; G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...J.c), J.R || 8); this.g.add(new THREE.Mesh(G, mat({ GOODS: '' }, { uG: { value: gl } }))); });
+        G.instanceCount = L.length; G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...J.c), J.R || 8); this.g.add(new THREE.Mesh(G, mat({ GOODS: '' }, { uG: { value: gl }, uS: { value: J.shop ? { can: 1, bag: 2, bread: 3, oni: 3, sand: 4, tray: 4, des: 4 }[nm] || 0 : 0 } }))); });
       const T = J.shop && SHOP.cards(this, TOUCH_ROOM()); if (T) this.g.add(new THREE.Mesh(T, mat({}, { uA: { value: this.tags } })));
     }
     { // glass; the last two panes belong to the door leaves
@@ -8954,7 +8960,7 @@ class Room {
 const TOUCH_ROOM = () => TOUCH;
 const ROOMS = { list: [],
   add(no, floor, J, src) { this.list.push({ no, floor, J, src, state: 0 }); },
-  async load(r) { r.state = 1; const d = await r.src(), raw = await new Response(new Blob([Uint8Array.from(atob(d.b), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(), J = r.J, w = (x, y, z) => { const [a, b] = AREA.xz(J.o[0] + J.ex[0] * x + J.ey[0] * y, J.o[1] + J.ex[1] * x + J.ey[1] * y); return new V3(a, r.floor + z, b); }, R = r.room = new Room(J, raw, w); if (J.shop = r.no === '34') { const t = new Float32Array(raw, J.parts.sv[0], 26672 * 7); [[-1232, 0], [924, -408], [-1232, 0], [308, -408]].forEach(([a, b], n) => { for (let i = 0; i < 4; i++) { const o = (26656 + n * 4 + i) * 7 + 3; t[o] += a / J.atlas[0]; t[o + 1] += b / J.atlas[1]; } }); } /* the four posters over the magazines: the prints themselves, not their mirrored backs */ await R.load('data:image/webp;base64,' + d.a, 'data:image/webp;base64,' + d.m, { 34: 'store', 12: 'ramen', 41: 'hall' }[r.no]); R.g.visible = false; scene.add(R.g); R.g.traverse(m => { m.userData.d = 0; }); r.state = 2; },
+  async load(r) { r.state = 1; const d = await r.src(), raw = await new Response(new Blob([Uint8Array.from(atob(d.b), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(), J = r.J, w = (x, y, z) => { const [a, b] = AREA.xz(J.o[0] + J.ex[0] * x + J.ey[0] * y, J.o[1] + J.ex[1] * x + J.ey[1] * y); return new V3(a, r.floor + z, b); }, R = (J.shop = r.no === '34', r.room = new Room(J, raw, w)); if (J.shop) { const t = new Float32Array(raw, J.parts.sv[0], 26672 * 7); [[-1232, 0], [924, -408], [-1232, 0], [308, -408]].forEach(([a, b], n) => { for (let i = 0; i < 4; i++) { const o = (26656 + n * 4 + i) * 7 + 3; t[o] += a / J.atlas[0]; t[o + 1] += b / J.atlas[1]; } }); } /* the four posters over the magazines: the prints themselves, not their mirrored backs */ await R.load('data:image/webp;base64,' + d.a, 'data:image/webp;base64,' + d.m, { 34: 'store', 12: 'ramen', 41: 'hall' }[r.no]); R.g.visible = false; scene.add(R.g); R.g.traverse(m => { m.userData.d = 0; }); r.state = 2; },
   // floor, walls and fittings as plain solids; there from the start, so nobody walks into a room that is still loading
   solid(J, floor) { const P = [], I = [], W = (x, y, z) => { const [a, b] = AREA.xz(J.o[0] + J.ex[0] * x + J.ey[0] * y, J.o[1] + J.ex[1] * x + J.ey[1] * y); P.push(a, floor + z, b); return P.length / 3 - 1; }, q = (...c) => { const n = c.map(p => W(...p)); I.push(n[0], n[1], n[2], n[0], n[2], n[3]); };
     if (!J.own) { const s = THREE.ShapeUtils.triangulateShape(J.poly.slice(0, -1).map(p => new THREE.Vector2(...p)), []), o = P.length / 3; for (const p of J.poly.slice(0, -1)) W(p[0], p[1], 0); for (const t of s) I.push(...t.map(i => i + o)); } // own = the room lists its floors itself
