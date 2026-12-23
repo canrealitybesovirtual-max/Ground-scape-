@@ -432,8 +432,8 @@ const FRONTGL = `uniform sampler2D uLM;vec3 lm=vec3(1.,0.,.5);
 // a thin film of dust and old rain drops on the glass, thicker at the foot of the pane; h = height above its lower edge
 vec3 veil(vec3 c,vec2 q,float h,float cd){if(cd>45.)return c;float d=textureLod(uSurf,vec3(q.y*.11+.2,q.x*.37,10.),2.+log2(1.+cd*.1)).g*4.63,g=texture(uSurf,vec3(q/1.1,0.)).g*4.63;return mix(c,vec3(.40,.39,.365)*uGain*.62+.003,clamp((.035+.10*smoothstep(.85,1.5,d)+.13*exp(-max(h,0.)*9.)*g)*(1.-smoothstep(25.,45.,cd)),0.,.35));}
 void front(inout vec3 c,vec3 N,float cd){if(vLo.w<=0.)return;vec4 lt=textureLod(uLM,vLo.zw,0.);lm=lt.rgb;float ed=(1.-lt.a)*2.;if(abs(N.y)<.5&&cd<70.){vec2 ax=axes(vWP.xz),an=axes(N.xz);float hx=dot(ax,vec2(-an.y,an.x));
- ${TOUCH ? '' : 'c*=mix(1.,texture(uSurf,vec3(vec2(hx,vWP.y)/17.,10.)).g*4.63,.10);'}if(lm.g>.05){float sk=textureLod(uSurf,vec3(hx/1.8,-vWP.y/2.6,12.),.5+log2(1.+cd*.09)).g;
- c=mix(c,c*vec3(.56,.52,.47)+vec3(.004,.004,.003),clamp(lm.g*(smoothstep(.03,.40,sk)*.9+.03),0.,.62)*(1.-smoothstep(50.,70.,cd)));}}c*=mix(.30,1.,lm.r);if(ed>.6){float w=fwidth(ed);c*=1.+(.34-.24*h21(floor(vWP.xz*9.+vWP.y*7.)))*smoothstep(.90-w,.97,ed)*min(1.,.10/max(w,.001));}}`; // outer edges are worn and catch the light
+ ${TOUCH ? '' : 'c*=mix(1.,texture(uSurf,vec3(vec2(hx,vWP.y)/17.,10.)).g*4.63,.10);'}if(lm.g>.05){float lv=1.+log2(1.+cd*.09),sk=textureLod(uSurf,vec3(hx/2.9,-vWP.y/8.7,12.),lv).g*.6+textureLod(uSurf,vec3(hx/1.13+.37,-vWP.y/12.3+.2,12.),lv).g*.6;sk=(sk+.02)/(sk+.20)*(.45+1.1*vn(vec2(hx*.43+vWP.y*.03,vWP.y*.11)));
+ c=mix(c,c*vec3(.56,.52,.47)+vec3(.004,.004,.003),clamp(lm.g*sk*.8,0.,.5)*(1.-smoothstep(50.,70.,cd)));}}c*=mix(uSunC.w>.5?.44:.30,1.,lm.r);if(ed>.6){float w=fwidth(ed);c*=1.+(.34-.24*h21(floor(vWP.xz*9.+vWP.y*7.)))*smoothstep(.90-w,.97,ed)*min(1.,.10/max(w,.001));}}`; // outer edges are worn and catch the light
 // rain-wet ground at night. uMirT is the street seen from under the ground (WET in light.js); each ray is followed to where it would hit, so height differences and ripples shift it by the right amount
 const WETGL = `uniform sampler2D uWet,uMirT;uniform mat4 uMirM;uniform vec4 uMir,uWetK; // uWetK: how wet ground and walls are, time, night
 vec3 mir(vec3 R,float t,float l){R.y=max(R.y,.012);vec4 c=uMirM*vec4(vWP+R*t,1.);return textureLod(uMirT,clamp(c.xy/c.w,.003,.997),l).rgb;}
@@ -448,7 +448,7 @@ void wet(vec3 cam,float cd,float soak,inout vec3 alb,inout vec3 sky){
 // rain on walls: dark runs under ledges and a splashed foot, and a film that mirrors the street. The reflected ray is looked up in the same picture the puddles use, so signs ahead really show on the wall beside you
 void wall(vec3 cam,vec3 N,float cd,float V,float run,float gloss,float soak,vec3 L,inout vec3 alb,inout vec3 sky){
   vec3 T=normalize(vec3(N.z,0.,-N.x));vec2 q=vec2(dot(vWP,T),vWP.y),p=axes(vWP.xz+N.xz*.7);float o=smoothstep(.15,.7,texture2D(uWet,(p-vec2(115.86,-162.1)+220.)/440.).g),ft=1.-smoothstep(45.,60.,cd),
-  s=texture(uSurf,vec3(q*vec2(.31,.035),10.)).g*4.63,f=texture(uSurf,vec3(q.yx*vec2(.09,1.1)+.4,10.)).g*4.63,b=1.-smoothstep(.05,1.25,vWP.y-uMir.x+(s-1.)*.5);
+  s=.77+.26*vn(q*vec2(.9,.4))+.22*vn(vec2(q.x*2.9+.8*vn(q*1.3),q.y*.21)),f=.80+.40*vn(vec2(q.x*11.,q.y*2.3)),b=1.-smoothstep(.05,1.25,vWP.y-uMir.x+(s-1.)*.5);
   float w=clamp((s-mix(.80,.64,uWetK.w))*1.5+(f-1.)*.35+run*.45+b*.8,0.,1.)*max(o,b*.35)*uWetK.y*ft;if(w<.01)return;
   vec3 n=normalize(N+T*((s-1.)*.16+(f-1.)*.07)*mix(.35,1.,uWetK.w)+vec3(0.,(f-1.)*.02,0.)),R=reflect(cam,n);float e=1.-abs(dot(cam,N)),K=min(w*gloss*(.10+1.15*pow(e,3.)),.92),a=1.-soak*w;
   float t=clamp(8./max(dot(R,N),.10),4.,60.);vec3 X=vWP+R*t;X.y=max(X.y,uMir.x+.3);vec4 c=uMirM*vec4(X,1.);vec2 m=c.xy/max(c.w,.01);vec2 ed=min(m,1.-m);float in_=step(.1,c.w)*smoothstep(0.,.10,min(ed.x,ed.y))*uMir.y;
