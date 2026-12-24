@@ -104,3 +104,23 @@ kc=json.load(open(_d+'/kitcells.json')); _ki=None
 def street(n):
     """a sign of the building fronts"""
     global _ki; _ki=_ki or Image.open(_d+'/kit_hd.png'); x,y,w,h=kc[n]; return _ki.crop((x,y,x+w,y+h))
+def shopsurf(floor=None):
+    """repaints the first two surface pictures (floor 'terrazzo', ceiling 'panel') for one shop: plain white boards 0.91 x 0.455 m (use scale=1.82) and, if asked, 0.6 m cream or beige porcelain tiles (use scale=1.2)"""
+    s=S('34'); M=np.array(s.surf).copy(); g=np.random.default_rng(5)
+    def cloud(n,a):
+        o=np.zeros((512,512)); 
+        for k in n: c=g.normal(size=(k,k)); im=Image.fromarray(np.tile(c,(3,3)).astype('f4')).resize((1536,1536),3); o+=np.asarray(im)[512:1024,512:1024]
+        return a*o[...,None]/max(1e-6,np.abs(o).max())
+    c=np.array([236,235,231.])*(1+cloud((4,9),.008)); 
+    for i in range(2): c[:,i*256:i*256+1]=[210,209,204]
+    for i in range(4): c[i*128:i*128+1]=[210,209,204]
+    X,Y=g.integers(0,512,(2,900))
+    for x,y in zip(X,Y): c[y,x:min(512,x+int(g.integers(1,4)))]*=.955
+    M[512:1024]=np.clip(c,0,255)
+    if floor is not None:
+        c=np.array(floor,float)*(1+cloud((3,7,18),.02)); 
+        for a in (0,1):
+            for b in (0,1): c[a*256:a*256+256,b*256:b*256+256]*=1+g.uniform(-.012,.012)
+        for i in (0,256): c[i]=c[:,i]=np.array(floor)*[.66,.64,.6]
+        M[:512]=np.clip(c,0,255)
+    s.surf=M
