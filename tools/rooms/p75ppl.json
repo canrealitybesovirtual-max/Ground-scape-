@@ -1,0 +1,4 @@
+[{"id":"trn1","i":1,"xy":[4.36,1.08],"dir":-90,"act":"sit","who":"woman","cloth":"w_coat","hair":"long","seat":0.456,"nod":0.2},
+{"id":"trn2","i":2,"xy":[-5.28,-1.08],"dir":90,"act":"sit","who":"man","cloth":"m_suit","hair":"swept","seat":0.456,"lean":0.05},
+{"id":"trn3","i":0,"xy":[0.45,-1.08],"dir":90,"act":"sit","who":"scan","cloth":"m_sweater","hair":"center","seat":0.456,"top":"#2c4a3c","pc":1},
+{"id":"trn4","i":2,"xy":[-6.72,-1.0],"dir":60,"act":"phone","who":"man","cloth":"m_sweater","hair":"short","top":"#30333a","bottom":"#1b1c20"}]
