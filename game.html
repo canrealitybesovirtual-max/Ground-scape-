@@ -8849,15 +8849,23 @@ const OPT = {
   },
   free(G, keep = []) { if (window.__bake) return; for (const k in G.attributes) if (!keep.includes(k)) G.attributes[k].onUpload(function () { this.array = null; }); },
   // the same look without see-through parts: the graphics chip can then skip hidden pixels before shading them
-  solid(o) {
-    if (o.userData.solid) return o.userData.solid; const m = this.like(o); m.alphaToCoverage = false; m.onBeforeCompile = s => { o.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('if(o<.06)discard;diffuseColor.a=o;', '').replace('diffuseColor.a=mix(.28,.8,s);', ''); this.env(o, s); }; m.customProgramCacheKey = () => o.customProgramCacheKey() + '|solid'; o.userData.solid = m; return m;
+  solid(o, inst) { return this.like(o, inst, 'solid', (m, env) => { m.alphaToCoverage = false; m.onBeforeCompile = s => { o.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('if(o<.06)discard;diffuseColor.a=o;', '').replace('diffuseColor.a=mix(.28,.8,s);', ''); s.uniforms.uEnv = env; }; m.customProgramCacheKey = () => o.customProgramCacheKey() + '|solid'; }); },
+  sheer(o) { return this.like(o, false, 'sheer', (m, env) => { m.onBeforeCompile = s => { o.onBeforeCompile(s); s.uniforms.uEnv = env; }; m.customProgramCacheKey = () => o.customProgramCacheKey(); }); },
+  /* The finished buildings only have a material each because their windows mirror another picture. three sends all values and pictures again at every change of material, 100-150 times in a frame, so buildings that are
+     alike in everything else share one here, and a building only hangs its own mirror picture into the slot just before it is drawn (hang) */
+  one: {}, prev: { m: null, f: 0, n: 0 },
+  like(o, inst, kind, dress) {
+    const u = o.userData; if (u[kind]) return u[kind]; if (!u.envU) { u.envU = { value: this.none() }; this.mats.push(o); }
+    const k = !inst && o.customProgramCacheKey() === 'photo4' && !u.road && !u.own && !u.pave && [kind, o.side, o.color.getHex(), o.map?.uuid, o.vertexColors, o.transparent, o.alphaTest, o.alphaToCoverage, o.depthTest, o.depthWrite, o.polygonOffset, o.polygonOffsetFactor, o.polygonOffsetUnits].join(); if (k && this.one[k]) return u[kind] = this.one[k];
+    const m = new THREE.MeshBasicMaterial(); o.userData = {}; m.copy(o); o.userData = u; m.userData = k ? { glass: { value: null } } : u; dress(m, k ? m.userData.glass : u.envU); if (k) this.one[k] = m; return u[kind] = m;
   },
-  sheer(o) { if (o.userData.sheer) return o.userData.sheer; const m = this.like(o); m.onBeforeCompile = s => { o.onBeforeCompile(s); this.env(o, s); }; m.customProgramCacheKey = () => o.customProgramCacheKey(); o.userData.sheer = m; return m; },
-  like(o) { const u = o.userData, m = new THREE.MeshBasicMaterial(); o.userData = {}; m.copy(o); o.userData = m.userData = u; if (!u.envU) { u.envU = { value: this.none() }; this.mats.push(o); } return m; },
-  env(o, s) { s.uniforms.uEnv = o.userData.envU; },
+  hang(r, sc, c, G, m) { // this = the part. If it follows straight on a part with the same material, three sends nothing: then the picture is changed by hand
+    const g = m.userData.glass, t = this.userData.envU.value, L = OPT.prev, I = r.info.render, next = L.m === m && L.f === I.frame && I.calls - L.n < 2; L.m = m; L.f = I.frame; L.n = I.calls; if (g.value === t) return; g.value = t;
+    if (next) { const at = r.properties.get(m).currentProgram.getUniforms().map.uEnv?.cache[0], gl = r.getContext(); if (at !== undefined) r.state.bindTexture(gl.TEXTURE_CUBE_MAP, r.properties.get(t).__webglTexture, gl.TEXTURE0 + at); }
+  },
   // plain sky, shown in glass until the real reflection of that street has been photographed
   none() { if (this.sky) return this.sky; const c = document.createElement('canvas'); c.width = c.height = 4; this.skyC = c; this.sky = new THREE.CubeTexture(Array(6).fill(c)); this.sky.colorSpace = THREE.SRGBColorSpace; this.tint(); return this.sky; },
-  tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.y < .9 /* a V3: it has no .g, so the night colour was never used */ ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; },
+  tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.y < .9 /* a V3: it has no .g, so the night colour was never used */ ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; renderer.initTexture(this.sky); /* at once: hang() cannot send it */ },
   // day or night has changed: glass goes back to the plain sky at once instead of showing the old light until its turn comes; pictures are taken again as soon as the new sky is there (makeSky)
   plain() { const j = this.job; if (j) { if (!j.e.m.isMesh && j.f) j.e.m.visible = j.was; this.job = null; } for (const e of KITS.list) e.stale = false; for (const o of this.mats) o.userData.envU.value = this.none(); this.cell = -2; this.full = null; },
   // reflections: one street corner at a time, nearest first, with all glass plain while the picture is taken
@@ -8869,9 +8877,9 @@ const OPT = {
     PU.uHdr.value = 0; this.mats.forEach((o, i) => o.userData.envU.value = keep[i]); if (f === 5) { if (own) own.visible = j.was; for (const o of this.mats) if (o.userData.env === tex) o.userData.envU.value = tex; } this.cell = -2; this.full = null; // glass takes the picture only when all six faces are in
   },
   // one drawable part. walk = number of indices a walker can see, the rest only shows from the air
-  part(key, G, I, walk, mat, order) {
+  part(key, G, I, walk, mat, order, o) {
     const g = new THREE.BufferGeometry(); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); g.setIndex(new THREE.BufferAttribute(G.attributes.position.count > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); const P = G.attributes.position, b = new THREE.Box3(), v = new V3(); for (const i of I) b.expandByPoint(v.fromBufferAttribute(P, i)); g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
-    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.frustumCulled = true; m.raycast = NORAY; m.name = 'part'; m.renderOrder = order; scene.add(m); const it = { key, m, b, all: I.length, walk, bit: VIS ? VIS.at.get(key) ?? -1 : -1 }; this.items.push(it); return it;
+    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.frustumCulled = true; m.raycast = NORAY; m.name = 'part'; m.renderOrder = order; if (mat.userData.glass) { m.userData.envU = o.userData.envU; m.onBeforeRender = this.hang; } scene.add(m); const it = { key, m, b, all: I.length, walk, bit: VIS ? VIS.at.get(key) ?? -1 : -1 }; this.items.push(it); return it;
   },
   async build() {
     await WOOD.open();
@@ -8880,13 +8888,13 @@ const OPT = {
     if (VIS) VIS.at = new Map(VIS.keys.map((k, i) => [k, i]));
     const meshes = []; scene.traverse(m => { if (m.isMesh) meshes.push(m); }); const seq = {}, gone = [], core = new Map(), v = new V3(), T = city.tiles;
     for (const m of meshes) {
-      const G = m.geometry, a = G.attributes; if (m.isInstancedMesh) { if (a.kk) m.material = this.solid(m.material); continue; }
+      const G = m.geometry, a = G.attributes; if (m.isInstancedMesh) { if (a.kk) m.material = this.solid(m.material, true); continue; }
       if (m.material === T.mats[2] && !m.visible) { gone.push(m); continue; }
       if (a.kk) { // a hand-built or generated building, or an open space
         lift(G, `${G.userData.no}.${(seq[G.userData.no] ?? -1) + 1}`); if (!window.__bake) weldAll(G, G.index && G.index.array !== G.userData.src ? [G.userData.src, G.index.array] : [G.userData.src]); const no = G.userData.no, id = `${no}.${seq[no] = (seq[no] ?? -1) + 1}`, I = G.userData.src, K = G.attributes.kk.array, P = G.attributes.position.array, n = I.length / 3, h = VIS?.hide?.[id], hid = VIS?.bits && h && h[0] === n ? h[1] : -1, big = G.boundingSphere.radius > 45, B = new Map(), ring = no === '78' || no === '31b' || no === '31d' || no === '31e' || no === '31f'; /* the edge closure (78) and the platform doors (31b) stay one piece each: thin and spread round the whole square, cut by cell it cost a draw call for every cell in view (5-9 more); whole it is one call and some 50k small triangles */ G.userData.src = null;
         for (let t = 0; t < n; t++) { const x = I[t * 3], y = I[t * 3 + 1], z = I[t * 3 + 2], k = K[x * 4], c = (a0, o) => (P[x * 3 + o] + P[y * 3 + o] + P[z * 3 + o]) / 3, cy = c(0, 1), [u, w] = big ? AREA.uv(c(0, 0), c(0, 2)) : [0, 0], key = id + (big && !ring ? ':' + this.grid(u, w) : '') + (n > 2500 && cy > 6.5 ? '^' : ''); let o = B.get(key); if (!o) B.set(key, o = [[], [], [], [], [], [], [], []]); const sky = hid >= 0 && VIS.hid[hid + (t >> 3)] >> (t & 7) & 1; const q = (k === 8 || k === 11 ? 2 : 0) + (sky ? 1 : 0); o[q].push(x, y, z); if (window.__bake) o[4 + q].push(t); }
         if (window.__bake) (this.tri ||= {})[id] = n;
-        for (const [key, [s0, s1, g0, g1, t0, t1, t2, t3]] of B) { if (s0.length + s1.length) { const p = this.part(key, G, s0.concat(s1), s0.length, this.solid(m.material), 0); p.src = [id, t0.concat(t1)]; if (no === '98' || no === '99') p.near = TOUCH ? 75 : 160; if (no === '97') p.near = TOUCH ? 48 : 110; /* wall fittings and sign fixings */ } if (g0.length + g1.length) this.part(key, G, g0.concat(g1), g0.length, this.sheer(m.material), 2).src = [id, t2.concat(t3)]; }
+        for (const [key, [s0, s1, g0, g1, t0, t1, t2, t3]] of B) { if (s0.length + s1.length) { const p = this.part(key, G, s0.concat(s1), s0.length, this.solid(m.material), 0, m.material); p.src = [id, t0.concat(t1)]; if (no === '98' || no === '99') p.near = TOUCH ? 75 : 160; if (no === '97') p.near = TOUCH ? 48 : 110; /* wall fittings and sign fixings */ } if (g0.length + g1.length) this.part(key, G, g0.concat(g1), g0.length, this.sheer(m.material), 2, m.material).src = [id, t2.concat(t3)]; }
         this.free(G, ['position']); for (const k in G.attributes) if (k !== 'position') G.deleteAttribute(k); gone.push(m); continue;
       }
       if (m.material === foliage.mat) { gone.push(m); m.userData.drop = true; continue; } // only carried the hedges to leaves.js
