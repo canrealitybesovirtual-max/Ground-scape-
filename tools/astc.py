@@ -58,7 +58,7 @@ for f in sorted(glob.glob(f'{D}/*-??????????.js')): # rooms made with tools/room
     n = os.path.basename(f)[:-3]; k = n[:-11]
     if k in ('store', 'ramen', 'hall', 'sound') or (only and 'room:' + k not in ROOMS): continue
     d = load(n); put(k + '_a', [img(d['a'])], 8, 0); put(k + '_m', strip(img(d['m'])), 6, 0)
-for n in () if only else ('store-9a7bbdde61', 'ramen-bbd65113aa', 'hall-f1d28855e4'):
+for n in () if only else ('store-9a7bbdde61', 'ramen-6f65a61478', 'hall-f1d28855e4'):
     d = load(n); k = n.split('-')[0]; put(k + '_m', strip(img(d['m'])), 6, 0)
 import glob, zlib, struct
 for f in [] if 'atlas' in sys.argv or ROOMS else sorted(glob.glob(f'{D}/people_*.js')): # clothes, faces, hair: colour, dents, shine

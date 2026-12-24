@@ -6,7 +6,7 @@ def src():
     global _s
     if _s is None: _s=open(L+'game.html',encoding='utf-8').read()
     return _s
-F={'34':'store-9a7bbdde61','12':'ramen-bbd65113aa','41':'hall-f1d28855e4'}
+F={'34':'store-9a7bbdde61','12':'ramen-6f65a61478','41':'hall-f1d28855e4'}
 def head(no):
     s=src(); m=re.search(r"ROOMS\.add\('%s', ([\d.]+), "%no,s); d,e=json.JSONDecoder().raw_decode(s[m.end():]); return float(m.group(1)),d,s[m.end()+e:m.end()+e+200]
 def pack(no):
