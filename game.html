@@ -1002,7 +1002,7 @@ class Ground {
   async aerial(c) { // one seamless aerial photograph covering the whole map
     const z = 18, [x0, y0] = tileXY(c[0].lat, c[0].lon, z), [x1, y1] = tileXY(c[1].lat, c[1].lon, z), X = floor(x0), Yy = floor(y0), w = floor(x1) - X + 1, h = floor(y1) - Yy + 1, k = document.createElement('canvas'); k.width = w * 256; k.height = h * 256; const g = k.getContext('2d'), jobs = [];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) jobs.push(bitmap(`${GSI}seamlessphoto/${z}/${X + i}/${Yy + j}.jpg`).then(b => { g.drawImage(b, i * 256, j * 256); b.close(); }).catch(() => { })); await Promise.all(jobs);
-    const t = new THREE.CanvasTexture(k), m = SITE.half * 2 / (x1 - x0), mz = SITE.half * 2 / (y1 - y0); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; PU.uAer.value = t; PU.uAB.value.set(SITE.c[0] - SITE.half - (x0 - X) * m, SITE.c[1] - SITE.half - (y0 - Yy) * mz, 1 / (w * m), 1 / (h * mz));
+    const t = new THREE.CanvasTexture(k), m = SITE.half * 2 / (x1 - x0), mz = SITE.half * 2 / (y1 - y0); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.onUpdate = () => { t.onUpdate = null; k.width = k.height = 1; }; /* the canvas goes once the graphics chip has the picture (9 MB) */ PU.uAer.value = t; PU.uAB.value.set(SITE.c[0] - SITE.half - (x0 - X) * m, SITE.c[1] - SITE.half - (y0 - Yy) * mz, 1 / (w * m), 1 / (h * mz));
   }
   carve(W, I) { this.P ? this.cut(W, I) : this.todo.push([W, I]); }
   cut(W, I) {
@@ -8860,7 +8860,7 @@ const OPT = {
   },
   // one drawable part. walk = number of indices a walker can see, the rest only shows from the air
   part(key, G, I, walk, mat, order) {
-    const g = new THREE.BufferGeometry(); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); g.setIndex(new THREE.BufferAttribute(G.attributes.position.count > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); const P = G.attributes.position, b = new THREE.Box3(), v = new V3(); for (const i of I) b.expandByPoint(v.fromBufferAttribute(P, i)); g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
+    const g = new THREE.BufferGeometry(); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); g.setIndex(new THREE.BufferAttribute(G.attributes.position.count > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); if (!window.__bake) g.index.onUpload(function () { this.array = null; }); /* only the graphics chip reads it: 17 MB of lists the page would keep for nothing */ const P = G.attributes.position, b = new THREE.Box3(), v = new V3(); for (const i of I) b.expandByPoint(v.fromBufferAttribute(P, i)); g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.frustumCulled = true; m.raycast = NORAY; m.name = 'part'; m.renderOrder = order; scene.add(m); const it = { key, m, b, all: I.length, walk, bit: VIS ? VIS.at.get(key) ?? -1 : -1 }; this.items.push(it); return it;
   },
   async build() {
