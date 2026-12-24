@@ -8915,7 +8915,7 @@ const OPT = {
     for (const { t } of T.sets) { const show = o => { let on = !!o.isMesh; for (const c of o.children) if (show(c)) on = true; return o.isMesh || on ? o.visible : o.visible = false; }; show(t.group); } // the survey's own tiles have been cut into parts: the empty branches (1200) need not be gone through for every picture
     renderer.clippingPlanes = []; photo.sky.renderOrder = 9;
     meshes.length = gone.length = 0; core.clear(); // the sorting function below would keep them all
-    renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.object.userData.d - b.object.userData.d || a.id - b.id); // nearest first, so what they hide is never shaded
+    renderer.setOpaqueSort((a, b) => { const r = a.renderOrder - b.renderOrder; if (r) return r; const c = a.object.userData.d, d = b.object.userData.d; return c < d ? -1 : c > d ? 1 : a.id - b.id; }); // nearest first, so what they hide is never shaded. The difference itself would be a new number object at every comparison (thousands a frame)
     this.ready = true; this.ms = performance.now() - t0; KITS.refresh(); dispatchEvent(new Event('street-ready'));
   },
   stir(ms = 1200) { this.wake = performance.now() + ms; },
