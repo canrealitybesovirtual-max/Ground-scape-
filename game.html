@@ -8850,9 +8850,14 @@ const OPT = {
   tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.y < .9 /* a V3: it has no .g, so the night colour was never used */ ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; },
   // day or night has changed: glass goes back to the plain sky at once instead of showing the old light until its turn comes; pictures are taken again as soon as the new sky is there (makeSky)
   plain() { const j = this.job; if (j) { if (!j.e.m.isMesh && j.f) j.e.m.visible = j.was; this.job = null; } for (const e of KITS.list) e.stale = false; for (const o of this.mats) o.userData.envU.value = this.none(); this.cell = -2; this.full = null; },
+  // every kind of surface the town is made of is got ready in the graphics driver beside the page, one at a time, once the first picture is up: first as the glass pictures and the sun's picture draw it (the glass waits for it), then as the screen does. Met unprepared on the walk, each kind held the picture still, some for a third of a second
+  async prime() {
+    const L = new Map(), rt = LIFE.wrt ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); for (const { m } of this.items) { const q = m.material, k = q.isShaderMaterial ? q : q.customProgramCacheKey() + q.side; if (!L.has(k)) L.set(k, m); } setTimeout(() => { this.primed = true; }, 5000);
+    for (const at of [rt, null]) { for (const m of L.values()) { renderer.setRenderTarget(at); const p = renderer.compileAsync(m, camera, scene); renderer.setRenderTarget(null); await p.catch(() => { }); } this.primed = true; }
+  },
   // reflections: one street corner at a time, nearest first, with all glass plain while the picture is taken
   mirror() { // one face of one reflection picture per frame (every other frame on a phone), nearest first: six small steps instead of one long stall
-    if (TOUCH && (this.turn = ((this.turn ?? 0) + 1) % 2)) return; let j = this.job; if (!j) { let e = null, d = 1e9; const p = camera.position; for (const q of KITS.list) if (q.stale && q.cc) { const l = q.cc.position.distanceToSquared(p); if (l < d) { d = l; e = q; } } if (!e) return; e.stale = false; j = this.job = { e, f: 0 }; }
+    if (!this.primed || TOUCH && (this.turn = ((this.turn ?? 0) + 1) % 2)) return; let j = this.job; if (!j) { let e = null, d = 1e9; const p = camera.position; for (const q of KITS.list) if (q.stale && q.cc) { const l = q.cc.position.distanceToSquared(p); if (l < d) { d = l; e = q; } } if (!e) return; e.stale = false; j = this.job = { e, f: 0 }; }
     const e = j.e, f = j.f++, cc = e.cc, rt = cc.renderTarget; this.stir(400); if (cc.parent === null) cc.updateMatrixWorld(); if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); }
     const keep = this.mats.map(o => o.userData.envU.value), c = cc.position, tex = rt.texture; for (const o of this.mats) o.userData.envU.value = this.sky; for (const it of this.items) { it.m.visible = it.walk > 0 && !(it.near < 100) && it.b.distanceToPoint(c) < 150; it.m.userData.d = it.b.distanceToPoint(c); it.m.geometry.setDrawRange(0, it.walk); }
     const own = e.m.isMesh ? null : e.m; if (own && f === 0) { j.was = own.visible; own.visible = false; } PU.uHdr.value = 1; const gm = tex.generateMipmaps, cur = renderer.getRenderTarget(); tex.generateMipmaps = f === 5 && gm; renderer.setRenderTarget(rt, f); renderer.render(scene, cc.children[f]); tex.generateMipmaps = gm; renderer.setRenderTarget(cur); if (f === 5) { tex.needsPMREMUpdate = true; this.job = null; }
@@ -8894,7 +8899,7 @@ const OPT = {
     renderer.clippingPlanes = []; photo.sky.renderOrder = 9;
     meshes.length = gone.length = 0; core.clear(); // the sorting function below would keep them all
     renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.object.userData.d - b.object.userData.d || a.id - b.id); // nearest first, so what they hide is never shaded
-    this.ready = true; this.ms = performance.now() - t0; KITS.refresh(); dispatchEvent(new Event('street-ready'));
+    this.ready = true; this.ms = performance.now() - t0; KITS.refresh(); dispatchEvent(new Event('street-ready')); requestAnimationFrame(() => requestAnimationFrame(() => this.prime()));
   },
   stir(ms = 1200) { this.wake = performance.now() + ms; },
   cull() {
