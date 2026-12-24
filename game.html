@@ -8877,7 +8877,7 @@ const OPT = {
     if (window.__noopt) { WOOD.build(); this.ready = true; return; }
     const t0 = performance.now(); if (VIS?.z) try { const raw = new Uint8Array(await new Response(new Blob([bytes64(VIS.z)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); let o = 0; VIS.bits = raw.subarray(o, o += VIS.n * VIS.n * VIS.row); VIS.top = new Int16Array(raw.slice(o, o += VIS.n * VIS.n * 2).buffer); VIS.hid = raw.subarray(o); VIS.z = ''; } catch { VIS.bits = null; }
     if (VIS) VIS.at = new Map(VIS.keys.map((k, i) => [k, i]));
-    const meshes = []; scene.traverse(m => { if (m.isMesh) meshes.push(m); }); const seq = {}, gone = [], core = new Map(), v = new V3(), T = city.tiles;
+    this.early(); this.warm(); const meshes = []; scene.traverse(m => { if (m.isMesh) meshes.push(m); }); const seq = {}, gone = [], core = new Map(), v = new V3(), T = city.tiles;
     for (const m of meshes) {
       const G = m.geometry, a = G.attributes; if (m.isInstancedMesh) { if (a.kk) m.material = this.solid(m.material); continue; }
       if (m.material === T.mats[2] && !m.visible) { gone.push(m); continue; }
@@ -8906,7 +8906,26 @@ const OPT = {
     renderer.clippingPlanes = []; photo.sky.renderOrder = 9;
     meshes.length = gone.length = 0; core.clear(); // the sorting function below would keep them all
     renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.object.userData.d - b.object.userData.d || a.id - b.id); // nearest first, so what they hide is never shaded
-    this.ready = true; this.ms = performance.now() - t0; KITS.refresh(); dispatchEvent(new Event('street-ready'));
+    this.ready = true; this.ms = performance.now() - t0; KITS.refresh(); this.warm(true); dispatchEvent(new Event('street-ready'));
+  },
+  // picture programs are asked for before anything is drawn with them, all together, at the start of the long sorting: the device builds them while the page sorts. Otherwise each one is built in the middle of drawing, one after the other, with the page waiting
+  ask(L, at) {
+    const seen = this.asked ||= new Set(), k = L.filter(m => { const x = m.material, a = m.geometry?.attributes; if (!a || !x || Array.isArray(x)) return false; const q = [!at, x.isShaderMaterial ? x.id : x.customProgramCacheKey(), x.side, x.transparent, x.vertexColors, x.alphaToCoverage, !!x.map, !!a.normal, a.color?.itemSize, m.isInstancedMesh].join(); return !seen.has(q) && seen.add(q); }), cp = renderer.clippingPlanes;
+    renderer.clippingPlanes = []; /* as it is once the town is sorted */ renderer.setRenderTarget(at ? LIFE.wrt ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null); renderer.compile({ traverse: f => k.forEach(f), traverseVisible() { } }, camera, scene); renderer.setRenderTarget(null); renderer.clippingPlanes = cp;
+  },
+  // first the long ones, the walls and glass of the buildings (solid and see-through, as the sorting will part them). A look that only one building has is asked for in the reflections only, not in the view
+  early() {
+    const got = new Map(), n = {}; scene.traverse(m => { const K = m.geometry?.attributes.kk?.array, I = m.geometry?.userData.src; if (!K || !I || m.isInstancedMesh) return; const key = m.material.customProgramCacheKey(); n[key] = (n[key] || 0) + 1; for (const glass of [false, true]) if (!got.has(key + glass)) for (let i = 0; i < I.length; i += 3) { const k = K[I[i] * 4]; if ((k === 8 || k === 11) === glass) { got.set(key + glass, [key, m, glass]); break; } } });
+    const L = [...got.values()].map(([key, m, glass]) => [key, this.as(m, glass ? this.sheer(m.material) : this.solid(m.material))]); this.ask(L.map(q => q[1]), 1); this.ask(L.filter(q => n[q[0]] > 1).map(q => q[1]), 0);
+  },
+  as(m, material) { return Object.create(m, { material: { value: material } }); },
+  // then what stands in the scene by itself (sky, ground, cars), and after the sorting (end) what is still missing for the first pictures: the sun's depth picture and the first reflection, then the view itself
+  warm(end) {
+    const I = this.items, was = I.map(i => i.m.visible), own = new Set(I.map(i => i.m)), T = city.tiles.mats, rest = [], day = LOOK[photo.key].sun[0] > 0, c = KITS.list.filter(e => e.stale && e.cc).map(e => e.cc.position).sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position))[0];
+    camera.updateMatrixWorld(); this.cull(); this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    scene.traverseVisible(m => { const a = m.geometry?.attributes; if (!a || !m.material || own.has(m) || !m.layers.test(camera.layers)) return; if (!end) { if (a.kk) { if (m.isInstancedMesh) rest.push(this.as(m, this.solid(m.material))); return; } if (a.trunk || m.material === foliage.mat || m.material === T[2]) return; } rest.push(m); });
+    this.ask([...I.filter(i => day ? i.all > 0 : i.walk > 0 && !(i.near < 100) && c && i.b.distanceToPoint(c) < 150).map(i => i.m), ...rest], 1); this.ask([...I.filter(i => i.m.visible).map(i => i.m), ...rest.filter(m => !m.frustumCulled || this.frustum.intersectsObject(m))], 0); if (!end) return;
+    I.forEach((i, k) => { i.m.visible = was[k]; i.see = undefined; i.m.geometry.setDrawRange(0, Infinity); }); this.cell = -2; this.full = this.by = this.asked = null;
   },
   stir(ms = 1200) { this.wake = performance.now() + ms; },
   cull() {
