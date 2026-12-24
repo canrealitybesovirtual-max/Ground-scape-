@@ -1,0 +1,3 @@
+[{"id":"seven1","i":0,"xy":[1.52,6.65],"dir":0,"act":"staff","who":"woman","cloth":"w_knit","hair":"tail","top":"#b3432e","bottom":"#1b1c20","staff":1},
+{"id":"seven2","i":1,"xy":[9.5,9.82],"dir":90,"act":"look","who":"man","cloth":"m_jacket","hair":"short","top":"#4a5140","bottom":"#23262e"},
+{"id":"seven3","i":2,"xy":[6.1,5.2],"dir":0,"act":"look","who":"woman","cloth":"w_coat","hair":"bob","hue":"dark","top":"#8a7a66","pc":1}]

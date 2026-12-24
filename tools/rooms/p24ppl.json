@@ -1,0 +1,4 @@
+[{"id":"cafe1","i":0,"xy":[8.35,7.1],"dir":-90,"act":"staff","who":"woman","cloth":"w_knit","hair":"bun","top":"#5a1c26","bottom":"#1b1c20","staff":1},
+{"id":"cafe2","i":2,"xy":[2.74,2.75],"dir":0,"act":"sit","who":"scan","cloth":"m_jacket","hair":"center","seat":0.45,"table":[0.72,0.3,0.12,-1],"lean":0.05,"mate":"cafe3","talks":1,"top":"#2c3440","bottom":"#1b1c1f","under":"#e4e2dc"},
+{"id":"cafe3","i":3,"xy":[4.06,2.75],"dir":180,"act":"sit","who":"woman","cloth":"w_knit","hair":"long","seat":0.45,"table":[0.72,0.3,0.1],"lean":0.1,"mate":"cafe2","talks":1,"top":"#9b8a74"},
+{"id":"cafe4","i":1,"xy":[0.6,1.36],"dir":0,"act":"sit","who":"man","cloth":"m_sweater","hair":"short","seat":0.46,"table":[0.72,0.3,0.12],"lean":0.12,"nod":0.3,"top":"#3c3f46","pc":1}]

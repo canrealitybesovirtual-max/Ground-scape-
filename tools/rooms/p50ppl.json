@@ -1,0 +1,2 @@
+[{"id":"pha1","i":0,"xy":[3.6,4.95],"dir":-90,"act":"staff","who":"woman","cloth":"w_coat","hair":"tail","top":"#eef0f0","bottom":"#3a3f48","staff":1},
+{"id":"pha2","i":1,"xy":[2.65,1.33],"dir":90,"act":"sit","who":"man","cloth":"m_coat","hair":"short","seat":0.44,"lean":0.06,"nod":0.35,"top":"#5b5a52"}]

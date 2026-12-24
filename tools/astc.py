@@ -34,16 +34,17 @@ def mips(a, s=1):
         f = half(f); out.append(np.dstack([np.rint(srgb(f[..., :3]) * 255), np.rint(f[..., 3:] * 255)]).clip(0, 255).astype(np.uint8))
     return out
 idx = {}
-if 'people' in sys.argv or 'atlas' in sys.argv: # only the people / only the full-size lettering again, keep the rest
+ROOMS = [a for a in sys.argv[1:] if a.startswith('room:')] # room:seven = only that room again
+if 'people' in sys.argv or 'atlas' in sys.argv or ROOMS: # only the people / only the full-size lettering again, keep the rest
     q = open(f'{D}/pics0.js').read(); idx = json.loads(q[q.index('=') + 1:q.rindex('}') + 1])['astc']
-only = 'people' in sys.argv or 'atlas' in sys.argv; pool = ThreadPoolExecutor(int(os.environ.get('J', '2')))
+only = 'people' in sys.argv or 'atlas' in sys.argv or bool(ROOMS); pool = ThreadPoolExecutor(int(os.environ.get('J', '2')))
 def put(name, layers, b, flip, own=None, s=1): # layers: list of pictures (several = array); own: ready made smaller copies
     L = [[x[::-1] if flip else x for x in (own or mips(a, s))] for a in layers]; n = len(L[0]); M = []
     for m in range(n): M.append(b''.join(pool.map(lambda l: enc(l[m], b, s), L)))
     raw = b''.join(M); z = gzip.compress(raw, 9); open(f'{OUT}/{name}.bin', 'wb').write(z); h, w = L[0][0].shape[:2]
     idx[name] = dict(w=w, h=h, b=b, m=[len(x) for x in M], **({'n': len(L)} if len(L) > 1 else {})); print(name, w, h, 'x%d' % len(L), 'block', b, 'raw %.2f MB file %.2f MB' % (len(raw) / 1e6, len(z) / 1e6), flush=True)
 # lettering (signs, labels, food): full size from data2/hd-*.js in 8x8 blocks, about the memory of half size in 5x5
-if 'people' not in sys.argv:
+if 'people' not in sys.argv and not ROOMS:
     for k, n in (('kit', 'kit'), ('store', 'store_a'), ('ramen', 'ramen_a'), ('hall', 'hall_a')): put(n, [img(load('hd-' + k)['a'])], 8, k == 'kit')
 P = load('pics'); T = P['tex']; W = load('more')['WEAR_D']; page = open(f'{R}/game.html', encoding='utf8').read()
 lit = re.search(r'const LITTER68 = \{ pic: "([^"]+)"', page).group(1)
@@ -52,10 +53,15 @@ for n, b, f in [] if only else [('signs', 5, 1), ('fac', 5, 1), ('tower', 5, 1),
 if not only: put('surf', strip(img(T['surf'])) + [img(lit)[:512, :512]], 6, 0)
 w = img(W['img']) if not only else np.zeros((4, 4, 4), np.uint8); w = np.array(Image.fromarray(w).resize((int(w.shape[1] * .75), int(w.shape[0] * .75)), Image.LANCZOS)); w = np.dstack([np.rint(w[..., :3] * (w[..., 3:] / 255)).astype(np.uint8), w[..., 3]]); only or put('wear', [w], 6, 1, s=0) # colour already multiplied by alpha
 only or put('leaf2', [None], 6, 1, own=[img(x) for x in P['leaf'][0]])
+import glob
+for f in sorted(glob.glob(f'{D}/*-??????????.js')): # rooms made with tools/rooms
+    n = os.path.basename(f)[:-3]; k = n[:-11]
+    if k in ('store', 'ramen', 'hall', 'sound') or (only and 'room:' + k not in ROOMS): continue
+    d = load(n); put(k + '_a', [img(d['a'])], 8, 0); put(k + '_m', strip(img(d['m'])), 6, 0)
 for n in () if only else ('store-9a7bbdde61', 'ramen-bbd65113aa', 'hall-f1d28855e4'):
     d = load(n); k = n.split('-')[0]; put(k + '_m', strip(img(d['m'])), 6, 0)
 import glob, zlib, struct
-for f in [] if 'atlas' in sys.argv else sorted(glob.glob(f'{D}/people_*.js')): # clothes, faces, hair: colour, dents, shine
+for f in [] if 'atlas' in sys.argv or ROOMS else sorted(glob.glob(f'{D}/people_*.js')): # clothes, faces, hair: colour, dents, shine
     k = os.path.basename(f)[7:-3]; d = load('people_' + k)
     if not isinstance(d, str): continue
     b = zlib.decompress(base64.b64decode(d), -15); l = struct.unpack('<I', b[:4])[0]; h = json.loads(b[4:4 + l]); b = b[4 + l:]
