@@ -197,6 +197,9 @@ const IMG = (id, s) => `https://panoramax.osm.tw/api/pictures/${id}/${s}.jpg`;
 /* ───────────────────────── Renderer ───────────────────────── */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 document.body.prepend(renderer.domElement);
+// Every program gives its pictures places 0, 1, 2, … in its own order, so at a change of program nearly all of them had to be hung again. Now the ones most materials use come first, in the same order everywhere: they stay where they are
+{ const gl = renderer.getContext(), ask = gl.getActiveUniform.bind(gl), first = 'uAir uLife uVol uSky uSunT uLamp uSurf uWet uMirT uEnv uKit uWord uLM uFac map uAsp uSpark uAer uA uM uBark uVeh uProp uLeaf uPano uFar'.split(' '), at = u => { const i = first.indexOf(u.name); return i < 0 ? 99 : i; }; let P = null, L = null;
+  gl.getActiveUniform = (p, i) => { if (P !== p) { P = p; L = Array.from({ length: gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) }, (_, k) => ask(p, k)).sort((a, b) => at(a) - at(b)); } const u = L[i]; if (i === L.length - 1) P = L = null; return u; }; }
 /* one picture program for the screen and for every picture taken on the way (the wet ground's mirror, glass). three writes screen colours into the screen and plain ones into a picture, builds each program
    twice for that and changes every material over and back in every frame. Here both are one program that asks where it draws (toneMappingExposure: 1 = screen, 0 = a picture); the sums are three's own */
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; { const C = THREE.ShaderChunk, k = 'colorspace_pars_fragment', f = /vec4 LinearTransferOETF\([^}]*\}/; if (!f.test(C[k])) throw Error('three has changed: ' + k); C[k] = C[k].replace(f, '') + '\nuniform float toneMappingExposure;\nvec4 LinearTransferOETF(in vec4 value){if(toneMappingExposure>.5)return sRGBTransferOETF(value);return value;}\n';
