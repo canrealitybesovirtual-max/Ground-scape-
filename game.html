@@ -7909,7 +7909,7 @@ const BANNERS = {
     const i = new Image(); i.src = 'data:image/webp;base64,' + BANNERS69.pic; await i.decode(); const t = new THREE.Texture(i); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.needsUpdate = true; this.pic.value = t;
     const P = [], N = [], C = [], K = [], Lo = [], I = [], up = new V3(0, 1, 0), steel = [78, 60, 50].map(v => Math.round(min(1, sqrt((v / 255) ** 2.2)) * 255));
     const W = (u, v, y) => { const [x, z] = AREA.xz(u, v); return new V3(x, y, z); }, dir = (u, v, du, dv) => W(u + du, v + dv, 0).sub(W(u, v, 0)).normalize();
-    const vert = (p, n, c, k, uv) => { P.push(p.x, p.y, p.z); N.push(n.x * 127, n.y * 127, n.z * 127, 0); C.push(...c, 255); K.push(k, 0, 0, 0); Lo.push(p.x, p.y, uv[0], uv[1]); return P.length / 3 - 1; };
+    const vert = (p, n, c, k, uv, w) => { P.push(p.x, p.y, p.z); N.push(n.x * 127, n.y * 127, n.z * 127, 0); C.push(...c, 255); K.push(k, 0, 0, 0); Lo.push(w ?? p.x, w === undefined ? p.y : -778, uv[0], uv[1]); return P.length / 3 - 1; };
     const bar = (a, b, r) => { const d = b.clone().sub(a).normalize(), s = new V3().crossVectors(d, up).normalize().multiplyScalar(r), h = up.clone().multiplyScalar(r); // a square steel arm
       for (const [e, f] of [[s, h], [h, s.clone().negate()], [s.clone().negate(), h.clone().negate()], [h.clone().negate(), s]]) { const n = e.clone().normalize(), q = [a.clone().add(e).add(f), b.clone().add(e).add(f), b.clone().add(e).sub(f), a.clone().add(e).sub(f)].map(p => vert(p, n, steel, 0, [0, 0])); I.push(q[0], q[1], q[2], q[0], q[2], q[3]); } };
     L.forEach(([u, v, y, dx, dz, sd], j) => {
@@ -7919,7 +7919,7 @@ const BANNERS = {
       for (const side of [1, -1]) { // front and back: each read from its own side
         const nf = F.clone().multiplyScalar(side), right = new V3().crossVectors(nf.clone().negate(), up), flip = right.dot(A) < 0, base = P.length / 3, nx = 3, ny = 8;
         for (let b = 0; b <= ny; b++) for (let a = 0; a <= nx; a++) { const fa = a / nx, fb = b / ny, bulge = .035 * Math.sin(PI * fb) * (.55 + .45 * Math.sin(PI * fa)) - (side < 0 ? .004 : 0), p = at(fa, 4.5 - 1.5 * fb).addScaledVector(F, bulge), tu = flip ? 1 - fa : fa;
-          vert(p, nf, [255, 255, 255], 31, [(x0 + tu * 160) / 512, (16 + fb * 480) / 512]); }
+          vert(p, nf, [255, 255, 255], 31, [(x0 + tu * 160) / 512, (16 + fb * 480) / 512], side * max(.001, .75 * Math.sin(PI * fb) * (.35 + .65 * fa))); } /* cloth in the wind like the flags (loc.y = -778): held by a bar above and below, tied to the post on one side */
         for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) { const q = base + b * (nx + 1) + a, r = q + nx + 1; side > 0 === flip ? I.push(q, r, q + 1, q + 1, r, r + 1) : I.push(q, q + 1, r, q + 1, r + 1, r); } }
     });
     const G = new THREE.BufferGeometry(), f = (k, A, s, z) => G.setAttribute(k, new THREE.BufferAttribute(A, s, z)); f('position', new Float32Array(P), 3); f('normal', new Int8Array(N), 4, true); f('kc', new Uint8Array(C), 4, true); f('kk', new Uint8Array(K), 4, true); f('loc', new Float32Array(Lo), 4); G.setIndex(I); G.computeBoundingSphere();
