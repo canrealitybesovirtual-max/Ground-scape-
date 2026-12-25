@@ -8885,7 +8885,7 @@ void main(){vec3 o=off.xyz*4.,a=position-o;float f=clamp(uFar/distance(a,cameraP
   vec3 e=cameraPosition-p;float d=length(e),fc=dot(cn.xyz,e)/d,sd=fc<0.?-1.:1.;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   // a spray seen edge-on, or right at the eye, draws its leaves in from the rim instead of breaking up into dots
   float nr=1.-smoothstep(5.,22.,d);vU=vec3(uv,.505+.62*(1.-smoothstep(.04+.10*nr,.21+.24*nr,abs(fc)))+.6*(1.-smoothstep(.25,.7,d)));
-  shade(p,nrm.xyz,cn.xyz*sd,col.rgb*vec3(1.40,1.48,1.50)*(sd<0.?vec3(1.12,1.07,1.30):vec3(1.)),col.a,lux.a,lux.rgb*lux.rgb*3.,1.);}`,
+  shade(p,nrm.xyz,col.rgb*vec3(1.40,1.48,1.50)*(sd<0.?vec3(1.12,1.07,1.30):vec3(1.)),lux.a,lux.rgb*lux.rgb*3.);}`,
       fragmentShader: LEAFF + `
 void main(){vec4 t=texture2D(map,vU.xy,-.5);float a;if(uHdr>.5){if(t.a<vU.z)discard;a=1.;}else{a=clamp((t.a-vU.z)/max(fwidth(t.a),.02)+.5,0.,1.)*clamp((1.12-vU.z)*5.,0.,1.);if(a<.02)discard;}
   gl_FragColor=vec4(film2(t.rgb*vL),a);
@@ -8893,7 +8893,7 @@ void main(){vec4 t=texture2D(map,vU.xy,-.5);float a;if(uHdr>.5){if(t.a<vU.z)disc
 }` });
     this.hmat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: uni(face), vertexShader: LEAFV + `
 void main(){gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);vec2 q=axes(position.xz);vU=vec3((nrm.w>.5?q:nrm.w<-.5?vec2(q.y,position.y):vec2(q.x,position.y))/.64,0.);vU.xy+=vec2(sin(vU.y*.9+vU.x*.43),sin(vU.x*.71-vU.y*.37))*.30;vec3 N=normalize(nrm.xyz);
-  shade(position,N,N,col.rgb*vec3(1.40,1.48,1.50),col.a,lux.a,lux.rgb*lux.rgb*3.,.35);}`,
+  shade(position,N,col.rgb*vec3(1.40,1.48,1.50),lux.a,lux.rgb*lux.rgb*3.);}`,
       fragmentShader: LEAFF + `
 void main(){gl_FragColor=vec4(film2(texture2D(map,vU.xy).rgb*vL),1.);
   #include <colorspace_fragment>
