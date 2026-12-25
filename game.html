@@ -1150,13 +1150,13 @@ class UIManager {
    - a computer with a plain screen may draw 1.35 times finer than the screen shows, which calms wires and railings, if the graphics chip then still rests half of the time (Chrome and Edge tell how long it works) and the computer is not on battery. Phones never: it would cost them some 28 MB and warmth
    - what was good for 20 s is kept in this browser; the next visit starts there */
 const SHARP = {
-  hz: 60, at: -1e9, gap: [], was: false, empty: 0, slow: 0, fast: 0, calm: 0, bad: 0, from: null, up: null, no: 0, stuck: 0, lim: 0, yaw: 0, t0: 1e12, ms: 0, key: 'sharp_' + (TOUCH ? 'p' : 'c'),
+  hz: 60, at: -1e9, gap: [], was: false, empty: 0, sure: false, slow: 0, fast: 0, calm: 0, bad: 0, from: null, up: null, no: 0, stuck: 0, lim: 0, yaw: 0, t0: 1e12, ms: 0, key: 'sharp_' + (TOUCH ? 'p' : 'c'),
   dots: () => innerWidth * innerHeight * devicePixelRatio ** 2,
   start() { // the first sharpness of this visit
     const s = MEM.get(this.key), g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; this.weak = /Intel(?!.*Arc)|Radeon\(TM\) Graphics|Basic Render/.test(n);
     if (s?.v === 1 && abs(Math.log(s.d / this.dots())) < .4) { this.q = s.q; return clamp(s.s, .5, 1.35); } return this.weak && !TOUCH ? .7 : 1;
   },
-  begin() { this.t0 = performance.now(); if (this.q === 1) WET.q = 1; setTimeout(() => { if (!window.__fixed && !$('cover').classList.contains('off')) this.empty = 8; }, 2500); navigator.getBattery?.().then(b => { const f = () => { this.away = !b.charging; if (this.away && ui.scale > 1) this.set(1); }; f(); b.onchargingchange = f; }, () => { }); },
+  begin() { this.t0 = performance.now(); if (this.q === 1) WET.q = 1; let n = 3; const ask = () => { if (window.__fixed || $('cover').classList.contains('off')) return; this.empty = 8; if (--n) setTimeout(() => { if (this.hz < 40) ask(); }, 3000); }; setTimeout(ask, 2500); navigator.getBattery?.().then(b => { const f = () => { this.away = !b.charging; if (this.away && ui.scale > 1) this.set(1); }; f(); b.onchargingchange = f; }, () => { }); },
   set(v) { ui.scale = v; ui.due = true; this.slow = this.fast = this.calm = this.bad = 0; OPT.stir(); }, // a new size empties the canvas: it is set right before the next picture is drawn, never after one (that showed a black frame)
   // every tick: the time between two ticks with nothing drawn in between is the screen's own. A tick can only come late, so the second shortest of seven counts
   beat(dt, idle) { if (this.empty) this.empty--; if (this.was && this.t0 < 1e12 && this.gap.push(dt) > 6) { const h = 1 / this.gap.sort((a, b) => a - b)[1]; if (h > 24) { this.hz = h; this.at = performance.now(); } this.gap.length = 0; } this.was = idle; },
@@ -1164,6 +1164,7 @@ const SHARP = {
   judge(fps, rest) {
     const now = performance.now(), o = ui.scale, turn = abs(player.yaw - this.yaw) > .12 || !$('cover').classList.contains('off'); this.yaw = player.yaw; if (rest || player.frozen || window.__fixed || document.hidden || now < this.t0) return; if (fps > this.hz * 1.15) this.hz = fps; // low power mode is over
     const cap = this.hz < 40 ? 30 : min(60, this.hz), goal = now < this.stuck ? this.lim : cap, fine = !TOUCH && devicePixelRatio >= 2 && o > .75; if (ROOMS.list.some(q => q.state === 1)) WET.hold = now + 4000; if (now < WET.hold) { this.slow = this.bad = 0; return; } // a shop being unpacked is not a slow phone
+    if (this.hz < 40 && !this.sure && now - this.at > 2e4) { this.sure = true; this.at = now; this.empty = 8; return; } // 30 a second may also have been a busy moment and not the screen: then a slow computer would never be helped. Asked once more
     if (this.up && now - this.up.t > 1e4) this.up = null; if (this.up || o > 1) { this.bad = fps < cap * .9 ? this.bad + 1 : 0; if (this.bad > 2) { if (o > 1) { MEM.set('fine', Date.now()); this.set(1); } else { this.no = now + 3e5 * (this.f = (this.f || .5) * 2); this.set(this.up.s); } this.up = null; return; } }
     this.slow = fps < goal * (fine ? .8 : .64) ? this.slow + 1 : 0; this.fast = fps > cap * .95 ? this.fast + 1 : 0; if (++this.calm === 40) { this.from = null; MEM.set(this.key, { v: 1, s: +o.toFixed(3), q: WET.q || 1, d: this.dots() }); if (this.weak && fps < 30 && cap > 40 && /Windows/.test(navigator.userAgent)) $('weak').hidden = false; }
     if (this.slow > 2) { // an eighth of the work does not depend on the sharpness
@@ -1182,7 +1183,7 @@ const SHARP = {
     if (on) { if (this.query) { if (!g.getQueryParameter(this.query, g.QUERY_RESULT_AVAILABLE)) return; (this.took ||= []).push(g.getQueryParameter(this.query, g.QUERY_RESULT) / 1e6); g.deleteQuery(this.query); this.query = null; if (--this.left === 0) { this.ms = this.took.sort((a, b) => a - b)[4] || 1e3; this.took = null; return; } } g.beginQuery(x.TIME_ELAPSED_EXT, this.query = g.createQuery()); this.open = true; } else if (this.open) { this.open = false; g.endQuery(x.TIME_ELAPSED_EXT); }
   }
 };
-document.addEventListener('visibilitychange', () => { SHARP.at = -1e9; SHARP.slow = 0; SHARP.was = false; WET.hold = max(WET.hold, performance.now() + 2000); }); /* while he was away the phone may have gone into low power mode */ window.SHARP_ = SHARP;
+document.addEventListener('visibilitychange', () => { SHARP.at = -1e9; SHARP.sure = false; SHARP.slow = 0; SHARP.was = false; WET.hold = max(WET.hold, performance.now() + 2000); }); /* while he was away the phone may have gone into low power mode */ window.SHARP_ = SHARP;
 
 /* ───────────────────────── NewBlock: the rebuilt City Hall block (BASEGATE), too new for the city scan.
    Footprints and heights come from the city's official drawings, surfaces from real photographs flattened onto each wall. ───────────────────────── */
