@@ -115,6 +115,7 @@ body:has(#cover:not(.off)) #tb,body:has(#cover:not(.off)) .stick{visibility:hidd
     <div class="row" style="margin-top:6px"><button id="bE" hidden>Full screen</button><button id="bN" aria-pressed="false">Show numbers</button></div>
     <button id="bX" style="width:100%;margin-top:6px">Back to the start page</button>
     <form class="row" id="go" style="margin-top:6px"><input type="text" id="ll" placeholder="lat, lon" aria-label="Latitude, longitude" style="flex:3"><button>Go</button></form>
+    <div id="weak" style="margin-top:8px;color:#b9c2cc" hidden>This laptop may be using its small graphics chip. In Windows: Settings, System, Display, Graphics, choose your browser, High performance.</div>
     <div id="msg" role="status"></div>
   </section>
   <section>
@@ -627,7 +628,7 @@ const WET = {
   better() { if (this.on && this.q < 2 && this.tries < 2) { this.q++; this.tries++; this.n = 0; } },
   draw() {
     PU.uWetK.value.z = performance.now() / 1000 % 4000; const M = PU.uMir.value; if (!this.on || !this.q || !OPT.ready || player.fly && camera.position.y - (city.ground.height(camera.position.x, camera.position.z) ?? 0) > 4) { M.y = 0; return; } const skip = TOUCH ? (this.q > 1 ? 2 : 3) : this.q > 1 ? 1 : 2; if (M.y > .5 && this.n++ % (LIFE.calm ? 3 : skip)) return; // the old picture is still looked up with its own view, so a skipped turn does not show
-    const k = renderer.getPixelRatio() / (TOUCH ? 3 : 2) / (this.q > 1 ? 1 : 1.5), W = max(64, Math.round(innerWidth * k)), H = max(64, Math.round(innerHeight * k)), c = this.cam, e = camera.position, far = TOUCH ? (this.q > 1 ? 75 : 60) : 140;
+    const k = renderer.getPixelRatio() / max(1, ui.scale) / (TOUCH ? 3 : 2) / (this.q > 1 ? 1 : 1.5), W = max(64, Math.round(innerWidth * k)), H = max(64, Math.round(innerHeight * k)), c = this.cam, e = camera.position, far = TOUCH ? (this.q > 1 ? 75 : 60) : 140;
     if (!this.rt) this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: TOUCH ? 0 : 4 });
     const f = city.ground.height(e.x, e.z), y = player.ground ? player.p.y : f !== null && abs(f - player.p.y) < 1.5 ? f : player.p.y; this.y = M.y > .5 && abs(this.y - y) < 3 ? this.y + (y - this.y) * .35 : y; const g = this.y; if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H); // a new size empties the picture, so only when it is drawn again
     c.rotation.set(-camera.rotation.x, camera.rotation.y, 0, 'YXZ'); c.position.set(e.x, 2 * g - e.y, e.z); c.fov = min(camera.fov * 1.06, 120); c.aspect = camera.aspect; c.near = .1; c.far = camera.far; c.layers.mask = camera.layers.mask; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
@@ -1097,7 +1098,7 @@ class UIManager {
     cv.addEventListener('pointermove', e => { if (walk?.[0] === e.pointerId) { let x = (e.clientX - walk[1]) / 50, y = (e.clientY - walk[2]) / 50; const l = hypot(x, y), k = l > 1 ? 1 / l : l < .12 ? 0 : 1; x *= k; y *= k; player.stick = [x, y]; knob.style.transform = `translate(${x * 37}px,${y * 37}px)`; } else if (look?.[0] === e.pointerId) { player.look(e.clientX - look[1], e.clientY - look[2], 2.6 / min(innerWidth, innerHeight) * .9); look[1] = e.clientX; look[2] = e.clientY; } });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(n, e => { if (walk?.[0] === e.pointerId) drop(); if (look?.[0] === e.pointerId) look = null; }); addEventListener('contextmenu', e => { if (TOUCH) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault());
     const hold = (id, key) => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); player.keys[key] = 1; }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { player.keys[key] = 0; }; }; hold('bJ', 'Space'); hold('bU', 'Space'); hold('bD', 'KeyC');
-    $('bR').onclick = () => { const on = !player.keys.ShiftLeft; player.keys.ShiftLeft = on ? 1 : 0; $('bR').classList.toggle('on', on); }; $('bF').onclick = () => this.fly(); $('bA').onclick = () => city.above(); $('menu').onclick = () => $('hud').classList.toggle('off'); if (TOUCH) { $('hud').classList.add('off'); $('drop').textContent = 'Choose a .splat, .ply or .glb scan'; } this.n = 0; this.t = 0; this.scale = 1; this.clean(cv); this.safe(cv); this.whole(lock); this.light();
+    $('bR').onclick = () => { const on = !player.keys.ShiftLeft; player.keys.ShiftLeft = on ? 1 : 0; $('bR').classList.toggle('on', on); }; $('bF').onclick = () => this.fly(); $('bA').onclick = () => city.above(); $('menu').onclick = () => $('hud').classList.toggle('off'); if (TOUCH) { $('hud').classList.add('off'); $('drop').textContent = 'Choose a .splat, .ply or .glb scan'; } this.n = 0; this.t = 0; this.scale = SHARP.start(); this.clean(cv); this.safe(cv); this.whole(lock); this.light();
   }
   light() { // brightness, for a phone in daylight or a dull screen: lifts the dark, leaves black black and lamps as they are. Kept for next time
     const s = $('sB'), set = v => { v = clamp(+v || 100, 75, 140); s.value = v; $('vB').textContent = v + ' %'; renderer.bright = v / 100; renderer.toneMappingExposure = renderer.bright; return v; }; set(MEM.get('bright')); s.oninput = () => { const v = set(s.value); MEM.set('bright', v === 100 ? null : v); };
@@ -1134,14 +1135,54 @@ class UIManager {
   marks() { $('marks').replaceChildren(...NIGHT.marks.map(([n, i]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => city.at(i); return b; }), ...[['Basegate', 247.5, 19.8, 40], ['Store', -41.2, -45.7, -177], ['Ramen', 74.6, -185.6, -104], ['Food hall', 264.7, 17.8, 32.8]].map(([n, ...at]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => city.spawn(...at); return b; })); }
   wait() { this.say(''); if (TOUCH) $('hud').classList.add('off'); $('cover').classList.remove('off'); $('sub').textContent = 'Loading the real street…'; $('bar').style.visibility = 'visible'; }
   ready() { $('sub').textContent = TOUCH ? 'Tap to start. Left thumb walks, right thumb looks around.' : 'Click to walk. WASD to move, mouse to look.'; $('bar').style.visibility = 'hidden'; }
-  resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(min(devicePixelRatio, TOUCH ? 1.5 : 2) * this.scale); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  resize() { const w = innerWidth, h = innerHeight; this.dpr = devicePixelRatio; renderer.setPixelRatio(min(devicePixelRatio, TOUCH ? 1.5 : 2) * this.scale); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   update(dt, idle) {
-    this.n++; this.t += dt; if (idle) this.rest = true; if (player.frozen) { const p = city.tiles.progress(); $('bar').firstElementChild.style.width = `${100 * p.done / max(1, p.done + p.pending)}%`; }
+    SHARP.beat(dt, idle); this.n++; this.t += dt; if (idle) this.rest = true; if (player.frozen) { const p = city.tiles.progress(); $('bar').firstElementChild.style.width = `${100 * p.done / max(1, p.done + p.pending)}%`; }
     if (this.t < .5) return; const fps = this.n / this.t; if (this.nums) { const g = city.geo.geodetic(player.p); $('pos').innerHTML = `${g.lat.toFixed(6)}, ${g.lon.toFixed(6)}<br>E ${player.p.x.toFixed(1)} &nbsp;N ${(-player.p.z).toFixed(1)} m${TOUCH ? '' : `<br>${(g.h - SITE.geoid).toFixed(1)} m above sea level`}<br>${fps.toFixed(0)} fps`; } this.n = this.t = 0;
-    const rest = this.rest; this.rest = false; if (player.frozen || window.__fixed || rest) return; const o = this.scale, cap = this.cap || 60; // sharpness follows speed; if less sharpness does not help, the display itself is the limit (low power mode)
-    this.slow = fps < cap * .64 ? (this.slow || 0) + 1 : 0; this.fast = fps > cap * .95 ? (this.fast || 0) + 1 : 0; if (ROOMS.list.some(q => q.state === 1)) WET.hold = performance.now() + 4000; if (performance.now() < WET.hold) this.slow = 0; /* a shop being unpacked is not a slow phone */ if (this.slow > 3) { this.slow = 0; if (WET.ease(fps, o)) { } else if (this.from && fps < this.from[1] * 1.1 && o < this.from[0] * .8) { this.cap = fps; this.scale = this.from[0]; this.from = null; } else { this.from ||= [o, fps]; this.scale = max(.5, o * .87); } } if (this.fast > 14) { if (o === 1) WET.better(); this.scale = min(1, o * 1.1); this.fast = 0; this.from = null; } if (o !== this.scale) { this.due = true; OPT.stir(); } // a new size empties the canvas: it is set right before the next picture is drawn, never after one (that showed a black frame)
+    const rest = this.rest; this.rest = false; if (this.dpr !== devicePixelRatio) { this.due = true; OPT.stir(); } /* the window went to another screen */ SHARP.judge(fps, rest);
   }
 }
+/* How sharp the picture is (ui.scale: 1 = 1.5 dots per point on phones, up to 2 on computers). It should be right from the first seconds and change without a step one sees:
+   - the screen's own rate is measured in moments when nothing is drawn: under the cover, while he stands, or, if it must be, during 8 empty ticks in the middle of a slow stretch. A phone in low power mode shows 30 pictures a second and is not slow
+   - too slow for 1.5 s: first the mirror of the wet ground gets smaller, then one jump to the sharpness that should do. No gain from it (then the script is the slow part): sharp again and 5 minutes of peace
+   - a fine screen (2 dots per point) on a computer gives way earlier, below 48 instead of 38 pictures a second, but then no further than .75: there stutter is easier to see than softness
+   - room to spare: sharper only while the view turns, 15 % at a time, a minute after it became softer at the earliest. If that does not last for 10 s: back, and 5, 10, 20 minutes of peace
+   - a computer with a plain screen may draw 1.35 times finer than the screen shows, which calms wires and railings, if the graphics chip then still rests half of the time (Chrome and Edge tell how long it works) and the computer is not on battery. Phones never: it would cost them some 28 MB and warmth
+   - what was good for 20 s is kept in this browser; the next visit starts there */
+const SHARP = {
+  hz: 60, at: -1e9, gap: [], was: false, empty: 0, slow: 0, fast: 0, calm: 0, bad: 0, from: null, up: null, no: 0, stuck: 0, lim: 0, yaw: 0, t0: 1e12, ms: 0, key: 'sharp_' + (TOUCH ? 'p' : 'c'),
+  dots: () => innerWidth * innerHeight * devicePixelRatio ** 2,
+  start() { // the first sharpness of this visit
+    const s = MEM.get(this.key), g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; this.weak = /Intel(?!.*Arc)|Radeon\(TM\) Graphics|Basic Render/.test(n);
+    if (s?.v === 1 && abs(Math.log(s.d / this.dots())) < .4) { this.q = s.q; return clamp(s.s, .5, 1.35); } return this.weak && !TOUCH ? .7 : 1;
+  },
+  begin() { this.t0 = performance.now(); if (this.q === 1) WET.q = 1; setTimeout(() => { if (!window.__fixed && !$('cover').classList.contains('off')) this.empty = 8; }, 2500); navigator.getBattery?.().then(b => { const f = () => { this.away = !b.charging; if (this.away && ui.scale > 1) this.set(1); }; f(); b.onchargingchange = f; }, () => { }); },
+  set(v) { ui.scale = v; ui.due = true; this.slow = this.fast = this.calm = this.bad = 0; OPT.stir(); }, // a new size empties the canvas: it is set right before the next picture is drawn, never after one (that showed a black frame)
+  // every tick: the time between two ticks with nothing drawn in between is the screen's own. A tick can only come late, so the second shortest of seven counts
+  beat(dt, idle) { if (this.empty) this.empty--; if (this.was && this.t0 < 1e12 && this.gap.push(dt) > 6) { const h = 1 / this.gap.sort((a, b) => a - b)[1]; if (h > 24) { this.hz = h; this.at = performance.now(); } this.gap.length = 0; } this.was = idle; },
+  // twice a second
+  judge(fps, rest) {
+    const now = performance.now(), o = ui.scale, turn = abs(player.yaw - this.yaw) > .12 || !$('cover').classList.contains('off'); this.yaw = player.yaw; if (rest || player.frozen || window.__fixed || document.hidden || now < this.t0) return; if (fps > this.hz * 1.15) this.hz = fps; // low power mode is over
+    const cap = this.hz < 40 ? 30 : min(60, this.hz), goal = now < this.stuck ? this.lim : cap, fine = !TOUCH && devicePixelRatio >= 2 && o > .75; if (ROOMS.list.some(q => q.state === 1)) WET.hold = now + 4000; if (now < WET.hold) { this.slow = this.bad = 0; return; } // a shop being unpacked is not a slow phone
+    if (this.up && now - this.up.t > 1e4) this.up = null; if (this.up || o > 1) { this.bad = fps < cap * .9 ? this.bad + 1 : 0; if (this.bad > 2) { if (o > 1) { MEM.set('fine', Date.now()); this.set(1); } else { this.no = now + 3e5 * (this.f = (this.f || .5) * 2); this.set(this.up.s); } this.up = null; return; } }
+    this.slow = fps < goal * (fine ? .8 : .64) ? this.slow + 1 : 0; this.fast = fps > cap * .95 ? this.fast + 1 : 0; if (++this.calm === 40) { this.from = null; MEM.set(this.key, { v: 1, s: +o.toFixed(3), q: WET.q || 1, d: this.dots() }); if (this.weak && fps < 30 && cap > 40 && /Windows/.test(navigator.userAgent)) $('weak').hidden = false; }
+    if (this.slow > 2) { // an eighth of the work does not depend on the sharpness
+      const s = max(fps < goal * .64 ? .5 : .75, o * min(.87, sqrt(max(0, fps / (goal * .9) - .12) / .88))), vain = this.from && fps < this.from[1] * 1.1 && o < this.from[0] * .8, wet = WET.q > 1 || WET.q && o <= .55 && fps <= 24; if (!vain && !wet && s > o - .01) { this.slow = 0; return; } // nothing left to give
+      if (now - this.at > 2e4) { this.at = now; this.empty = 8; this.slow = 2; return; } this.slow = 0; if (!vain && WET.ease(fps, o)) return; this.no = max(this.no, now + 6e4);
+      if (vain) { this.stuck = now + 3e5; this.lim = fps; this.set(this.from[0]); this.from = null; } else { this.from ||= [o, fps]; this.set(s); }
+    } else if (this.fast > 14 && turn && now - this.t0 > 2e4) {
+      if (o < 1) { if (now > this.no) { this.set(min(1, o * 1.15)); this.up = { s: o, t: now }; } } else if (WET.on && WET.q < 2 && WET.tries < 2) { WET.better(); this.fast = 0; } else if (o === 1 && this.finer(now)) { this.set(1.35); this.up = { s: 1, t: now }; }
+    }
+  },
+  // may this computer draw finer than its screen? Asked once the picture has long been smooth; the answer needs a few measured pictures
+  finer(now) { if (TOUCH || this.blind || devicePixelRatio >= 1.5 || this.away || WET.q < 2 || now < this.no || this.dots() > 45e5 || Date.now() - (MEM.get('fine') || 0) < 6048e5 /* it was too much within the last week */) return false; if (!this.ms) { this.left ||= 9; return false; } const ok = this.ms * 1.82 < 500 / max(60, this.hz); this.ms = 0; if (!ok) this.no = now + 3e5; return ok; },
+  // how long the graphics chip works on one whole picture, mirror and street, in ms: nine pictures, the middle one counts
+  clock(on) {
+    if (!this.left) return; const g = renderer.getContext(), x = this.x ||= g.getExtension('EXT_disjoint_timer_query_webgl2'); if (!x) { this.left = 0; this.blind = true; return; }
+    if (on) { if (this.query) { if (!g.getQueryParameter(this.query, g.QUERY_RESULT_AVAILABLE)) return; (this.took ||= []).push(g.getQueryParameter(this.query, g.QUERY_RESULT) / 1e6); g.deleteQuery(this.query); this.query = null; if (--this.left === 0) { this.ms = this.took.sort((a, b) => a - b)[4] || 1e3; this.took = null; return; } } g.beginQuery(x.TIME_ELAPSED_EXT, this.query = g.createQuery()); this.open = true; } else if (this.open) { this.open = false; g.endQuery(x.TIME_ELAPSED_EXT); }
+  }
+};
+document.addEventListener('visibilitychange', () => { SHARP.at = -1e9; SHARP.slow = 0; SHARP.was = false; WET.hold = max(WET.hold, performance.now() + 2000); }); /* while he was away the phone may have gone into low power mode */ window.SHARP_ = SHARP;
 
 /* ───────────────────────── NewBlock: the rebuilt City Hall block (BASEGATE), too new for the city scan.
    Footprints and heights come from the city's official drawings, surfaces from real photographs flattened onto each wall. ───────────────────────── */
@@ -10059,10 +10100,10 @@ const streamer = new TextureStreamer(), splats = new SplatOverlayManager(), phot
 addEventListener('resize', () => ui.resize()); ui.resize(); city.init(); ROOMS.dig();
 let last = performance.now();
 renderer.setAnimationLoop(now => {
-  const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
-  TRAIN.now = now; player.update(dt); city.ground.update(real); city.tiles.update(camera.position); streamer.update(real, camera.position); photo.update(real, camera.position); if (OPT.ready) ROOMS.update(real); if (!OPT.ready || (KITS.update(), OPT.still(now))) return ui.update(real, true); LIFE.tick(now); PEOPLE.tick(now); VEND.tick(now); TRAIN.tick(now); /* no moving traffic (asked for): TRAFFIC stays in bld/58b but is never started */ if (ui.due) { ui.due = false; ui.resize(); } WET.draw(); OPT.cull(); OPT.feed(); renderer.render(scene, camera); OPT.fedup(); ui.update(real);
+  const real = (now - last) / 1000, dt = clamp(real, .001, .1); last = now; /* below 10 pictures a second time runs slower, not below 20 */
+  TRAIN.now = now; player.update(dt); city.ground.update(real); city.tiles.update(camera.position); streamer.update(real, camera.position); photo.update(real, camera.position); if (OPT.ready) ROOMS.update(real); if (!OPT.ready || SHARP.empty || (KITS.update(), OPT.still(now))) return ui.update(real, true); LIFE.tick(now); PEOPLE.tick(now); VEND.tick(now); TRAIN.tick(now); /* no moving traffic (asked for): TRAFFIC stays in bld/58b but is never started */ if (ui.due) { ui.due = false; ui.resize(); } SHARP.clock(true); WET.draw(); OPT.cull(); OPT.feed(); renderer.render(scene, camera); OPT.fedup(); SHARP.clock(false); ui.update(real);
 });
-addEventListener('street-ready', () => { LM.load(); WET.start(); }); window.LM_ = LM;
+addEventListener('street-ready', () => { LM.load(); WET.start(); SHARP.begin(); }); window.LM_ = LM;
 // phones: once a big picture is on the graphics card, let go of the decoded copy the page still holds (often 100+ MB in all), so the phone keeps headroom. Only pictures already
 // uploaded and current; a later needsUpdate on one is ignored (nothing changes those in place; rooms give a texture a new picture, which works as before)
 if (TOUCH) addEventListener('street-ready', () => { const done = new WeakSet(), stub = t => { if (!t || !t.isTexture || done.has(t)) return; const im = t.image; if (!im || im.stub || !(im instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) return; if (im.width * im.height < 1 << 20) return; const pr = renderer.properties.get(t); if (!pr.__webglTexture || pr.__version !== t.version) return; done.add(t);
