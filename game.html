@@ -593,10 +593,10 @@ void sharp(int t,vec2 q,vec2 s,vec3 N,float cd,float k,inout vec3 alb,inout vec3
 // while one walks past. k = how much of it, s = 0: only the foot (pictures and print stay as they were made); cloth that moves in the wind is left out; us = how much duller the surface is there, which breaks up the picture of the lamps on it
 const USEDGL = `float us=1.;
 vec3 used(vec3 c,vec3 N,float cd,float k,float s){k*=1.-smoothstep(14.,25.,cd);if(k<=.01)return c;
-  float up=smoothstep(.5,.8,abs(N.y));vec2 p=axes(vWP.xz),q=up>.5?p*vec2(1.,2.):vec2(p.x+p.y*.9,vWP.y);float h=vWP.y+1.-10.2*texture2D(uWet,(p+axes(N.xz)*.3-vec2(115.86,-162.1)+220.)/440.).a, // height above the pavement in front of it
+  float up=smoothstep(.5,.8,abs(N.y));vec2 p=axes(vWP.xz),q=up>.5?p*vec2(1.,2.):vec2(p.x+p.y*.9,vWP.y);vec4 W=texture2D(uWet,(p+axes(N.xz)*.3-vec2(115.86,-162.1)+220.)/440.);float ro=smoothstep(.0,.25,W.g),h=vWP.y+1.-10.2*W.a, // ro: rain gets there (under a roof, in the halls of the station, nothing runs down a wall and little splashes); h: height above the pavement in front of it
   w=cd*cd*.0014/max(abs(dot(N,cameraPosition-vWP)),.08*cd),n=.5+.25*(sin(q.x*2.3+1.6*sin(q.x*.71+q.y*1.3))+sin(q.x*1.37-q.y*.9+4.)), // w: how wide a dot of the picture is on the wall; n: slow, about .5 to 3 m
   r=mix(vn(vec2(q.x*9.+.5*sin(q.y*2.1),q.y*.85)),.5,smoothstep(.3,.9,w*9.)),t=mix(vn(vec2(q.x*31.+3.,q.y*2.3+9.)),.5,smoothstep(.3,.9,w*31.));r=mix(r*(.35+1.3*t*t),.3,up); // the runs: bands of 10 cm with thin ones of 3 cm in them, each let go before it would flicker
-  float f=h>-.5&&h<4.9?clamp(1.-h/(.30+.55*n+.35*r),0.,1.):0.,d=min(k*(1.-up)*(f*f*(1.6-.6*f)*(.68+.50*r)+s*.40*r*n),.8);
+  float f=h>-.5&&h<4.9?clamp(1.-h/(.30+.55*n+.35*r),0.,1.):0.,d=min(k*(1.-up)*(f*f*(1.6-.6*f)*(.68+.50*r)*(.25+.75*ro)+s*.40*r*n*ro),.8);
   us=1.+d*1.6+k*s*(n+r-.7)*.6;
   return mix(c,c*vec3(.40,.37,.33)+vec3(.018,.016,.013)*uGain,d)*(1.+k*s*((n-.5)*.24+(.3-r)*.12));}
 `;
