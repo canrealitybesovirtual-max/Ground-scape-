@@ -704,7 +704,7 @@ if(vSu>.5&&vSu<1.75){vec2 p=axes(vWP.xz);float a=texture(uSurf,vec3(p/6.3,9.)).g
 else if(vSu>4.5){ // bld/60: 5 road paint, 6 gutter, 7 iron cover, 8 grating, 9 repaired strip, 10 cast shoulder, 11 block paving, 12 yellow strip, 14 brick paving, 15 slabs turned with the southern streets
  int k=int(vSu+.5);vec2 p=axes(vWP.xz),q=p-vec2(115.86,-162.1),r=q.y>84.?vec2(p.x*.9713+p.y*.2377,p.y*.9713-p.x*.2377):p;float a=texture(uSurf,vec3(p/6.3,9.)).g*4.63,g=texture(uSurf,vec3(p/2.1,0.)).g*4.63,st=texture(uSurf,vec3(p.yx/9.3,10.)).g*4.63;vec3 c;
  if(k==5){float n=texture(uSurf,vec3(vWP.xz/1.9,9.)).g*1.1+texture(uSurf,vec3(vWP.zx/.83,0.)).g*.9,b=texture(uSurf,vec3(vWP.xz/31.,10.)).g+.6*texture(uSurf,vec3(vWP.zx/11.,9.)).g,wr=smoothstep(-.06,.1,n-1.-(b-.8)*1.5+.27);c=mix(vec3(.052,.058,.06),vec3(.54,.54,.515)*(.86+.14*n),mix(wr,.86,smoothstep(16.,50.,cd)*.8));}
- else if(k==6){float t=vSt/.6,w=fwidth(t);c=vec3(.185,.18,.168)*mix(1.,g,.5)*mix(1.,st,.5)*(1.-.45*smoothstep(.488-w,.496,abs(fract(t)-.5))*(1.-smoothstep(.15,.5,w)));}
+ else if(k==6){float t=vSt/.6,w=fwidth(t);c=vec3(.162,.158,.148)*mix(1.,g,.6)*mix(1.,st,.9)*(1.-.45*smoothstep(.488-w,.496,abs(fract(t)-.5))*(1.-smoothstep(.15,.5,w)));}
  else if(k==7){vec2 t=fract(r/.045)-.5;float w=fwidth(r.x/.045),d=smoothstep(.4,.28,max(abs(t.x),abs(t.y)));c=vec3(.066,.064,.061)*mix(.95,.7+.5*d,1.-smoothstep(.3,.9,w))*mix(1.,g,.5);}
  else if(k==8){float t=abs(fract(vSt/.035)-.5),w=fwidth(vSt/.035);c=mix(vec3(.016),vec3(.15,.148,.14),mix(smoothstep(.18,.26,t),.55,smoothstep(.3,.9,w)))*mix(1.,g,.4);}
  else if(k==9){float n=texture2D(uAsp,vWP.xz/1.1).r*2.;c=vec3(.0295,.0335,.0355)*mix(1.,a,.4)*mix(1.,n,.5*(1.-smoothstep(9.,26.,cd)));}
