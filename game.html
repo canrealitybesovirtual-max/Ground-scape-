@@ -591,24 +591,26 @@ PU.uAmb.value.set(...LOOK.amb); PU.uHaze.value.set(...LOOK.haze); PU.uExp.value 
 /* ?real=Shine: everything smooth or wet answers the street lamps. Off: not one letter of any picture program changes.
    uLs = the few lamps that matter most here (x, y, z, strength; negative = warm), uDirT = from which side the light mainly comes (and how one-sided it is), worked out from the traced light, uTry = 1 on, 0 off for comparing on the spot */
 const SHINE = real('Shine') && {
-  n: TOUCH ? 3 : 4, far: TOUCH ? 35 : 45, near: TOUCH ? '5.' : '9.', at: 0, p: new V3(1e9, 0, 0),
+  n: TOUCH ? 2 : 4, far: TOUCH ? 35 : 45, near: TOUCH ? '5.' : '9.', at: 0, p: new V3(1e9, 0, 0),
   gl() { return `
 uniform mediump sampler3D uDirT;uniform mat4 uLs;uniform float uTry;
+float wx=0.; // a wet coat of paint also throws a faint wide sheen: many small drops, each with its own picture of the lamp
 vec4 mainDir(vec3 p,vec3 n){vec2 q=(axes(p.xz+n.xz*.8)-vec2(115.86,-162.1)+220.)/440.;float k=clamp(log2(1.+max(p.y+n.y*.6-.9,0.)/2.746)*1.9117,0.,5.);vec4 t=textureLod(uDirT,vec3(q,(k+.5)/6.),0.);vec3 d=t.rgb*2.-1.;return vec4(normalize(vec3(.8181497*d.x-.5750053*d.z+1e-4,d.y,.5750053*d.x+.8181497*d.z)),t.a);}
-// the picture of a lamp on something smooth. cam = from the eye to the point, r = roughness, cv = how much the surface bends inside one pixel, D = mainDir, L = light that arrives here: no lamp shines through a house
-vec3 glint(vec3 cam,vec3 N,float r,float cv,vec4 D,vec3 L){vec3 s=vec3(0.);float m=max(L.r,max(L.g,L.b)),g=smoothstep(.02,.25,m),a=r*r+min(.18,cv),a2=a*a;if(g<=0.)return s;L=L/m*.5;
-  for(int i=0;i<${this.n};i++){vec4 S=uLs[i];vec3 l=S.xyz-vWP;float d2=dot(l,l);l*=inversesqrt(d2);float nl=dot(N,l);if(nl<=0.||S.w==0.)continue;vec3 h=normalize(l-cam);float nh=max(dot(N,h),0.),q=nh*nh*(a2-1.)+1.,F=.04+.96*pow(1.-max(dot(l,h),0.),5.);
-    s+=(mix(vec3(1.,.84,.62),vec3(.88,.95,1.),step(0.,S.w))*.5+L)*min(a2/(3.14*q*q)*F*nl*.25/max(d2,4.)*abs(S.w),2.5)*mix(1.,smoothstep(-.1,.5,dot(l,D.xyz)),D.w);}
+// the picture of a lamp on something smooth. cam = from the eye to the point, r = roughness, cv = how much the surface bends inside one pixel, L = light that arrives here. Two checks so that no lamp shines through a house: L, and (looked up only where a lamp shows) the side the light comes from
+vec4 mD=vec4(0.,1.,0.,-1.);
+vec3 glint(vec3 cam,vec3 N,float r,float cv,vec3 L){vec3 s=vec3(0.);float m=max(L.r,max(L.g,L.b)),g=smoothstep(.02,.25,m);if(g<=0.)return s;vec3 R=reflect(cam,N);float a=r*r+min(.18,cv),a2=a*a,F=.01+.24*pow(1.-max(-dot(cam,N),0.),5.);L*=.5/m;
+  for(int i=0;i<${this.n};i++){vec4 S=uLs[i];vec3 l=S.xyz-vWP;float nl=dot(N,l);if(nl<=0.)continue;float d2=dot(l,l),k=inversesqrt(d2),h=.5+.5*k*dot(R,l),q=h*(a2-1.)+1.,b=1.-.96*h,v=min((a2*F/(3.14*q*q)+wx/(b*b))*nl*k/max(d2,4.)*abs(S.w),2.5);
+    if(v>.003){if(mD.w<0.)mD=mainDir(vWP,N);s+=(mix(vec3(1.,.84,.62),vec3(.88,.95,1.),step(0.,S.w))*.5+L)*v*mix(1.,smoothstep(-.1,.5,k*dot(l,mD.xyz)),mD.w);}}
   return s*g;}
 `; },
   put(f, a, b) { if (!f.includes(a)) console.error('Shine: surface shader changed: ' + a.slice(0, 60)); return f.replace(a, () => b); },
   photo(f, mode) {
     if (mode === 3) return f; const P = (a, b) => { f = this.put(f, a, b); };
-    P(LIGHTGL, LIGHTGL + this.gl() + 'vec4 mD=vec4(0.,1.,0.,0.);'); P('float h21(vec2 p){', 'vec4 sl=vec4(0.);float h21(vec2 p){'); // sl = tilt of this paving slab, its joint, 1 = there are slabs
+    P(LIGHTGL, LIGHTGL + this.gl()); P('float h21(vec2 p){', 'vec4 sl=vec4(0.);float h21(vec2 p){'); // sl = tilt of this paving slab, its joint, 1 = there are slabs
     // wet ground: every grain of the asphalt and every slab holds its own small mirror a little askew
     P('dr=(1.-uWetK.x)*.075,pd=smoothstep(.635+dr,.675+dr,x)', 'dr=(1.-uWetK.x)*.075,pd=smoothstep(.635-.025*uTry+dr,.675+.025*uTry+dr,x)');
     P(`for(int k=0;k<${TOUCH ? 3 : 4};k++){float s=-.10+float(k)*${TOUCH ? '.1' : '.07'}+j;r+=mir(reflect(cam,normalize(vec3(d.x*s,1.,d.y*s))),t,uMir.w+1.6);}r*=${TOUCH ? '.3333' : '.25'};}`,
-      `float gf=sl.z<0.?0.:uTry*(1.-smoothstep(12.,30.,cd)),sf=uTry*sl.w*(1.-smoothstep(8.,16.,cd));vec2 G=vec2(0.);if(gf>0.){G=${mode === 1 ? '(vec2(texture2D(uAsp,vWP.xz/1.05,1.).r,texture2D(uAsp,vWP.zx/3.7+.37,1.8).r)-.5)*(sl.w>.5?2.4:5.2)' : 'vec2(g-1.,(g-1.)*(g-1.)*3.-.3)*1.4'};G=clamp(mix(G,G.yx,smoothstep(4.,11.,cd)),-1.5,1.5)*gf;}
+      `float gf=sl.z<0.?0.:uTry*(1.-smoothstep(12.,30.,cd)),sf=uTry*sl.w*(1.-smoothstep(8.,16.,cd));vec2 G=vec2(0.);if(gf>0.){G=${mode === 1 ? 'vec2(texture2D(uAsp,vWP.zx/2.3+.37,1.6).r-.5,(g-1.)*.4)*(sl.w>.5?2.4:5.2)' : 'vec2(g-1.,(g-1.)*(g-1.)*3.-.3)*1.4'};G=clamp(G,-1.5,1.5)*gf;}
     int kn=${TOUCH ? 'gf>0.?2:3' : '4'};float s0=${TOUCH ? 'gf>0.?-.06:-.10,ds=gf>0.?.12:.1' : '-.10,ds=.07'},lo=uMir.w+mix(1.6,.5+1.1*(1.-smoothstep(1.5,5.,cd)),gf);for(int k=0;k<${TOUCH ? 3 : 4};k++){if(k>=kn)break;float s=s0+float(k)*ds+j+G.x*.17,e2=G.y*.045;r+=mir(reflect(cam,normalize(vec3(d.x*s-d.y*e2+sl.x*sf,1.,d.y*s+d.x*e2+sl.y*sf))),t,lo);}r/=float(kn);r*=mix(1.,clamp(1.+(G.x*.55+G.y*.45)*1.1,.12,2.2),gf);}`);
     P('a=mix(1.,.36,max(dm*.85,pd));alb*=a;', 'a=mix(1.,.36,max(dm*.85,pd));{float w=uTry*sl.w*dm*(1.-pd);K=mix(K,.03+.9*pow(e,4.6),w*sl.z*.5);a*=1.-w*(.08+.3*sl.z);}alb*=a;');
     // no worms of running water on the walls
@@ -617,20 +619,18 @@ vec3 glint(vec3 cam,vec3 N,float r,float cv,vec4 D,vec3 L){vec3 s=vec3(0.);float
       P('c=mix(e,vec3(.246,.236,.220),far)', 'sl=vec4((vec2(h21(i+.7),h21(i+9.2))-.5)*.035,max(l.x,l.y)*(1.-far),1.-far);c=mix(e,vec3(.246,.236,.220),far)'); }
     if (mode === 4) P('if(uMir.y>.5&&uHdr<.5&&N.y>.9&&cd<90.&&(id<3', 'if(id==13||id==14||id==17||id==29||id==30)sl.z=-1.;if(uMir.y>.5&&uHdr<.5&&N.y>.9&&cd<90.&&(id<3'); // paint has its own drops
     // relief of walls close by, lit from the side the light really comes from, and seen from further away
-    if (mode === 0 || mode === 4) { P('d=normalize(vec2(.25,1.));', 'd=vec2(.25,1.);float ds=1.;if(uTry>.5){vec2 w=vec2(dot(mD.xyz,T),dot(mD.xyz,B));ds=mix(1.,.8*min(1.,.4+length(w)),mD.w);d=mix(d,w,mD.w)+1e-4;}d=normalize(d);');
-      P(`(1.-smoothstep(${NEARM}*.5,${NEARM},cd))*k`, `(uTry>.5?1.-smoothstep(${this.near}*.6,${this.near},cd):1.-smoothstep(${NEARM}*.5,${NEARM},cd))*k`); P('c=mix(1.,c,m);sl*=m;', 'c=mix(1.,c,m);sl*=m*ds;');
-      f = f.replaceAll(`if(cd<${NEARM}&&uHdr<.5`, `if(cd<(uTry>.5?${this.near}:${NEARM})&&uHdr<.5`); if (!f.includes(`cd<(uTry>.5?`)) console.error('Shine: close walls changed'); }
-    const rough = mode === 2 ? '(N.y>.9&&gk<.9||vLo.z>1.5&&vLo.z<6.5||vLo.z>8.5?0.:.34)' : mode === 4 ? '(id==13?.16:id==17&&vKC.g<.3?.36:id==14||id==17?.12:id==29||id==30?.32:N.y>.9&&gk<.9?0.:id==31||id==0?.32:id==8?.35:0.)' : '0.';
-    // one look at the direction, for the lamp's picture and the relief together
-    const own = mode === 0 || mode === 4 ? `cd<${this.near}` : 'false';
-    P('sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));', `sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));${mode === 1 ? '' : `float gr=uTry>.5&&uHdr<.5&&emk<.5&&cd<${this.far}.?${rough}:0.;if(uTry>.5&&uHdr<.5&&(gr>0.||${own}))mD=mainDir(vWP,N);`}`);
-    if (mode === 2 || mode === 4) { P('float emk=0.;vec3 gR=vec3(0.);', 'float emk=0.;vec3 gR=vec3(0.);float gc,gk;{vec3 a=dFdx(vWN),b=dFdy(vWN),c=dFdx(vWP),d=dFdy(vWP);gc=.5*(dot(a,a)+dot(b,b));gk=smoothstep(.3,2.5,sqrt(2.*gc/max(dot(c,c)+dot(d,d),1e-9)));}');
-      P('diffuseColor.rgb=film(sky+alb*L', `if(gr>0.)sky+=glint(cam,N,gr,gc,mD,L)*${mode === 4 ? '(id==0?.6:id==17&&gr>.2?.25:1.)*(gr>.2?mix(.03,1.,gk):1.)*' : 'mix(.03,1.,gk)*'}(1.-smoothstep(${this.far - 10}.,${this.far}.,cd));\n  diffuseColor.rgb=film(sky+alb*L`); }
+    if (mode === 0 || mode === 4) { P('d=normalize(vec2(.25,1.));', 'd=vec2(.25,1.);float ds=1.;if(uTry>.5){if(mD.w<0.)mD=mainDir(vWP,N);vec2 w=vec2(dot(mD.xyz,T),dot(mD.xyz,B));ds=mix(1.,.8*min(1.,.4+length(w)),mD.w);d=mix(d,w,mD.w)+1e-4;}d=normalize(d);');
+      P(`(1.-smoothstep(${NEARM}*.5,${NEARM},cd))*k`, `(uTry>.5&&t!=9?1.-smoothstep(${this.near}*.6,${this.near},cd):1.-smoothstep(${NEARM}*.5,${NEARM},cd))*k`); P('c=mix(1.,c,m);sl*=m;', 'c=mix(1.,c,m);sl*=m*ds;');
+      P(`if(cd<${NEARM}&&uHdr<.5`, `if(cd<(uTry>.5${mode === 4 ? '&&id!=0' : ''}?${this.near}:${NEARM})&&uHdr<.5`); }
+    const rough = mode === 2 ? '(gk<(N.y>.9?.9:.02)||vLo.z>1.5&&vLo.z<6.5||vLo.z>8.5?0.:.34)' : mode === 4 ? '(id==13?.16:id==17&&vKC.g<.3?.36:id==14||id==17?.12:gk<(N.y>.9&&id!=29&&id!=30?.9:.02)?0.:id==29||id==30||id==31||id==0?.32:id==8?.35:0.)' : '0.';
+    P('sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));', `sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));${mode === 2 || mode === 4 ? `float gr=0.;if(uTry>.5&&uHdr<.5&&emk<.5&&cd<${this.far}.){gc=.5*(dot(dA,dA)+dot(dB,dB));gk=smoothstep(.3,2.5,sqrt(2.*gc/max(dot(dC,dC)+dot(dD,dD),1e-9)));gr=${rough};}` : ''}`);
+    if (mode === 2 || mode === 4) { P('float emk=0.;vec3 gR=vec3(0.);', 'float emk=0.;vec3 gR=vec3(0.);float gc=0.,gk=0.;vec3 dA=dFdx(vWN),dB=dFdy(vWN),dC=dFdx(vWP),dD=dFdy(vWP);');
+      P('diffuseColor.rgb=film(sky+alb*L', `if(gr>0.)${mode === 4 ? '{if(id==13||id==30)wx=.00004;' : ''}sky+=glint(cam,N,gr,gc,L)*${mode === 4 ? '(id==0?.6:id==14?.6-.57*gk:id==17&&gr>.2?.07:id==29?min(1.,vKK.y*1.3+.02):1.)*(gr>.2?gk:1.)*' : 'gk*'}(1.-smoothstep(${this.far - 10}.,${this.far}.,cd));${mode === 4 ? '}' : ''}\n  diffuseColor.rgb=film(sky+alb*L`); }
     return f;
   },
   // people and umbrellas: the same lamps, soft on cloth, clearer on a wet umbrella, and a thin edge of light where cloth turns away from the eye. Indoors (uIn) nothing
-  people(f) { const i = f.lastIndexOf(' out_(c,1.);'); if (i < 0 || !f.includes(LIGHTGL)) console.error('Shine: people changed'); f = f.slice(0, i) + ` if(uTry>.5&&uIn<.5&&uHdr<.5&&far<30.&&!wet){vec3 l=lamps(vWP,N)*uLampK;vec4 D=mainDir(vWP,N);c+=(glint(-V,N,skin?.42:.55,0.,D,l)*(hd?.03:.06)+(skin?vec3(0.):l*(alb*.8+.012)*pow(1.-nv,3.)))*so*inn*(1.-smoothstep(20.,30.,far))*(1.-uIn*2.);}\n` + f.slice(i); return f.replace(LIGHTGL, () => LIGHTGL + this.gl()); },
-  held(m) { m.fragmentShader = this.put(this.put(m.fragmentShader, LIGHTGL, LIGHTGL + this.gl()), ' gl_FragColor=vec4(film(c,vWP),a);', ' if(uTry>.5&&uHdr<.5&&vC.a<1.5){float d=distance(cameraPosition,vWP);if(d<30.){vec3 l=night(vWP,n)*uLampK,h=glint(-v,n,.30,0.,mainDir(vWP,n),l)*(1.-smoothstep(20.,30.,d));c+=vC.a<.99?h/max(a,.2):h;}}\n gl_FragColor=vec4(film(c,vWP),a);'); },
+  people(f) { const i = f.lastIndexOf(' out_(c,1.);'); if (i < 0 || !f.includes(LIGHTGL)) console.error('Shine: people changed'); f = f.slice(0, i) + ` if(uTry>.5&&uIn<.5&&uHdr<.5&&far<30.&&!wet){vec3 l=lamps(vWP,N)*uLampK;c+=(glint(-V,N,skin?.42:.55,0.,l)*(hd?.03:.06)+(skin?vec3(0.):l*(alb*.8+.012)*pow(1.-nv,3.)))*so*inn*(1.-smoothstep(20.,30.,far))*(1.-uIn*2.);}\n` + f.slice(i); return f.replace(LIGHTGL, () => LIGHTGL + this.gl()); },
+  held(m) { m.fragmentShader = this.put(this.put(m.fragmentShader, LIGHTGL, LIGHTGL + this.gl()), ' gl_FragColor=vec4(film(c,vWP),a);', ' if(uTry>.5&&uHdr<.5&&vC.a<1.5){float d=distance(cameraPosition,vWP);if(d<30.){vec3 l=night(vWP,n)*uLampK,h=glint(-v,n,.30,0.,l)*(1.-smoothstep(20.,30.,d));c+=vC.a<.99?h/max(a,.2):h;}}\n gl_FragColor=vec4(film(c,vWP),a);'); },
   // from the traced light (six directions at six heights): where most of it comes from, one height a step so that no picture waits for it
   dir(a, n) {
     const o = new Uint8Array(n * n * 24), T = new Float32Array(256); for (let i = 0; i < 256; i++) T[i] = (i / 255) ** 2; const E = i => { const c = a[i]; return .3 * T[c & 255] + .6 * T[c >> 8 & 255] + .1 * T[c >> 16 & 255]; }; let k = 0;
