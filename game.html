@@ -301,7 +301,7 @@ const TREAD = {
   rim(H) { const a = (Math.random() * 8 | 0) * PI / 4, A = this.m.geometry.attributes, q = this.n++ % this.N, p = this.v3 ||= new V3(); p.set(cos(a) * .47, .628, sin(a) * .47).applyMatrix4(H.matrix); if ((LIFE.open?.(p.x, p.z) ?? 1) < .3) return; const w = PEOPLE.wind || [0, 0]; A.at.setXYZW(q, p.x, p.y, p.z, LIFE.t % 600); A.vt.setXYZW(q, w[0] * .25 || 0, 0, w[1] * .25 || 0, 2.0022); A.at.needsUpdate = A.vt.needsUpdate = true; this.till = max(this.till, LIFE.t + .7); },
   splash(x, y, z, k, a, b) {
     if (!this.m) return; const A = this.m.geometry.attributes, n = 3 + (k * 11 | 0), t = LIFE.t % 600; for (let i = 0; i < n; i++) { const w = Math.random() * 6.283, r = .05 + .06 * Math.random(), o = (.25 + .75 * Math.random()) * (.35 + .75 * k), q = this.n++ % this.N; A.at.setXYZW(q, x + cos(w) * r, y + .012, z + sin(w) * r, t); A.vt.setXYZW(q, cos(w) * o + a * .3, .65 + (.35 + .8 * k) * Math.random(), sin(w) * o + b * .3, .0016 + .0022 * Math.random() ** 2); }
-    A.at.needsUpdate = A.vt.needsUpdate = true; this.till = LIFE.t + .45; this.m.visible = true; OPT.stir(450);
+    A.at.needsUpdate = A.vt.needsUpdate = true; this.till = LIFE.t + .45; this.m.visible = true; OPT.lively(450);
   },
   // the drops: one draw call while they fly (under half a second), nothing otherwise. Each is a short streak along its way, lit by the lamps around it. vt.w = radius + whole metres it may fall below its start
   make() {
@@ -4681,7 +4681,7 @@ void main(){float m=floor(uMin)*.10471976,h=uMin*.0087266463,w=fwidth(q.x)+fwidt
     this.near = this.belts.map(b => { const p = b.fr.P((b.a + b.b) / 2, (b.z0 + b.z1) / 2), [x, z] = AREA.xz(...p); return [x, 6.5, z]; }); this.dial = this.clocks.map(([u, y, v]) => { const [x, z] = AREA.xz(u, v); return [x, y, z]; });
   },
   // once per drawn frame: both only near by. Next to an escalator in view the picture keeps its full rate, a moving step does not go well with sixteen pictures a second
-  move(t) { if (!this.steps) return; const c = camera.position, d = L => min(...L.map(p => hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z))), e = camera.matrixWorld.elements; this.steps.visible = d(this.near) < 45; this.dials.visible = d(this.dial) < 45; this.min.value = 624 + floor(t / 60) % 720; if (this.steps.visible) for (const p of this.near) { const x = p[0] - c.x, z = p[2] - c.z, l = hypot(x, z); if (l < 15 && (l < 7 || -(x * e[8] + z * e[10]) > l * .5)) { OPT.stir(150); break; } } },
+  move(t) { if (!this.steps) return; const c = camera.position, d = L => min(...L.map(p => hypot(p[0] - c.x, p[1] - c.y, p[2] - c.z))), e = camera.matrixWorld.elements; this.steps.visible = d(this.near) < 45; this.dials.visible = d(this.dial) < 45; this.min.value = 624 + floor(t / 60) % 720; if (this.steps.visible) for (const p of this.near) { const x = p[0] - c.x, z = p[2] - c.z, l = hypot(x, z); if (l < 15 && (l < 7 || -(x * e[8] + z * e[10]) > l * .5)) { OPT.lively(150); break; } } },
   frame(k, O, T) {
     const l = Math.hypot(T[0], T[1]), t = [T[0] / l, T[1] / l], n = [-t[1], t[0]];
     const P = (x, z) => [O[0] + t[0] * x + n[0] * z, O[1] + t[1] * x + n[1] * z];
@@ -7746,7 +7746,7 @@ const KICK = {
       for (let n = ceil(dt / .02), h = dt / n; n--;) { b.wx += ((T[0] - b.tx) * 49 - 7.7 * b.wx) * h; b.wz += ((T[1] - b.tz) * 49 - 7.7 * b.wz) * h; b.u += ((T[2] - b.s) * 80 - 9 * b.u) * h; b.tx += b.wx * h; b.tz += b.wz * h; b.s += b.u * h; }
       q.x = b.x + b.ox; q.z = b.z + b.oz; const a = hypot(b.tx, b.tz), M = this.M1 ||= new THREE.Matrix4(); if (a > 1e-4) M.makeRotationAxis(this.p1 = (this.p1 || new V3()).set(b.tz / a, 0, -b.tx / a), a); else M.identity(); M.scale(this.p0 = (this.p0 || new V3()).set(1 + b.s * .45, 1 - b.s, 1 + b.s * .45)).multiply(b.M).setPosition(q.x, q.y, q.z); q.M.copy(M); if (q.n >= 0) { S.mesh.setMatrixAt(q.n, M); any = true; }
       b.go = on || a > .002 || abs(b.s) > .002 || hypot(b.wx, b.wz) > .01 || hypot(b.vx, b.vz) > .01; if (!b.go) b.hold = hypot(b.ox, b.oz) > .33; } // it does not come back to where it lay, only upright
-    if (any) { S.mesh.instanceMatrix.needsUpdate = true; OPT.stir(200); }
+    if (any) { S.mesh.instanceMatrix.needsUpdate = true; OPT.lively(200); }
   },
   /* ───── the bottle ───── */
   // the picture program is made with all the others at the start: the bottle, lit where it lies, and its soft shade on the ground (four corners marked by a height of 99)
@@ -7772,9 +7772,9 @@ const KICK = {
   // the body: p its middle, q its turn, v and w its speeds. Weight 1, light walls, so it turns easily; two points of contact, the lower ones of the two balls
   roll(dt) {
     const b = this.b, P = player, a = this.a ||= new V3(), t1 = this.t1 ||= new V3(), t2 = this.t2 ||= new V3(), t3 = this.t3 ||= new V3(), c = this.c ||= new V3(), dq = this.dq ||= new THREE.Quaternion(), e = camera.matrixWorld.elements;
-    if (b.k !== undefined) { const k = b.k = min(1, b.k + dt / .38), f = k * k * (3 - 2 * k); if (b.up) { const z = VEND.hx(); b.to = camera.localToWorld(new V3(z, -.17, -.42)); b.qt = camera.quaternion; } b.p.lerpVectors(b.from, b.to, f); b.q.slerpQuaternions(b.qf, b.qt, f); OPT.stir(200);
+    if (b.k !== undefined) { const k = b.k = min(1, b.k + dt / .38), f = k * k * (3 - 2 * k); if (b.up) { const z = VEND.hx(); b.to = camera.localToWorld(new V3(z, -.17, -.42)); b.qt = camera.quaternion; } b.p.lerpVectors(b.from, b.to, f); b.q.slerpQuaternions(b.qf, b.qt, f); OPT.lively(200);
       if (k >= 1) { if (b.up) { VEND.hand = this.src; scene.add(this.src); VEND.empty = true; VEND.ht = 0; VEND.busy = 0; this.src = null; this.b = null; this.m.visible = false; return; } b.k = undefined; this.play('clack', b.p.x, b.p.z, .05); } return this.show(b, a); }
-    const far = hypot(b.p.x - e[12], b.p.z - e[14]); this.m.visible = far < 40; b.cool -= dt; if (far > 8.5) { b.rest = true; b.v.set(0, 0, 0); b.w.set(0, 0, 0); return; }
+    const far = hypot(b.p.x - e[12], b.p.z - e[14]); this.m.visible = far < 40; b.cool -= dt; if (far > 8.5) { b.v.set(0, 0, 0); b.w.set(0, 0, 0); return; } /* too far to see it roll; if it hung in the air just then, it falls when you come back */
     // a foot
     const dx = b.p.x - P.p.x, dz = b.p.z - P.p.z, d = hypot(dx, dz), sp = hypot(P.v.x, P.v.z), it = 1 / (b.h * b.h / 12 + b.r * b.r / 2), ia = 1 / (b.r * b.r * .9), inv = (o, x) => { const k = a.dot(x) * (ia - it); return o.set(x.x * it + a.x * k, x.y * it + a.y * k, x.z * it + a.z * k); }; a.set(0, 1, 0).applyQuaternion(b.q);
     if (b.cool < 0 && d < .30 && sp > .35 && abs(b.p.y - P.p.y) < .4 && (dx * P.v.x + dz * P.v.z > 0 || d < .12)) { b.cool = .3; const y = (Math.random() - .5) * .5, x = P.v.x / sp + (d > .02 ? dx / d : 0) * .35, z = P.v.z / sp + (d > .02 ? dz / d : 0) * .35, l = hypot(x, z), f = 1.15 * sp + .35, vx = (x * cos(y) - z * sin(y)) / l * f, vz = (x * sin(y) + z * cos(y)) / l * f; t1.set(vx - b.v.x, .30 + .24 * sp * Math.random(), vz - b.v.z); b.v.add(t1); c.copy(a).multiplyScalar(b.stand ? -.30 * b.h : (Math.random() - .5) * .45 * b.h); c.y -= .3 * b.r; inv(t2, t3.crossVectors(c, t1)); b.w.addScaledVector(t2, .4); b.stand = b.rest = false; this.play('clack', b.p.x, b.p.z, .10 + .06 * sp); }
@@ -7788,7 +7788,7 @@ const KICK = {
       if (low < 0) b.p.y -= low * .5; if (on) { const s = hypot(v.x, v.z), k = max(0, s - .24 * h) / max(s, 1e-5); v.x *= k; v.z *= k; w.multiplyScalar(1 - 1.1 * h); } }
     const W = w.length(); if (W > 26) w.multiplyScalar(26 / W); if (hit > .3 && LIFE.t - (b.ct ?? -9) > .06 || LIFE.t < b.ct) { b.ct = LIFE.t; this.play('clack', b.p.x, b.p.z, min(.42, .11 * hit)); } // knocks, and between them the small ticks of a bottle rolling over rough stone
     b.way += sl * dt; if (on && b.way > .07) { b.way = Math.random() * .03; this.play('clack', b.p.x, b.p.z, min(.05, .02 + .02 * sl)); }
-    b.e = both === 3 && hypot(v.x, v.z) < .06 && W < .8 ? b.e + dt : 0; if (b.e > .2) { b.rest = true; b.way = 0; v.set(0, 0, 0); w.set(0, 0, 0); } OPT.stir(200); this.show(b, a);
+    b.e = both === 3 && hypot(v.x, v.z) < .06 && W < .8 ? b.e + dt : 0; if (b.e > .2) { b.rest = true; b.way = 0; v.set(0, 0, 0); w.set(0, 0, 0); } OPT.lively(200); this.show(b, a);
   },
   show(b, a) { a.set(0, 1, 0).applyQuaternion(b.q); const M = this.m.matrix.compose(b.p, b.q, this.one ||= new V3(1, 1, 1)); this.m.matrixWorldNeedsUpdate = true; M.multiply((this.M2 ||= new THREE.Matrix4()).makeTranslation(0, -b.h / 2, 0)); const l = hypot(a.x, a.z), up = b.p.y - b.g - abs(a.y) * b.L - b.r; this.U.uAt.value.set(b.p.x, b.g + .004, b.p.z, Math.atan2(a.z, a.x)); this.U.uSh.value.set(b.r * 1.7 + l * b.L, b.r * 1.7, .62 * max(0, 1 - max(up, 0) / .25)); }
 };
@@ -8972,7 +8972,8 @@ const OPT = {
     this.ask([...I.filter(i => i.m.visible || i.walk > 0 && !(i.near < 100) && c && i.b.distanceToPoint(c) < 150).map(i => i.m), ...rest]); if (!end) return;
     I.forEach((i, k) => { i.m.visible = was[k]; i.see = i.wet = undefined; i.m.geometry.setDrawRange(0, Infinity); }); this.cell = -2; this.full = this.by = this.asked = null;
   },
-  stir(ms = 1200) { this.wake = performance.now() + ms; },
+  stir(ms) { const t = performance.now(); if (!ms) this.hand = t; this.wake = t + (ms || 1200); }, // without a number = somebody pressed something
+  lively(ms) { const t = performance.now(); if (t - this.hand < 6e4) this.wake = max(this.wake, t + ms); }, // something moves by itself (the steps of an escalator, a splash under somebody's foot, a rolling can): every frame is drawn for a moment, but only while somebody is at the controls, so that a phone left lying still comes to rest
   cull() {
     if (!this.ready || !this.items.length) return; const e = camera.position, [u, v] = this.from || AREA.uv(e.x, e.z), n = VIS?.n, i = VIS?.bits && this.on ? floor((u + AREA.h) / AREA.h / 2 * n) : -1, j = i >= 0 ? floor((v + AREA.h) / AREA.h / 2 * n) : -1, ok = i >= 0 && j >= 0 && i < n && j < n && !player.fly && e.y < VIS.top[j * n + i] / 100, c = ok ? j * n + i : -1;
     const x = this.spot(e, u, v); if (c !== this.cell || x !== this.row) { this.cell = c; this.row = x; const m = VIS?.more, o = x * m?.row; for (const it of this.items) { const k = it.more; it.wet = c < 0 || it.bit < 0 || VIS.bits[c * VIS.row + (it.bit >> 3)] >> (it.bit & 7) & 1; it.see = it.wet && x >= 0 && k >= 0 ? m.bits[o + (k >> 3)] >> (k & 7) & 1 : it.wet; } this.by ||= new Map(this.items.map(i => [i.key, i])); for (const it of this.items) if (it.wood) { const l = this.by.get('leaf:' + it.key.slice(6)); if (l) { it.see ||= l.see; it.wet ||= l.wet; } } } // wet = for the picture in the wet ground: that one looks from below, so the second table does not hold for it. A crown never shows without its trunk
