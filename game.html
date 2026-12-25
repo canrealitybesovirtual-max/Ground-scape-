@@ -9224,6 +9224,7 @@ const SOUND = {
     this.fade(this.out.gain, this.muted ? 0 : this.vol, .9); this.ready = this.load().then(d => { if (!d?.s) throw 0; this.data = d; }).catch(() => { this.off = true; this.ctx.suspend(); });
   },
   fade(p, v, t) { p.setTargetAtTime(v, this.ctx.currentTime, t); },
+  breeze() { const c = this.ctx, r = 22050, L = 2, m = r * L, b = this.buf.air = c.createBuffer(1, m + r / 3 | 0, r), d = b.getChannelData(0), N = Float32Array.from({ length: m }, () => Math.random() * 2 - 1); let y = 0; for (let i = -m; i < d.length; i++) { y += (N[(i + m) % m] - y) * .2; if (i >= 0) d[i] = y * .31; } this.data.s.air = { len: L }; }, // two seconds of soft noise that joins its own beginning, for the wind
   // pictures of sound are unpacked one at a time and only when first needed; at 24 kHz on phones, which halves their memory (16 kHz where the recording holds nothing higher)
   need(n) {
     if (this.buf[n] !== undefined || !this.data?.s[n]) return this.buf[n]; this.buf[n] = null; const raw = () => bytes64(this.data.s[n].b).buffer, dec = (x, b) => new Promise((ok, no) => { const p = x.decodeAudioData(b, ok, no); p?.catch?.(() => { }); });
@@ -9232,26 +9233,39 @@ const SOUND = {
     return null;
   },
   // a loop that swells and fades: lv = loudness, pan = left to right, cut = how dull (Hz). Silent loops are taken off the graph
-  loop(id, n, lv, pan, cut, bus = this.street) {
+  loop(id, n, lv, pan, cut, bus = this.street, rate = 1, ease = .45) {
     const c = this.ctx; let o = this.ch[id]; if (o && o.n !== n) { if (o.src) { this.fade(o.g.gain, 0, 1.2); const s = o.src; s.stop(c.currentTime + 6); } this.ch[id] = o = null; } if (lv < .004) lv = 0; if (!o && !lv) return;
     if (!o) { const b = this.need(n); if (!b) return; const s = this.data.s[n], L = s.len; o = this.ch[id] = { n, b, L, g: c.createGain(), f: c.createBiquadFilter(), lv: 0, pan: 9, cut: 0, idle: 0 }; o.f.type = 'lowpass'; o.f.Q.value = .2; o.g.gain.value = 0; o.p = c.createStereoPanner?.() || null; o.f.connect(o.g); if (o.p) { o.g.connect(o.p); o.p.connect(bus); } else o.g.connect(bus); }
-    if (lv && !o.src) { const s = o.src = c.createBufferSource(); s.buffer = o.b; s.loop = true; s.loopStart = .12; s.loopEnd = .12 + o.L; s.connect(o.f); s.start(0, .12 + Math.random() * (o.L - .2)); }
+    if (lv && !o.src) { const s = o.src = c.createBufferSource(); s.buffer = o.b; s.loop = true; s.loopStart = .12; s.loopEnd = .12 + o.L; s.playbackRate.value = rate; s.connect(o.f); s.start(0, this.data.s[n].at ?? .12 + Math.random() * (o.L - .2)); }
     if (!lv && o.src) { if (++o.idle > 60) { o.src.stop(); o.src.disconnect(); o.src = null; o.idle = 0; } } else o.idle = 0;
-    if (abs(lv - o.lv) > .006 || !lv && o.lv) { this.fade(o.g.gain, lv, .45); o.lv = lv; } if (o.p && abs(pan - o.pan) > .03) { this.fade(o.p.pan, pan, .12); o.pan = pan; } if (abs(cut - o.cut) > o.cut * .06) { this.fade(o.f.frequency, cut, .3); o.cut = cut; }
+    if (abs(lv - o.lv) > min(.006, .04 * o.lv + .001) || !lv && o.lv) { this.fade(o.g.gain, lv, ease); o.lv = lv; } if (o.p && abs(pan - o.pan) > .03) { this.fade(o.p.pan, pan, .12); o.pan = pan; } if (abs(cut - o.cut) > o.cut * .06) { this.fade(o.f.frequency, cut, .3); o.cut = cut; }
   },
   // nearest point of a list of lines → this.q = [u, v, distance in plan]
   line(L) { const q = this.q ||= [0, 0, 0]; q[2] = 1e9; for (const P of L) for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], dx = P[i][0] - a, dy = P[i][1] - b, t = clamp(((this.u - a) * dx + (this.w - b) * dy) / (dx * dx + dy * dy), 0, 1), x = a + dx * t, y = b + dy * t, d = hypot(this.u - x, this.w - y); if (d < q[2]) { q[0] = x; q[1] = y; q[2] = d; } } return q; },
   spot(L) { const q = this.q ||= [0, 0, 0]; q[2] = 1e9; for (const p of L) { const d = hypot(this.u - p[0], this.w - p[1]); if (d < q[2]) { q[0] = p[0]; q[1] = p[1]; q[2] = d; } } return q; },
   side(x, y) { const a = x - this.u, b = y - this.w, d = hypot(a, b); return d < .1 ? 0 : clamp((a * this.ru + b * this.rv) / d, -1, 1) * .75 * min(1, d / 5); }, // which ear
+  // the sky over the head: open = 1 out in the rain, 0 under a roof; drum = 1 when that roof is thin and close with nothing above it (awning, canopy, roof of a platform), so the rain beats on it. Looked up again after half a metre
+  roof(e) {
+    const r = this.rf ||= { x: 1e9, z: 0, open: 1, drum: 0 }; if (hypot(e.x - r.x, e.z - r.z) < .5) return r; r.x = e.x; r.z = e.z; r.open = LIFE.open?.(e.x, e.z) ?? 1; r.drum = 0; if (r.open > .6 || player.fly) return r;
+    const U = this.up ||= new V3(0, 1, 0), a = (this.va ||= new V3()).copy(e), h = player.cast(a, U, 5.5); if (h) { const y = h.point.y; a.y = y + .8; if (!player.cast(a, U, 60)) r.drum = 1 - (y - e.y) / 8; } return r;
+  },
+  gust(x, z) { const { x: a, y: b, w: t } = PU.uWind.value, s = x * a + z * b, c = z * a - x * b, k = clamp((sin(s * .13 - t * .7 + 1.3 * sin(c * .07 + t * .1)) + .5 * sin(s * .31 - t * 1.7 + c * .05) + .7) / 2, 0, 1); return k * k * (3 - 2 * k); }, // the gust that is seen in the leaves (WINDGL), at one spot
   mix() {
-    if (!this.pl) { this.pool(0, 0); this.echo(); }
+    if (!this.buf.air) { this.breeze(); this.pool(0, 0); this.echo(); }
     const e = camera.position, [u, w] = AREA.uv(e.x, e.z), y = -player.yaw - SITE.turn * rad, up = max(0, player.fly ? e.y - (city.ground.height(e.x, e.z) ?? 0) - 3 : 0), room = RIDE.on ? '75' : ROOMS.list.find(r => r.inside)?.no || '', inn = player.fly ? '' : room; this.u = u; this.w = w; this.ru = cos(y); this.rv = sin(y);
     if (this.room !== inn) { this.room = inn; this.fade(this.street.gain, inn ? room === '41' ? .16 : .26 : 1, .35); this.fade(this.wall.frequency, inn ? 620 : 16000, .3); } // walls and doors swallow the high notes first
-    const far = (d, r, k = 1.5) => 1 / (1 + (hypot(d, up) / r) ** k), air = d => max(700, 11000 / (1 + hypot(d, up) / 28)), D = 'city_night', hi = 1 / (1 + up / 160), q0 = .4;
+    const far = (d, r, k = 1.5) => 1 / (1 + (hypot(d, up) / r) ** k), air = d => max(700, 11000 / (1 + hypot(d, up) / 28)), D = 'city_night', hi = 1 / (1 + up / 160), q0 = .33;
     this.loop('cl', D, q0 * hi, -.55, 9000); this.loop('cr', D, q0 * hi * .9, .55, 8600); // one recording heard from two moments of itself gives width from mono
     let q = this.line(this.roads), d = q[2]; this.loop('road', 'road_night', .7 * far(d, 15), this.side(q[0], q[1]), air(d));
     q = this.spot(this.fans); this.loop('fan', 'fan', q[2] < 45 ? .3 * far(q[2], 8, 2) : 0, this.side(q[0], q[1]), air(q[2]));
-    q = this.spot(this.drips); this.loop('drip', 'drip', q[2] < 40 ? .5 * far(q[2], 6, 2) : 0, this.side(q[0], q[1]), 12000);
+    const sky = this.roof(e), R = LIFE.rainK ?? .7, open = inn ? 1 : sky.open; // indoors the street outside counts, and the walls keep it off
+    q = this.spot(this.drips); { const a = q[2] < 40 ? .5 * far(q[2], 6, 2) : 0, b = open < .4 && !sky.drum && !player.fly ? .13 : 0; this.loop('drip', 'drip', max(a, b), a > b ? this.side(q[0], q[1]) : 0, a > b ? 12000 : 5000); } // under the railway and other high roofs the rain is far off, but it drips
+    // the rain: a bed under all the rest. Under a roof it is softer and duller
+    this.loop('rain', 'rain', (.1 + .27 * R) * (.34 + .66 * open) / (1 + up / 25), 0, 2600 + 11000 * open);
+    { // what it falls on near by: the thin roof overhead, the leaves of a tree (a gust shakes more out of them), somebody's umbrella. The loudest one is heard
+      const g = this.gust(e.x, e.z); let v = sky.drum * .5 * (1 - open), p = 0, c = 5200; const T = PU.uTr.value; if (!inn && !player.fly && open > .5) { for (let i = 0; i < 48; i += 4) if (T[i + 3] > 0) { const k = (.2 + .18 * g) * (1 - hypot(T[i] - e.x, T[i + 1] - e.z) / min(T[i + 2], 4.5)); if (k > v) { v = k; c = 3800; } } for (const s of PEOPLE.shown || []) { if (s.d > 3.2) break; if (!s.p?.held?.umb || s.in > .5 || s.q.room) continue; const k = .34 / (1 + (max(0, s.d - .3) / .9) ** 2); if (k > v) { v = k; c = 9000; p = this.side(...AREA.uv(s.pos.x, s.pos.z)); } } }
+      this.loop('roof', 'roof', v * (.3 + .7 * R), p, c);
+      this.loop('air', 'air', (.05 + .42 * g * g) * (.5 + .5 * open) * (1 + min(up, 80) / 60), 0, 240 + 620 * g, this.street, 1, .5); } // the gust that is just going through the leaves here
     for (const [no, n, lv, r0] of [['34', 'store', .42, 5], ['30', 'store', .42, 5], ['36', 'store', .4, 7], ['50', 'store', .16, 5], ['24', 'fan', .1, 5], ['27', 'fan', .2, 4], ['12', 'fan', .2, 4], ['41', 'hall', .4, 9]]) { const r = ROOMS.list.find(r => r.no === no), J = r?.J; if (!J) continue; if (!r.mid) { const a = (J.door[0][0] + J.door[1][0]) / 2, b = (J.door[0][1] + J.door[1][1]) / 2; r.mid = [J.o[0] + J.ex[0] * a + J.ey[0] * b, J.o[1] + J.ex[1] * a + J.ey[1] * b]; } const l = hypot(u - r.mid[0], w - r.mid[1], up), hear = room === no ? lv : room ? 0 : l < 25 ? lv * .16 * far(l, r0, 2.4) : 0; this.loop('r' + no, n, hear, room === no ? 0 : this.side(...r.mid), room === no ? 12000 : 2400, this.out); } // a little of every room is heard at its door
     if (TRAIN.list) TRAIN.list.forEach((T, i) => { const q = T.snd, l = q ? hypot(u - q[0], w - q[1]) : 0, lv = q && q[2] > .3 ? .95 * min(1, q[2] / 15.5) ** .8 / (1 + (hypot(l, 8 + up) / 22) ** 1.5) : 0; this.loop('tr' + i, 'trainrun', lv, q ? this.side(q[0], q[1]) : 0, q ? air(hypot(l, 8)) : 9000); }); // the trains you see: their own wheels and joints, as loud as they are fast and near
     if (this.rs && this.clock - this.rt > 3) { this.ir.disconnect(); this.rs = false; }
