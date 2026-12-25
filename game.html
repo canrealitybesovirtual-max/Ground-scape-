@@ -8841,6 +8841,14 @@ const OPT = {
     this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const L = this.lens(this.pm, this.L); for (const it of this.items) { const on = !!it.see && !it.off && (ok ? it.walk : it.all) > 0 && this.frustum.intersectsBox(it.b) && this.sees(L, it.i); if (on) { const d = it.m.userData.d = it.b.distanceToPoint(e); it.m.visible = !it.near || d < it.near; if (it.thin) it.m.geometry.setDrawRange(0, ceil(it.thin * (ok && this.on ? clamp((TOUCH ? 34 : 55) / d, .4, 1) : 1)) * 6); if (it.wood) it.m.geometry.setDrawRange(0, ceil(it.wood * clamp((TOUCH ? 20 : 36) / d, .3, 1)) * 6); } // far crowns need fewer leaves in front of their dark core
       else it.m.visible = false; }
   },
+  // What nobody has looked at yet goes to the graphics chip in small steps (about 1 MB a picture; phones: in those that take no reflection), beginning 2.5 s after the street is there, so that turning round a corner later never has to wait for a whole house. Such a part joins a picture without a single triangle
+  fd: [], fk: 0,
+  feed() {
+    if (this.fed || !this.primed || TOUCH && this.job && !this.turn || window.__bake || window.__noopt || performance.now() < (this.fedAt ||= performance.now() + 2500)) return; const I = this.items, F = this.fd; let n = 0;
+    while (this.fk < I.length && n < 1e6 && F.length < 24) { const it = I[this.fk++], g = it.m.geometry; if (it.m.visible || !g.index.array?.length) continue; for (const a of [g.index, ...Object.values(g.attributes)]) n += (a.data || a).array?.byteLength || 0; F.push(it, g.drawRange.count); g.setDrawRange(0, 0); it.m.frustumCulled = false; it.m.visible = true; }
+    this.fed = this.fk >= I.length;
+  },
+  fedup() { const F = this.fd; for (let i = 0; i < F.length; i += 2) { const m = F[i].m; m.visible = false; m.frustumCulled = true; m.geometry.setDrawRange(0, F[i + 1]); } F.length = 0; },
   // nothing in the street moves by itself: while the player stands still the last picture stays on screen
   still(now) { if (window.__fixed || !this.ready || player.frozen) return false; const m = camera.matrixWorld; if (!m.equals(this.last) || camera.fov !== this.fov) { this.last.copy(m); this.fov = camera.fov; this.wake = max(this.wake, now + 250); } if (now < this.wake || now - (this.drawn || 0) > 500 && !LIFE.asleep(now)) { this.drawn = now; return false; } return LIFE.rest(now); }
 };
@@ -9990,7 +9998,7 @@ addEventListener('resize', () => ui.resize()); ui.resize(); city.init(); ROOMS.d
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const real = (now - last) / 1000, dt = clamp(real, .001, .05); last = now;
-  TRAIN.now = now; player.update(dt); city.ground.update(real); city.tiles.update(camera.position); streamer.update(real, camera.position); photo.update(real, camera.position); if (OPT.ready) ROOMS.update(real); if (!OPT.ready || (KITS.update(), OPT.still(now))) return ui.update(real, true); LIFE.tick(now); PEOPLE.tick(now); VEND.tick(now); TRAIN.tick(now); /* no moving traffic (asked for): TRAFFIC stays in bld/58b but is never started */ if (ui.due) { ui.due = false; ui.resize(); } WET.draw(); OPT.cull(); renderer.render(scene, camera); ui.update(real);
+  TRAIN.now = now; player.update(dt); city.ground.update(real); city.tiles.update(camera.position); streamer.update(real, camera.position); photo.update(real, camera.position); if (OPT.ready) ROOMS.update(real); if (!OPT.ready || (KITS.update(), OPT.still(now))) return ui.update(real, true); LIFE.tick(now); PEOPLE.tick(now); VEND.tick(now); TRAIN.tick(now); /* no moving traffic (asked for): TRAFFIC stays in bld/58b but is never started */ if (ui.due) { ui.due = false; ui.resize(); } WET.draw(); OPT.cull(); OPT.feed(); renderer.render(scene, camera); OPT.fedup(); ui.update(real);
 });
 addEventListener('street-ready', () => { LM.load(); WET.start(); }); window.LM_ = LM;
 // phones: once a big picture is on the graphics card, let go of the decoded copy the page still holds (often 100+ MB in all), so the phone keeps headroom. Only pictures already
