@@ -378,7 +378,7 @@ vec4 litter(vec3 wp,float cd,float g){vec2 dx=dFdx(wp.xz),dy=dFdy(wp.xz);if(uLfL
   vec2 c=(I-float(j)*.37+.25+.5*h.yz)*S;float a=h.w*6.2832,ca=cos(a),sa=sin(a),s=mix(.10,.15,fract(h.y*7.3))*(j==0?1.:.85);mat2 R=mat2(ca,sa,-sa,ca);vec2 o=R*(wp.xz-c)/s;if(abs(o.x)>.5||abs(o.y)>.5)continue;
   float k=floor(fract(h.z*13.7)*16.);vec4 t=textureGrad(uSurf,vec3((vec2(mod(k,4.),floor(k/4.))+o+.5)/4.,uLfL),R*dx/s/4.,R*dy/s/4.);t.a*=1.-acc.a;acc.rgb+=t.rgb*t.a;acc.a+=t.a;}
  return acc*(1.-smoothstep(${TOUCH ? 12 : 22}.*.6,${TOUCH ? 12 : 22}.,cd));}`;
-const LIGHTGL = `uniform vec4 uHaze;uniform vec3 uAmb;uniform float uHdr,uExp,uLampK;
+let LIGHTGL = `uniform vec4 uHaze;uniform vec3 uAmb;uniform float uHdr,uExp,uLampK;
 ${LIFEGL}
 // lamps, signs and shop windows with the light they throw back from walls and ground, ray traced once (scripts/gi.py): six directions at six heights, a finer map for the ground
 uniform mediump sampler3D uVol;
@@ -403,7 +403,7 @@ void front(inout vec3 c,vec3 N,float cd){if(vLo.w<=0.)return;vec4 lt=textureLod(
  ${TOUCH ? '' : 'c*=mix(1.,texture(uSurf,vec3(vec2(hx,vWP.y)/17.,10.)).g*4.63,.10);'}if(lm.g>.05){float lv=1.+log2(1.+cd*.09),sk=textureLod(uSurf,vec3(hx/2.9,-vWP.y/8.7,12.),lv).g*.6+textureLod(uSurf,vec3(hx/1.13+.37,-vWP.y/12.3+.2,12.),lv).g*.6;sk=(sk+.02)/(sk+.20)*(.45+1.1*vn(vec2(hx*.43+vWP.y*.03,vWP.y*.11)));
  c=mix(c,c*vec3(.56,.52,.47)+vec3(.004,.004,.003),clamp(lm.g*sk*.8,0.,.5)*(1.-smoothstep(50.,70.,cd)));}}c*=mix(.30,1.,lm.r);if(ed>.6){float w=fwidth(ed);c*=1.+(.34-.24*h21(floor(vWP.xz*9.+vWP.y*7.)))*smoothstep(.90-w,.97,ed)*min(1.,.10/max(w,.001));}}`; // outer edges are worn and catch the light
 // rain-wet ground at night. uMirT is the street seen from under the ground (WET in light.js); each ray is followed to where it would hit, so height differences and ripples shift it by the right amount
-const WETGL = `uniform sampler2D uWet,uMirT;uniform mat4 uMirM;uniform vec4 uMir,uWetK; // uWetK: how wet ground and walls are, time, night
+let WETGL = `uniform sampler2D uWet,uMirT;uniform mat4 uMirM;uniform vec4 uMir,uWetK; // uWetK: how wet ground and walls are, time, night
 vec3 mir(vec3 R,float t,float l){R.y=max(R.y,.012);vec4 c=uMirM*vec4(vWP+R*t,1.);return textureLod(uMirT,clamp(c.xy/c.w,.003,.997),l).rgb;}
 void wet(vec3 cam,float cd,float soak,inout vec3 alb,inout vec3 sky){
   vec2 p=axes(vWP.xz),W=texture2D(uWet,(p-vec2(115.86,-162.1)+220.)/440.).rg;if(W.g<.02)return;W.g*=1.-smoothstep(.9,1.7,abs(vWP.y-uMir.x)/(1.+cd*.06));if(W.g<.02)return;float gn=smoothstep(1.08,1.3,alb.g/max(max(alb.r,alb.b),1e-4));soak*=1.-gn;W.g*=1.-.8*gn;
@@ -572,7 +572,7 @@ ${mode === 4 ? KITGL[1] : ''}${mode === 3 ? `{vec3 b=pow(abs(N),vec3(3.));b/=b.x
   {float nr=1.-smoothstep(5.,16.,cd);vec2 j=k*3.7;vec3 F=texture2D(uLeaf,vWP.zy*j+.37).rgb*b.x+texture2D(uLeaf,vWP.xz*j+.37).rgb*b.y+texture2D(uLeaf,vWP.xy*j+.37).rgb*b.z;L=mix(L,F*(.55+1.6*dot(L,vec3(.33))),nr);}
   float e=abs(dot(N,cam)),t=step(.6,vTr);L*=(.60+.36*N.y+.12*N.x+.3*e)*.58;L*=vec3(.58,.72,.86);vec3 bark=mix(texture(uSurf,vec3(vWP.xy*.8,7.)).rgb,texture(uSurf,vec3(vWP.zy*.8,7.)).rgb,step(abs(N.z),abs(N.x)))*(.62+.35*e);diffuseColor.rgb=mix(L*1.25,bark,t)*uGain;}` : ''}
  ${mode === 0 ? '#ifdef USE_MAP\nif(N.y>.9){vec4 l=litter(vWP,cd,1.);diffuseColor.rgb=diffuseColor.rgb*(1.-l.a*.92)+l.rgb*.78*uGain;lfA=l.a;} // fallen leaves on the scanned ground\n#endif\n' : ''}
- {float V=skyAt(vWP,N),w=${mode === 0 ? 'uOwn>.5?.5:abs(N.y)>.6?.95:.75' : mode === 3 ? '.7' : '1.'};if(N.y<-.5)V*=.75;vec2 lq=(axes(vWP.xz+N.xz*.6)-vec2(115.86,-162.1)+220.)/440.;vec3 L=night(vWP,N)${mode === 4 ? '*(4.*lm.b*lm.b)' : ''};
+ {float V=skyAt(vWP,N),w=${mode === 0 ? 'uOwn>.5?.5:abs(N.y)>.6?.95:.75' : mode === 3 ? '.7' : '1.'};if(N.y<-.5)V*=.75;${LENS ? 'nV=V;' : ''}vec2 lq=(axes(vWP.xz+N.xz*.6)-vec2(115.86,-162.1)+220.)/440.;vec3 L=night(vWP,N)${mode === 4 ? '*(4.*lm.b*lm.b)' : ''};
   vec3 alb=min(diffuseColor.rgb/uGain,vec3(1.)),sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));
   ${mode === 4 ? NEARGL[1] : mode === 0 ? NEARGL[2] : ''}
   ${mode === 1 ? 'if(N.y>.6)sky*=1.-.38*smoothstep(.02,.75,textureLod(uSpark,lq,1.3).a);' : ''}
@@ -585,8 +585,43 @@ ${mode === 4 ? KITGL[1] : ''}${mode === 3 ? `{vec3 b=pow(abs(N),vec3(3.));b/=b.x
   m.customProgramCacheKey = () => 'photo' + mode; return m;
 }
 /* The night: a last grey of the sky, lamps, signs and shop fronts. Film curve, haze and light all run inside the surface shaders, so no extra full-screen pass is needed. */
+const REAL = (new URLSearchParams(location.search).get('real') || '').split(/[+ ,]/), real = k => REAL.includes(k) || REAL.includes('all');
 const LOOK = { amb: [.74, .76, .86], haze: [.012, .014, .020, .0032], exp: 1.5, lamp: 1.8, air: .72, film: [1.17, .46], cool: [.86, .985, 1.15], warm: [1.04, 1, .93] };
 PU.uAmb.value.set(...LOOK.amb); PU.uHaze.value.set(...LOOK.haze); PU.uExp.value = LOOK.exp; PU.uLampK.value = LOOK.lamp; PU.uAirK.value = LOOK.air; PU.uGr.value.set(...LOOK.film); PU.uCool.value.set(...LOOK.cool); PU.uWarm.value.set(...LOOK.warm);
+/* ?real=Lens · the night as a camera sees it. Measured against 63 photos of real streets at night, ours had a blue-violet dark that never got black and lights that never burned out. With the switch:
+   a neutral, faintly warm dark (cloud lit by the town), black that is black, white signs and lamps that burn out to white, no lamp light above the lamps, a fine grain; lit machines and boards throw light on the ground (POLES60.pools).
+   All of it is worked into the shader texts here, before any program is built from them: without the switch not a letter of them changes. No picture read, pass or megabyte more */
+const LENS = real('Lens') && {
+  sub(s, ...R) { for (const [a, b] of R) { if (s.split(a).length !== 2) console.error('Lens: shader text has changed near ' + a); s = s.replace(a, () => b); } return s; },
+  // white light far beyond white burns out and loses its tint, as on a sensor; coloured signs keep their colour. Used in front of every copy of the film curve
+  burnt: 'float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));c=mix(c,vec3(mx),.6*smoothstep(1.,6.,mx)*mn/max(mx,1.))*(1.+.9*smoothstep(1.2,3.5,mn));',
+  // the cloud: grey lit by the town instead of blue (sky, and the far houses that melt into it)
+  cloud: v => `${v}=mix(vec3(dot(${v},vec3(.3,.59,.11))),${v},.3)*vec3(1.07,1.,.90);`,
+  // light on the ground in front of things that shine: [u, v, direction out, strength, reach, tint]. Strongest .6 m in front, like a bright pane a metre above the ground, and none behind its own plane
+  pools(g, S) {
+    const k = S / 440; for (const [u, v, a, b, s, m, c] of this.spots()) { g.setTransform(a * k, b * k, -b * k * .75, a * k * .75, (u + 220) * k, (v + 220) * k); const G = g.createRadialGradient(.6, 0, 0, .6, 0, m); for (let j = 0; j <= 10; j++) { const f = j / 10, q = 255 * .74 * s * (1 - f) * Math.sqrt(1 - .5 * f); G.addColorStop(f, `rgb(${c.map(x => Math.round(q * x))})`); } g.fillStyle = G; g.fillRect(-.1, -m, m + .7, 2 * m); } g.setTransform(1, 0, 0, 1, 0, 0);
+  },
+  spots() { // every drink machine at street level; the bake knew them only as pale fronts. Then the boards it left dark: bus stop advert (two sides), tenant boards at the station front, small signs in the lanes, and the pavement outside the subway entrance
+    const R = []; for (const v of KITS.vends || []) { const s = (v.s0 + v.s1) / 2; if (v.y + v.y0 < 2.4) R.push([v.p[0] + v.t[0] * s + v.n[0] * v.d, v.p[1] + v.t[1] * s + v.n[1] * v.d, ...v.n, .66, 5, [.93, .97, 1]]); }
+    return R.concat(this.boards);
+  },
+  boards: [[-164, -118.3, 0, 1, .62, 6, [1, .97, .9]], [-80.9, -110.5, 0, 1, .55, 3.5, [.75, .9, 1]], [-80.8, -110.6, 0, -1, .55, 3.5, [.75, .9, 1]], [-99.7, -43.8, 1, 0, .5, 3, [1, .88, .6]], [-99.7, -46, 1, 0, .5, 3, [1, .88, .6]], [-99.1, -47.1, 0, 1, .55, 3, [1, .98, .95]], [-130.6, -131.9, -1, .08, .5, 2.5, [1, .95, .9]], [-59.6, -76, 0, 1, .5, 3, [.97, .98, 1]], [-37.7, -73, -1, 0, .45, 2.5, [1, .85, .5]], [77.7, -139.6, -1, 0, .45, 2.5, [1, .94, .86]]],
+  start() {
+    const S = this.sub; Object.assign(LOOK, { amb: [.92, .71, .465], haze: [.0158, .0145, .0143, .0032], exp: 2.05, film: [1.35, .6], cool: [.987, 1, 1.018], warm: [1.008, 1, .97] });
+    PU.uAmb.value.set(...LOOK.amb); PU.uHaze.value.set(...LOOK.haze); PU.uExp.value = LOOK.exp; PU.uGr.value.set(...LOOK.film); PU.uCool.value.set(...LOOK.cool); PU.uWarm.value.set(...LOOK.warm);
+    LIGHTGL = S(LIGHTGL, ['uniform mediump sampler3D uVol;', 'uniform mediump sampler3D uVol;float nV=1.;'], ['return L*2.4+vec3(.020,.022,.029);', 'return mix(vec3(dot(L,vec3(.3,.59,.11))),L,.78)*2.4+vec3(.0225,.0215,.020)*(.5+.5*nV);'] /* lamp light a little paler; the last bit of light, less of it where little sky is seen (nV) */, ['return grade(clamp(c*(2.51', this.burnt + 'return grade(clamp(c*(2.51'], ['smoothstep(16.,48.,p.y)', 'smoothstep(9.,30.,p.y)'], ['x=sqrt(max(x,0.));', 'x=max((sqrt(max(x,0.))-.028)/.972,0.);'] /* black is black */, ['mix(vec3(l),x,uGr.x)', 'mix(vec3(l),x,uGr.x*(.84+.32*smoothstep(.25,.7,l)))'] /* colours are full in the light and pale in the dark */, ['mix(uCool,uWarm,', 'mix(uCool,mix(uWarm,vec3(1.),smoothstep(.85,1.,l)),'] /* white lamps stay white */);
+    WETGL = S(WETGL, ['1.+2.4*uWetK.w', '1.+1.2*uWetK.w'], ['1.+1.8*uWetK.w', '1.+1.*uWetK.w'], ['vec3(.026,.032,.046)', 'vec3(.036,.033,.029)']); // the mirror picture holds the brighter signs itself now
+    KITGL[1] = S(KITGL[1], ['max(c,0.)*1.4*vKC.r', 'max(c,0.)*mix(1.4,4.,smoothstep(.6,.92,min(c.r,min(c.g,c.b))))*vKC.r']);
+    // grain of the picture, strongest in the dark. Whole numbers only (the same on every chip); it stays still while the eye does
+    const C = THREE.ShaderChunk, k = 'colorspace_pars_fragment'; C[k] = S(C[k], ['return sRGBTransferOETF(value);', `{vec4 o=sRGBTransferOETF(value);
+#if defined(OPAQUE)||defined(ALPHA_TO_COVERAGE)
+ivec3 e=floatBitsToInt(cameraPosition+viewMatrix[0].xyz);uint h=uint(int(gl_FragCoord.x)*1597334677^int(gl_FragCoord.y)*(-1719413965))^uint(e.x+e.y*31+e.z*131);h=(h^(h>>15))*2246822519u;h^=h>>13;h*=3266489917u;h^=h>>16;
+o.rgb+=(float(h&65535u)+float(h>>16)-65535.)/65535.*mix(1.4,.3,clamp(dot(o.rgb,vec3(.4)),0.,1.))/255.;
+#endif
+return o;}`]);
+  },
+};
+if (LENS) LENS.start();
 const SUN = { rt: null, busy: false }; // there is no sun any more; the test scripts still look whether its picture is finished
 /* soft halo round every lamp head at night: one draw call, no bloom pass */
 const GLOW = {
@@ -595,13 +630,13 @@ const GLOW = {
     const add = (P, vs, fs) => { const G = new THREE.InstancedBufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('at', new THREE.InstancedBufferAttribute(a, 4)); G.instanceCount = L.length;
       const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 at;varying vec2 q;varying float k,k2;void main(){q=position.xy;k2=at.w>.05&&at.w<.5?1.:-1.;' + vs + '}', fragmentShader: 'varying vec2 q;varying float k,k2;void main(){' + fs + '}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); scene.add(m); return m; };
     this.m = [add([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 'vec4 c=viewMatrix*vec4(at.xyz,1.);float d=length(c.xyz);k=smoothstep(1.5,6.,d)*(1.-smoothstep(120.,230.,d))*(1.-.45*at.w)*(1.+min(d,90.)*.006);float r=(1.5+d*.02)*(1.-.35*at.w);c.xyz*=1.-min(.45/d,.5);c.xy+=position.xy*r;gl_Position=projectionMatrix*c;',
-      'float r=length(q);if(r>1.)discard;float f=1.-r,a=atan(q.y,q.x),s=pow(abs(cos(a*2.+.5))+1e-4,60.)+.6*pow(abs(cos(a*3.+1.1))+1e-4,90.);gl_FragColor=vec4((k2>0.?vec3(.86,.95,1.):vec3(1.,.86,.66))*(.24*f*f+.9*pow(f,6.)+.22*s*pow(f,2.5))*k,1.);'),
+      LENS ? 'float r=length(q);if(r>1.)discard;float f=1.-r,a=atan(q.y,q.x),st=pow(abs(cos(a+2.2))+1e-4,220.);gl_FragColor=vec4((k2>0.?vec3(.90,.97,1.):vec3(1.,.84,.60))*(1.7*exp(-pow(r/.13,1.4))+.03*f*f*f+.04*st*f*f)*k,1.);' /* a burnt-out disc in a tight halo, one faint streak; no star */ : 'float r=length(q);if(r>1.)discard;float f=1.-r,a=atan(q.y,q.x),s=pow(abs(cos(a*2.+.5))+1e-4,60.)+.6*pow(abs(cos(a*3.+1.1))+1e-4,90.);gl_FragColor=vec4((k2>0.?vec3(.86,.95,1.):vec3(1.,.86,.66))*(.24*f*f+.9*pow(f,6.)+.22*s*pow(f,2.5))*k,1.);'),
     // light caught in the damp air below the lamp: a standing card that always turns to the eye
     add([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 'float h=mix(4.6,0.,step(.5,at.w));vec2 e=normalize(vec2(at.z-cameraPosition.z,cameraPosition.x-at.x)+1e-4);vec3 p=at.xyz;p.y-=.12+position.y*h;p.xz+=e*position.x*(.16+position.y*2.7);float d=distance(at.xyz,cameraPosition);k=smoothstep(3.,9.,d)*(1.-smoothstep(45.,80.,d));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);',
       'float x=max(1.-q.x*q.x,0.);gl_FragColor=vec4((k2>0.?vec3(.88,.96,1.):vec3(1.,.88,.70))*x*x*pow(max(1.-q.y,0.),1.6)*.085*k,1.);')]; { // coloured glow round lit signs and shop fronts, growing with the air in between; it fades out as you walk up to them
       const Q = BLOCK.glow, n = (Q.length / 8 | 0) / (TOUCH ? 2 : 1) | 0, p = new Float32Array(n * 4), c = new Uint8Array(n * 4), strip = [53, 109, 454, 780, 781] /* the 25 and 32 m light strips of kit 40, squeezed into round orange discs where no lamp is: left out */, G = new THREE.InstancedBufferGeometry(); for (let i = 0; i < n; i++) { if (strip.includes(i)) continue; const o = i * 8, [x, z] = AREA.xz(Q[o] / 20, Q[o + 1] / 20); p.set([x, Q[o + 2] / 20, z, Q[o + 4] / 100], i * 4); c.set([Q[o + 5], Q[o + 6], Q[o + 7], (Q[o + 3] / 1000 + SITE.turn * rad + 4 * PI) % (2 * PI) / (2 * PI) * 255], i * 4); }
       G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('at', new THREE.InstancedBufferAttribute(p, 4)); G.setAttribute('tint', new THREE.InstancedBufferAttribute(c, 4, true)); G.instanceCount = n;
-      const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 at,tint;varying vec2 q;varying vec3 k;void main(){q=position.xy;vec3 e=cameraPosition-at.xyz;float d=length(e),a=tint.a*6.2831853,f=dot(vec2(cos(a),sin(a)),e.xz)/d,r=at.w*.55+.45+d*.02;k=tint.rgb*tint.rgb*smoothstep(3.,14.,d)*(1.-smoothstep(80.,150.,d))*smoothstep(.04,.45,f)*(.12+.0030*d);if(k.r+k.g+k.b<.002){gl_Position=vec4(0.,0.,2.,1.);return;}vec4 c=viewMatrix*vec4(at.xyz+e/d*min(r*1.2,d*.4),1.);c.xy+=position.xy*r;gl_Position=projectionMatrix*c;}', fragmentShader: 'varying vec2 q;varying vec3 k;void main(){float f=max(1.-dot(q,q),0.);gl_FragColor=vec4(k*f*f,1.);}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); m.renderOrder = 8; scene.add(m); this.m.push(m);
+      const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 at,tint;varying vec2 q;varying vec3 k;void main(){q=position.xy;vec3 e=cameraPosition-at.xyz;float d=length(e),a=tint.a*6.2831853,f=dot(vec2(cos(a),sin(a)),e.xz)/d,r=at.w*.55+.45+d*.02;k=tint.rgb*tint.rgb*' + (LENS ? 'mix(.25,1.,smoothstep(3.,14.,d))' : 'smoothstep(3.,14.,d)') + '*(1.-smoothstep(80.,150.,d))*smoothstep(.04,.45,f)*(.12+.0030*d);if(k.r+k.g+k.b<.002){gl_Position=vec4(0.,0.,2.,1.);return;}vec4 c=viewMatrix*vec4(at.xyz+e/d*min(r*1.2,d*.4),1.);c.xy+=position.xy*r;gl_Position=projectionMatrix*c;}', fragmentShader: 'varying vec2 q;varying vec3 k;void main(){float f=max(1.-dot(q,q),0.);gl_FragColor=vec4(k*' + (LENS ? '(.65*f*f+.35)*f*f' : 'f*f') + ',1.);}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); m.renderOrder = 8; scene.add(m); this.m.push(m);
     }
     this.m[0].renderOrder = 9; this.m[1].renderOrder = 8;
   }
@@ -633,7 +668,7 @@ const WET = {
 class PhotoLayer { // the sky of the street photos
   constructor() {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...PU, t: { value: blank } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;uniform sampler2D t,uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}${PANO}
-      void main(){vec3 q=normalize(d);vec2 u=panoUV(q);gl_FragColor=vec4(panoTex(t,vec2(u.x,min(u.y*2.,.998))),1.);{vec3 e=lit(q*170.,170.)*(1.-exp(-170.*uHaze.w))*uExp;gl_FragColor.rgb=1.-(1.-gl_FragColor.rgb)*exp(-e*1.1);gl_FragColor.rgb+=vec3(.07,.048,.032)*pow(1.-clamp(q.y,0.,1.),4.)*(.8+.2*panoTex(t,vec2(u.x,min(u.y*2.,.998))).g);}if(uHdr<.5)gl_FragColor.rgb=grade(gl_FragColor.rgb);\n#include <colorspace_fragment>\n}` })); this.sky.layers.set(1); this.sky.renderOrder = -1; scene.add(this.sky);
+      void main(){vec3 q=normalize(d);vec2 u=panoUV(q);gl_FragColor=vec4(panoTex(t,vec2(u.x,min(u.y*2.,.998))),1.);${LENS ? LENS.cloud('gl_FragColor.rgb') : ''}{vec3 e=lit(q*170.,170.)*(1.-exp(-170.*uHaze.w))*uExp;gl_FragColor.rgb=1.-(1.-gl_FragColor.rgb)*exp(-e*1.1);gl_FragColor.rgb+=vec3(.07,.048,.032)*pow(1.-clamp(q.y,0.,1.),4.)*(.8+.2*panoTex(t,vec2(u.x,min(u.y*2.,.998))).g);}if(uHdr<.5)gl_FragColor.rgb=grade(gl_FragColor.rgb);\n#include <colorspace_fragment>\n}` })); this.sky.layers.set(1); this.sky.renderOrder = -1; scene.add(this.sky);
   }
   makeSky() { // real sky, merged from every 360° photo of that run so no rooftops or wires are left in it
     PICS.open('sky_dusk', () => 'data:image/jpeg;base64,' + BLOCK.tex.sky_dusk).then(t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true; this.sky.material.uniforms.t.value = t; this.ready = true; KITS.refresh(); });
@@ -6923,7 +6958,7 @@ ${inst ? `if(id==31){vec3 t=texture2D(uProp,vLo.zw).rgb;float sh=.72+.24*dot(N,v
 if(id==29||id==30){vec3 t=texture2D(uVeh,vec2(vLo.z,vLo.w+2.)).rgb;float F=pow(1.-abs(dot(cam,N)),5.),sh=.70+.23*dot(N,vec3(.91,.55,.29));vec3 R=reflect(cam,N);
  if(id==30){float p=smoothstep(.10,.30,t.g)*(1.-smoothstep(.08,.2,max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b))));vec3 b=mix(t,vIC*min(t*1.45,vec3(1.1)),p)*sh*cao*mix(.84,1.,smoothstep(.12,.55,vLo.y));float f=mix(.02,.04,p)+mix(.2,.66,p)*F;diffuseColor.rgb=b*uGain*(1.-f);gR=textureLod(uEnv,R,mix(1.8,1.1,p)).rgb*f*cso;}
  else{float f=vKK.y*(.07+.6*F)+.03*F;diffuseColor.rgb=t*sh*cao*uGain*(1.-f);gR=textureLod(uEnv,R,1.4).rgb*f*cso;}}` : ''}
-if(id==18){emk=nt;vec3 b=vKC.rgb*vKC.rgb${inst ? ';if(vLo.w<-.5)b=texture2D(uVeh,vec2(vLo.z,vLo.w+2.)).rgb' : ''};diffuseColor.rgb=mix(b*uGain,b*vec3(1.9,1.6,1.12),nt);}
+if(id==18){emk=nt;vec3 b=vKC.rgb*vKC.rgb${inst ? ';if(vLo.w<-.5)b=texture2D(uVeh,vec2(vLo.z,vLo.w+2.)).rgb' : ''};diffuseColor.rgb=mix(b*uGain,b*vec3(1.9,1.6,1.12)${LENS ? '*mix(1.,2.5,smoothstep(.4,.8,min(b.r,min(b.g,b.b))))' : ''},nt);}
 `];
 // the kit's own material with the extra surfaces above; `inst` for the instanced vehicles, `back` pushes ground behind the paint lying on it
 const OPENMAT = {
@@ -7175,7 +7210,7 @@ const POLES60 = {
   // pools of light missing from the baked lamp map (u, v, strength, radius): the lamp post at the List corner, whose two lanterns the bake did not know, and the strip lights of the subway entrance (02). Painted into a copy as soon as the leaves have read their light
   pools: [[-175.7, -109.68, 1.05, 15], [-174.12, -109.78, 1.05, 15], [-164.3, -121.4, .95, 8]],
   glow() { const U = PU.uLamp, i = U.value.image, was = U.value;
-    const S = 880, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.drawImage(i, 0, 0, S, S); g.globalCompositeOperation = 'lighten'; for (const [u, v, s, m] of this.pools) { const x = (u + 220) / 440 * S, y = (v + 220) / 440 * S, r = m * S / 440, G = g.createRadialGradient(x, y, 0, x, y, r); for (let j = 0; j <= 8; j++) { const f = j / 8, b = 255 * .74 * s * Math.sqrt(Math.pow(1 - f, 2) * (1 - .5 * f)); G.addColorStop(f, `rgb(${Math.round(b)},${Math.round(b * .92)},${Math.round(b * .79)})`); } g.fillStyle = G; g.fillRect(x - r, y - r, 2 * r, 2 * r); } const q = new THREE.CanvasTexture(c); q.flipY = false; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; U.value = q; was.dispose(); }
+    const S = 880, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.drawImage(i, 0, 0, S, S); g.globalCompositeOperation = 'lighten'; if (LENS) LENS.pools(g, S); for (const [u, v, s, m] of this.pools) { const x = (u + 220) / 440 * S, y = (v + 220) / 440 * S, r = m * S / 440, G = g.createRadialGradient(x, y, 0, x, y, r); for (let j = 0; j <= 8; j++) { const f = j / 8, b = 255 * .74 * s * Math.sqrt(Math.pow(1 - f, 2) * (1 - .5 * f)); G.addColorStop(f, `rgb(${Math.round(b)},${Math.round(b * .92)},${Math.round(b * .79)})`); } g.fillStyle = G; g.fillRect(x - r, y - r, 2 * r, 2 * r); } const q = new THREE.CanvasTexture(c); q.flipY = false; q.generateMipmaps = false; q.minFilter = THREE.LinearFilter; U.value = q; was.dispose(); }
 };
 KITS.add({ no: '60', name: 'Poles', probe: [0, -166, 8], make(k) { POLES60.make(k); } }); // its lamps are part of the baked night light (scripts/night.py)
 KITS.add({ no: '97', name: 'Pole parts', ghost: true, make(k) { POLES60.fine(k); } }); // only drawn near the walker (opt.js)
@@ -7803,7 +7838,7 @@ const WEAR = {
 ${vs}
 ${LIGHTGL}
 void main(){vU=uv;vWP=position;vN=nrm.xyz;float d=distance(position,cameraPosition),f=1.-smoothstep(${far}*.74,${far},d);if(f<=0.||uHdr>.5){gl_Position=vec4(0.,0.,2.,1.);return;}
- float V=skyAt(position,vN);vec3 L=night(position,vN);
+ float V=skyAt(position,vN);${LENS ? 'nV=V;' : ''}vec3 L=night(position,vN);
  vA=uGain*uAmb*(.62+.6*V)+L*uLampK;vA+=vec3(1.,.88,.70)*.30*k.z;vK=vec4(f,k.y,V,0.);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}` : `attribute vec4 k;varying vec2 vU;varying vec3 vWP;varying vec2 vK;uniform float uHdr;
 void main(){vU=uv;vWP=position;float d=distance(position,cameraPosition),f=1.-smoothstep(${far}*.66,${far},d);vK=vec2(k.x*f,k.y);if(f<=0.||uHdr>.5){gl_Position=vec4(0.,0.,2.,1.);return;}gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
       fragmentShader: kind ? `varying vec2 vU;varying vec3 vWP,vN,vA;varying vec4 vK;uniform sampler2D uMap,uSky,uLamp;uniform mediump sampler2DArray uSurf;
@@ -8004,7 +8039,7 @@ const TRAIN = {
     fragmentShader: `varying vec3 vWP,vN,vL;varying vec4 vC;varying float vS;uniform vec3 uGain;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}
 uniform float uFlip;void main(){if(vC.a>6.5){vec3 q=vC.a>7.5?vec3(.015,.017,.02):vC.rgb;gl_FragColor=vec4(1.-exp(-q*1.22),1.);
 #include <colorspace_fragment>
-return;}vec3 n=normalize(vN),v=normalize(cameraPosition-vWP);if(dot(n,v)<0.){if(uFlip<1.5&&vL.y>1.98&&vL.y<2.92&&abs(vL.z)>1.2)discard;n=-n;}float V=skyAt(vWP,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);s+=night(vWP,n)*uLampK;
+return;}vec3 n=normalize(vN),v=normalize(cameraPosition-vWP);if(dot(n,v)<0.){if(uFlip<1.5&&vL.y>1.98&&vL.y<2.92&&abs(vL.z)>1.2)discard;n=-n;}float V=skyAt(vWP,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);${LENS ? 'nV=V;' : ''}s+=night(vWP,n)*uLampK;
  float fr=pow(1.-max(dot(n,v),0.),5.),k=vC.a;vec3 c=vC.rgb*s,sk=uGain*uAmb*.35*(.6+.4*V);
  if(k<1.5){if(uFlip<1.5)c*=vC.b>.6&&vC.r<.1?vec3(5.,.55,.48):vec3(.62);c+=sk*(.04+.5*fr)*step(.3,max(vC.r,vC.b));} // stainless steel: a dull sheen of the sky along the body
  else if(k<3.5){float h=clamp((vL.y-1.98)/.94,0.,1.),st=fract(vL.x/.62),ln=smoothstep(.9,.97,h)*(.6+.4*step(.5,fract(vL.x*.42))),sb=smoothstep(.3,.08,h),gr=smoothstep(.82,.86,h)*smoothstep(.9,.86,h)*.6,ring=0.;
@@ -8740,7 +8775,7 @@ const OPT = {
     if (next) { const at = r.properties.get(m).currentProgram.getUniforms().map.uEnv?.cache[0], gl = r.getContext(); if (at !== undefined) r.state.bindTexture(gl.TEXTURE_CUBE_MAP, r.properties.get(t).__webglTexture, gl.TEXTURE0 + at); }
   },
   // plain sky, shown in glass until the real reflection of that street has been photographed
-  none() { if (this.sky) return this.sky; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 4; g.fillStyle = 'rgb(30,33,42)'; g.fillRect(0, 0, 4, 4); this.sky = new THREE.CubeTexture(Array(6).fill(c)); this.sky.colorSpace = THREE.SRGBColorSpace; this.sky.needsUpdate = true; renderer.initTexture(this.sky); /* at once: hang() cannot send it */ return this.sky; },
+  none() { if (this.sky) return this.sky; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 4; g.fillStyle = LENS ? 'rgb(36,34,31)' : 'rgb(30,33,42)'; g.fillRect(0, 0, 4, 4); this.sky = new THREE.CubeTexture(Array(6).fill(c)); this.sky.colorSpace = THREE.SRGBColorSpace; this.sky.needsUpdate = true; renderer.initTexture(this.sky); /* at once: hang() cannot send it */ return this.sky; },
   // every kind of surface the town is made of is got ready in the graphics driver beside the page, one at a time, once the first picture is up; the glass pictures wait for it. Met unprepared on the walk, each kind held the picture still, some for a third of a second
   async prime() {
     const L = new Map(); for (const { m } of this.items) { const q = m.material, k = q.isShaderMaterial ? q : q.customProgramCacheKey() + q.side; if (!L.has(k)) L.set(k, m); } setTimeout(() => { this.primed = true; }, 5000);
@@ -8871,7 +8906,7 @@ varying vec3 vU,vL;varying vec4 vF;
 void shade(vec3 p,vec3 N,vec3 b,float V,vec3 E){
   vec3 v=p-cameraPosition;float d=length(v);v/=d;vec3 c=uGain*uAmb*(.62+.6*V)*(.74+.26*N.y);
   c+=E*uLampK+vec3(.020,.021,.022);
-  vL=b*c*vec3(.60,.74,.84)*${(1 / BLOCK.leaf2.gain).toFixed(4)}; // night: leaves go dark and cool, as in photos
+  vL=b*c*vec3(${LENS ? '.72,.72,.60' : '.60,.74,.84'})*${(1 / BLOCK.leaf2.gain).toFixed(4)}; // night: leaves go dark and cool, as in photos
   float k=1.-exp(-d*uHaze.w);vF=vec4(uHaze.rgb+(d>5.?lit(v*d,d)*smoothstep(5.,12.,d):vec3(0.)),k);
 }`;
 const LEAFF = `uniform sampler2D map,uLamp;uniform vec3 uGain;
@@ -8879,7 +8914,7 @@ vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.575005
 ${LIGHTGL}
 varying vec3 vU,vL;varying vec4 vF;
 // the same film curve as every other surface (film() in shell.html), with the air already worked out per corner
-vec3 film2(vec3 c){c=mix(c,vF.rgb,vF.a);if(uHdr>.5)return max(c,0.);c*=uExp;c=mix(c,vec3(dot(c,vec3(.333))),.05);return grade(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.));}`;
+vec3 film2(vec3 c){c=mix(c,vF.rgb,vF.a);if(uHdr>.5)return max(c,0.);c*=uExp;c=mix(c,vec3(dot(c,vec3(.333))),.05);${LENS ? LENS.burnt : ''}return grade(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.));}`;
 const LEAF = {
   far: TOUCH ? 30 : 49, low: .446, // OPT.cull and WET.draw cut the list at clamp(34 or 55 / distance, .4, 1) x thin, and thin is 1.25 x the list: always a little more than what this curve still shows
   v0: PU.uVol.value,
@@ -9319,9 +9354,9 @@ varying vec4 vExp;
 vec3 cube(vec3 n,float y){n=uEnvM*n;vec3 w=n*n;ivec3 s=ivec3(n.x>0.?0:1,n.y>0.?2:3,n.z>0.?4:5);return mix(uCube[s.x]*w.x+uCube[s.y]*w.y+uCube[s.z]*w.z,uCube[6+s.x]*w.x+uCube[6+s.y]*w.y+uCube[6+s.z]*w.z,clamp((y-uFoot-.45)/.95,0.,1.));}
 // lamps and signs from the traced grid, without the finer ground map that walls and floors use: a shoulder must not change colour where it turns upwards
 vec3 lamps(vec3 p,vec3 n){vec2 q=(axes(p.xz+n.xz*.35)-vec2(115.86,-162.1)+220.)/440.,h=axes(n.xz);float k=(clamp(log2(1.+max(p.y+n.y*.3-.9,0.)/2.746)*1.9117,0.,5.)+.5)/36.;vec3 w=vec3(h.x*h.x,h.y*h.y,n.y*n.y),v,t;
- t=textureLod(uVol,vec3(q,k+(h.x>0.?0.:6./36.)),0.).rgb;v=t*t*w.x;t=textureLod(uVol,vec3(q,k+(h.y>0.?12./36.:18./36.)),0.).rgb;v+=t*t*w.y;t=textureLod(uVol,vec3(q,k+(n.y>0.?24./36.:30./36.)),0.).rgb;v+=t*t*w.z;return v*2.4+vec3(.020,.022,.029);}
+ t=textureLod(uVol,vec3(q,k+(h.x>0.?0.:6./36.)),0.).rgb;v=t*t*w.x;t=textureLod(uVol,vec3(q,k+(h.y>0.?12./36.:18./36.)),0.).rgb;v+=t*t*w.y;t=textureLod(uVol,vec3(q,k+(n.y>0.?24./36.:30./36.)),0.).rgb;v+=t*t*w.z;return ${LENS ? 'mix(vec3(dot(v,vec3(.3,.59,.11))),v,.78)' : 'v'}*2.4+${LENS ? 'vec3(.0225,.0215,.020)*(.5+.5*nV)' : 'vec3(.020,.022,.029)'};}
 // all the light that reaches a point, as a factor of the surface colour
-vec3 around(vec3 p,vec3 n){if(uIn>.999)return cube(n,p.y);float V=skyAt(p,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);s+=lamps(p,n)*uLampK;
+vec3 around(vec3 p,vec3 n){if(uIn>.999)return cube(n,p.y);float V=skyAt(p,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);${LENS ? 'nV=V;' : ''}s+=lamps(p,n)*uLampK;
  if(uScr.w>0.){vec3 d=uScr.xyz-p;float r=dot(d,d);s+=vec3(.75,.88,1.)*uScr.w*max(dot(n,d)/sqrt(r),0.)/(r+.03);}return uIn>0.?mix(s,cube(n,p.y),uIn):s;}
 vec3 mirror(vec3 r,float l){return min(textureLod(uEnv,uEnvM*r,l).rgb,vec3(6.));}
 mat3 frame(vec3 p,vec3 n,vec2 t){vec3 a=dFdx(p),b=dFdy(p);vec2 s=dFdx(t),u=dFdy(t);vec3 q=cross(b,n),r=cross(n,a),T=q*s.x+r*u.x,B=q*s.y+r*u.y;float d=max(dot(T,T),dot(B,B)),k=d==0.?0.:inversesqrt(d);return mat3(T*k,B*k,n);}
@@ -9821,7 +9856,7 @@ const FARD = BIG.more.FARD;
 const FARGL = `uniform sampler2D uFar;
 // share of a pixel (centre x, width w) covered by stripes a…b repeated every 1: no shimmer however far away
 float cv(float x,float a,float b,float w){float l=x-w*.5-a,h=l+w,d=b-a;return clamp(((floor(h)-floor(l))*d+min(fract(h),d)-min(fract(l),d))/w,0.,1.);}
-vec3 tone(vec3 c){c*=uExp;c=mix(c,vec3(dot(c,vec3(.333))),.05);return clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);}
+vec3 tone(vec3 c){c*=uExp;c=mix(c,vec3(dot(c,vec3(.333))),.05);${LENS ? LENS.burnt : ''}return clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);}
 // near the square the same air as film(); further out everything melts into the sky picture behind it. H = lit air on the way, S = sky in that direction. The air is thinner higher up, so towers stay visible
 vec3 fin(vec3 c,vec3 p,float d,vec3 H,vec3 S){float T=exp(-d*uHaze.w),b=smoothstep(200.,460.,d);vec3 a=mix(H,c,T);
   float y=abs(p.y-cameraPosition.y)/60.+1e-3,t=exp(-uHaze.w*200.-(d-200.)*.0011*(1.-exp(-y))/y);
@@ -9831,7 +9866,7 @@ vec3 ring(vec2 q){q=(q+480.)/960.;vec3 m=textureLod(uFar,vec2(clamp(q.x,.001,.99
 const FARVS = `uniform sampler2D uPano,uAir;uniform float uAirK,uExp;uniform vec4 uHaze,uMir;varying vec3 vP,vH,vS;
 vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
 ${LIGHTGL.split('\n').find(l => l.startsWith('vec3 lit('))}
-void air(vec3 p){vec3 v=p-cameraPosition,q=v;float d=max(length(v),.01);q.y=max(q.y,d*.012);q=normalize(q);vS=textureLod(uPano,vec2(atan(q.x,-q.z)/6.2831853+.5,min(acos(clamp(q.y,-1.,1.))/3.1415927*2.,.998)),2.).rgb;
+void air(vec3 p){vec3 v=p-cameraPosition,q=v;float d=max(length(v),.01);q.y=max(q.y,d*.012);q=normalize(q);vS=textureLod(uPano,vec2(atan(q.x,-q.z)/6.2831853+.5,min(acos(clamp(q.y,-1.,1.))/3.1415927*2.,.998)),2.).rgb;${LENS ? LENS.cloud('vS') : ''}
   {vec3 l=lit(v,d);vH=uHaze.rgb+l*smoothstep(5.,12.,d);vS=1.-(1.-vS)*exp(-lit(q*170.,170.)*(1.-exp(-170.*uHaze.w))*uExp*1.1);}}`;
 const FAR = {
   on: true, ready: false, meshes: [], lim: 0,
@@ -9860,7 +9895,7 @@ const FAR = {
         c=k==1?as:k==2?slabs(p,cd):k==14?texture(uSurf,vec3(p/1.9,11.)).rgb:k==11?vec3(.19,.186,.174)*mix(1.,a,.3)*mix(1.,b,.35):k==3?texture(uSurf,vec3(p/1.7,1.)).rgb:k==5?pt:k==6?mix(as,pt,cv(vL.x/10.,0.,.5,fwidth(vL.x)*.1)):k==12?mix(as,pt,cv(vL.y/.9,0.,.5,fwidth(vL.y)/.9)):k==7?mix(vec3(.062,.088,.028),vec3(.10,.085,.062),smoothstep(.8,1.25,b))*mix(1.,a,.5):k==8?vec3(.05):mix(vec3(.074,.077,.077),vec3(.118,.116,.110),smoothstep(.75,1.2,b))*mix(1.,a,.35);}
       if(cd<26.&&(k==1||k==2||k==11||k==14)){float n=texture2D(uAsp,vP.xz/1.62).r*2.,n2=texture2D(uAsp,vP.zx/2.37+.37).r*2.;c*=mix(1.,.62*n+.38*n2,(1.-smoothstep(9.,26.,cd))*(k==1?1.:.35));}
       vec3 s=c*uGain*uAmb*(.62+.6*m.y),al=c;
-      {vec3 L=m.z*vec3(1.,.87,.71)+vec3(.020,.022,.029);vec2 e=smoothstep(vec2(236.),vec2(221.),abs(q));if(k!=9&&e.x*e.y>0.)L=mix(L,night(vP,vec3(0.,1.,0.)),e.x*e.y);if(uMir.y>.5&&uHdr<.5&&cd<120.&&(k<7||k>10))wet(cam,cd,1.,al,s);s+=al*L*uLampK;}
+      {vec3 L=m.z*${LENS ? 'vec3(.976,.875,.75)' : 'vec3(1.,.87,.71)'}+${LENS ? 'vec3(.0225,.0215,.020)*(.5+.5*m.y)' : 'vec3(.020,.022,.029)'};${LENS ? 'nV=m.y;' : ''}vec2 e=smoothstep(vec2(236.),vec2(221.),abs(q));if(k!=9&&e.x*e.y>0.)L=mix(L,night(vP,vec3(0.,1.,0.)),e.x*e.y);if(uMir.y>.5&&uHdr<.5&&cd<120.&&(k<7||k>10))wet(cam,cd,1.,al,s);s+=al*L*uLampK;}
       gl_FragColor=vec4(fin(s,vP,cd,vH,vS),1.);\n#include <colorspace_fragment>\n}`), 1, (g, c) => PU.uMir.value.z > .5 ? g.setDrawRange(3, -3) : g.setDrawRange(0, this.high() ? Infinity : near));
   },
   // collects wall and roof quads; sorted by direction so that one stretch of the list covers the view
@@ -9959,7 +9994,7 @@ const FAR = {
         else c*=.92;}
       float V=mix(m.y,1.,smoothstep(0.,32.,hg));c*=((.66+.23*dot(N,vec3(.91,.33,.29)))*1.05);
       vec3 s=c*uGain*uAmb*(.62+.6*V);
-      {vec3 L=m.z*vec3(1.,.87,.71)*(exp(-max(hg-1.5,0.)/6.)*.8*(ty==5?(smoothstep(-3.,1.2,vP.y)*.8+.2)*(N.y>.5?1.-smoothstep(3.,6.,vP.y):1.):1.)+.03)+vec3(.020,.022,.029);s+=c*L*uLampK;s=mix(s,gl*.6+m.z*vec3(.030,.026,.020)*exp(-hg/12.),g)+em;}
+      {vec3 L=m.z*${LENS ? 'vec3(.976,.875,.75)' : 'vec3(1.,.87,.71)'}*(exp(-max(hg-1.5,0.)/6.)*.8*(ty==5?(smoothstep(-3.,1.2,vP.y)*.8+.2)*(N.y>.5?1.-smoothstep(3.,6.,vP.y):1.):1.)+.03)+${LENS ? 'vec3(.0225,.0215,.020)*(.5+.5*V)' : 'vec3(.020,.022,.029)'};s+=c*L*uLampK;s=mix(s,gl*.6+m.z*vec3(.030,.026,.020)*exp(-hg/12.),g)+em;}
       gl_FragColor=vec4(fin(s,vP,cd,vH,vS),1.);\n#include <colorspace_fragment>\n}`, m = this.mat(`${FARVS}attribute vec4 a,k,nm;attribute vec2 q;varying vec3 vN;varying vec2 vQ;flat varying vec4 vA,vC;void main(){vP=position;vN=nm.xyz;vQ=q/256.;vA=a;vC=k;air(vP);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, fs);
     for (const [B, d] of [[W, 0], [R, 0]]) {
       const n = B.n, G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(B.P.slice(0, n * 3), 3)); G.setAttribute('q', new THREE.BufferAttribute(B.Q.slice(0, n * 2), 2)); G.setAttribute('a', new THREE.BufferAttribute(B.A.slice(0, n * 4), 4, true)); G.setAttribute('k', new THREE.BufferAttribute(B.C.slice(0, n * 4), 4, true)); G.setAttribute('nm', new THREE.BufferAttribute(B.N.slice(0, n * 4), 4, true));
