@@ -8722,7 +8722,7 @@ KITS.add({ no: '99', name: 'fittings', ghost: true, make(k) {
 
 /* ───────────────────────── City ───────────────────────── */
 const city = {
-  init() { this.geo = new GeoTransform(SITE.lat, SITE.lon, SITE.geoid); this.ground = new Ground(this.geo); foliage.load(); surfaces(); signFaces(); facades(); this.tiles = new TileManager(this.geo, this.ground); this.block = new NewBlock(); KITS.build(); let s = null; try { s = JSON.parse(sessionStorage.getItem('spot')); sessionStorage.removeItem('spot'); } catch { } const back = s && Date.now() - s[s.length - 1] < 6e4 && AREA.has(s[0], s[1], 1); PU.uGain.value.set(...NIGHT.gain); photo.makeSky(); WET.start(); OPT.stir(4000); ui.marks(); back ? this.spawn(s[0], s[1], s[2]) : this.spawn(-41.2, -45.7, -177); /* start at the store's doors */ },
+  init() { this.geo = new GeoTransform(SITE.lat, SITE.lon, SITE.geoid); this.ground = new Ground(this.geo); foliage.load(); surfaces(); signFaces(); facades(); this.tiles = new TileManager(this.geo, this.ground); this.block = new NewBlock(); KITS.build(); let s = null; try { s = JSON.parse(sessionStorage.getItem('spot')); sessionStorage.removeItem('spot'); } catch { } const back = s && Date.now() - s[s.length - 1] < 6e4 && AREA.has(s[0], s[1], 1); PU.uGain.value.set(...NIGHT.gain); photo.makeSky(); WET.start(); OPT.stir(4000); ui.marks(); back ? this.spawn(s[0], s[1], s[2]) : this.spawn(...(PLACE.load() || [-41.2, -45.7, -177])); /* start where he was not long ago, else at the store's doors */ },
   photos() { WET.start(); OPT.stir(4000); }, // changed between day and night when there was a day; the test scripts still ask for the night (and get the full mirror of the wet ground back)
   at(id) { const p = POSES.find(p => p[0] === id); if (!p) return; const v = this.geo.local(p[1], p[2], SITE.geoid, new V3()); this.spawn(v.x, v.z, p[3]); },
   above() { if (player.frozen) return; const k = innerWidth < innerHeight ? 1.75 : 1, [x, z] = AREA.xz(0, 262 * k); player.fly = true; document.body.classList.add('flying'); $('bF').textContent = 'Walk'; player.v.set(0, 0, 0); player.p.set(x, 268 * k, z); player.viewY = 268 * k; player.yaw = -SITE.turn * rad; player.pitch = -.86; $('cover').classList.add('off'); ui.say(''); if (TOUCH) $('hud').classList.add('off'); },
@@ -8890,6 +8890,24 @@ const OPT = {
 for (const n of ['pointerdown', 'pointermove', 'keydown', 'click', 'input', 'resize', 'focus', 'visibilitychange', 'drop']) addEventListener(n, e => { if (n !== 'pointermove' || e.movementX || e.movementY) OPT.stir(); }, true); // a browser also reports moves of a mouse that lies still
 // the big arrays live only on the graphics chip, so if the phone takes that memory away the page starts again, at the same spot
 { const cv = renderer.domElement; renderer.clear(); cv.addEventListener('webglcontextlost', () => { OPT.ready = false; const p = player.p, again = () => { try { if (!RIDE.on) sessionStorage.setItem('spot', JSON.stringify([p.x, p.z, -player.yaw / rad, Date.now()])); } catch { } location.reload(); }; $('cover').classList.remove('off'); $('sub').textContent = 'The graphics memory was cleared. Tap to load the street again.'; $('cover').onclick = again; }, true); }
+/* Where he is, kept in this browser: a phone throws a page in the background away without a word, and then the walk goes on where it was. Good for two hours. Only firm ground out of doors counts: in a shop, a train or a lift the place
+   before it stays. Two loads in a row that did not last 20 s: forgotten, in case the place itself is the trouble */
+const PLACE = {
+  s: null, n: 0,
+  load() { const s = MEM.get('spot'), ok = s && s.v === 1 && Date.now() - s.t < 72e5 && AREA.has(s.x, s.z, 1); if (!ok || s.n > 1) { if (s) MEM.set('spot', null); return null; } this.s = this.back = s; this.n = (s.n || 0) + 1; MEM.set('spot', { ...s, n: this.n }); return [s.x, s.z, -s.yaw / rad]; },
+  save() {
+    const p = player.p, free = !player.frozen && !player.fly && player.ground && !RIDE.on && !BUY.seat && !ROOMS.list.some(r => r.inside); if (free) this.s = { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +player.yaw.toFixed(3), pitch: +player.pitch.toFixed(3) };
+    if (this.s && !player.frozen) MEM.set('spot', { ...this.s, v: 1, t: Date.now(), n: this.n });
+  },
+  // he has just been put on the street: up to the deck or platform he was on, looking the way he looked. If that place cannot be walked on any more, to the nearest street
+  ready() {
+    if (player.frozen) return setTimeout(() => this.ready(), 60); setTimeout(() => { this.n = 0; }, 20000); setInterval(() => { const p = player.p, s = this.s; if (!document.hidden && (!s || this.n === 0 && !this.kept || hypot(p.x - s.x, p.y - s.y, p.z - s.z) > 1)) { this.kept = this.n === 0; this.save(); } }, 5000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); }); addEventListener('pagehide', () => this.save());
+    const s = this.back, p = player.p; if (!s || hypot(p.x - s.x, p.z - s.z) > 1) return; const T = city.tiles, near = y => { T.nearAt = null; T.update(new V3(p.x, y, p.z)); }, [u, v] = AREA.uv(s.x, s.z); player.pitch = clamp(s.pitch, -1.2, 1.2);
+    near(s.y); const g = player.floorAt(s.x, s.y + .3, s.z, .5).g; if (abs(g - s.y) < .5) p.y = player.viewY = g; else near(p.y); if (WALKS.b && !WALKS.free(u, v, p.y, () => 1)) { const q = WALKS.street(u, v); if (q) { [p.x, p.z] = AREA.xz(...q); p.y = 1; near(1); p.y = player.viewY = player.floorAt(p.x, (city.ground.height(p.x, p.z) ?? 1) + .3, p.z, .9).g; } } OPT.stir(4000);
+  }
+};
+addEventListener('street-ready', () => PLACE.ready(), { once: true });
 
 /* ───────────────────────── Leaves: what hangs on the branches, and hedges ─────────────────────────
    Pictures: tex/leaf2_*.webp, leafy twigs grown in code from photographed leaves (scripts/leaf2.py, leaf2_pack.py); places: agent WOOD's branch ends (scripts/leaf2_twigs.py).
