@@ -388,9 +388,8 @@ const LIFE = {
   // the pictures only the night uses (drizzle, sign halos, far lamps, the see-through umbrella) are prepared by day, one by one, so the first switch to night does not stall
   async nightWarm() {
     if (!this.rm) this.drizzle(); if (!GLOW.m && typeof BLOCK !== 'undefined') { GLOW.make(); for (const m of GLOW.m || []) m.visible = false; } if (!this.gl && GLOW.m) this.halo(); const L = [this.rm, ...(GLOW.m || []), ...(typeof FAR === 'object' ? FAR.meshes : [])].filter(Boolean);
-    const rt = this.wrt ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); // also as the puddle mirror draws them (linear colour, no tone curve)
-    for (const o of L) for (const at of [null, rt]) { const v = o.visible; o.visible = true; renderer.setRenderTarget(at); const p = renderer.compileAsync(o, camera, scene); renderer.setRenderTarget(null); o.visible = v; await p.catch(() => { }); await new Promise(r => setTimeout(r, 40)); }
-    if (typeof P_HOLD === 'object') { const m = new THREE.Mesh(P_HOLD.umbrella(null), [P_HOLD.mat('solid'), P_HOLD.mat('vinyl')]); m.layers.set(1); m.frustumCulled = false; scene.add(m); for (const at of [null, rt]) { renderer.setRenderTarget(at); const p = renderer.compileAsync(m, camera, scene); renderer.setRenderTarget(null); await p.catch(() => { }); } m.removeFromParent(); }
+    for (const o of L) { const v = o.visible; o.visible = true; const p = renderer.compileAsync(o, camera, scene); o.visible = v; await p.catch(() => { }); await new Promise(r => setTimeout(r, 40)); }
+    if (typeof P_HOLD === 'object') { const m = new THREE.Mesh(P_HOLD.umbrella(null), [P_HOLD.mat('solid'), P_HOLD.mat('vinyl')]); m.layers.set(1); m.frustumCulled = false; scene.add(m); await renderer.compileAsync(m, camera, scene).catch(() => { }); m.removeFromParent(); }
   },
   // drizzle at night: thin streaks falling at 4.5 m/s in a box that follows the eye, slanted by the wind. One draw call, folded away beyond 14 m
   drizzle() {
@@ -8887,10 +8886,10 @@ const OPT = {
   tint() { if (!this.sky) return; const g = this.skyC.getContext('2d'), k = PU.uGain.value.y < .9 /* a V3: it has no .g, so the night colour was never used */ ? [30, 33, 42] : [150, 180, 214]; g.fillStyle = `rgb(${k})`; g.fillRect(0, 0, 4, 4); this.sky.needsUpdate = true; renderer.initTexture(this.sky); /* at once: hang() cannot send it */ },
   // day or night has changed: glass goes back to the plain sky at once instead of showing the old light until its turn comes; pictures are taken again as soon as the new sky is there (makeSky)
   plain() { const j = this.job; if (j) { if (!j.e.m.isMesh && j.f) j.e.m.visible = j.was; this.job = null; } for (const e of KITS.list) e.stale = false; for (const o of this.mats) o.userData.envU.value = this.none(); this.cell = -2; this.full = null; },
-  // every kind of surface the town is made of is got ready in the graphics driver beside the page, one at a time, once the first picture is up: first as the glass pictures and the sun's picture draw it (the glass waits for it), then as the screen does. Met unprepared on the walk, each kind held the picture still, some for a third of a second
+  // every kind of surface the town is made of is got ready in the graphics driver beside the page, one at a time, once the first picture is up; the glass pictures wait for it. Met unprepared on the walk, each kind held the picture still, some for a third of a second
   async prime() {
-    const L = new Map(), rt = LIFE.wrt ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); for (const { m } of this.items) { const q = m.material, k = q.isShaderMaterial ? q : q.customProgramCacheKey() + q.side; if (!L.has(k)) L.set(k, m); } setTimeout(() => { this.primed = true; }, 5000);
-    for (const at of [rt, null]) { for (const m of L.values()) { renderer.setRenderTarget(at); const p = renderer.compileAsync(m, camera, scene); renderer.setRenderTarget(null); await p.catch(() => { }); } this.primed = true; }
+    const L = new Map(); for (const { m } of this.items) { const q = m.material, k = q.isShaderMaterial ? q : q.customProgramCacheKey() + q.side; if (!L.has(k)) L.set(k, m); } setTimeout(() => { this.primed = true; }, 5000);
+    for (const m of L.values()) await renderer.compileAsync(m, camera, scene).catch(() => { }); this.primed = true;
   },
   // reflections: one street corner at a time, nearest first, with all glass plain while the picture is taken
   mirror() { // one face of one reflection picture per frame (every other frame on a phone), nearest first: six small steps instead of one long stall
@@ -8961,22 +8960,22 @@ const OPT = {
     if (!L && max(abs(u), abs(v)) < h) L = m.at.get(floor((v + h) / h / 2 * n) * n + floor((u + h) / h / 2 * n)); if (L) for (const k of L) { const o = k * 6, B = m.box; if (u * 100 >= B[o] && u * 100 <= B[o + 1] && v * 100 >= B[o + 2] && v * 100 <= B[o + 3] && e.y * 100 > B[o + 4] && e.y * 100 < B[o + 5]) return k; } return -1;
   },
   // picture programs are asked for before anything is drawn with them, all together, at the start of the long sorting: the device builds them while the page sorts. Otherwise each one is built in the middle of drawing, one after the other, with the page waiting
-  ask(L, at) {
-    const seen = this.asked ||= new Set(), k = L.filter(m => { const x = m.material, a = m.geometry?.attributes; if (!a || !x || Array.isArray(x)) return false; const q = [!at, x.isShaderMaterial ? x.id : x.customProgramCacheKey(), x.side, x.transparent, x.vertexColors, x.alphaToCoverage, !!x.map, !!a.normal, a.color?.itemSize, m.isInstancedMesh].join(); return !seen.has(q) && seen.add(q); }), cp = renderer.clippingPlanes;
-    renderer.clippingPlanes = []; /* as it is once the town is sorted */ renderer.setRenderTarget(at ? LIFE.wrt ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null); renderer.compile({ traverse: f => k.forEach(f), traverseVisible() { } }, camera, scene); renderer.setRenderTarget(null); renderer.clippingPlanes = cp;
+  ask(L) {
+    const seen = this.asked ||= new Set(), k = L.filter(m => { const x = m.material, a = m.geometry?.attributes; if (!a || !x || Array.isArray(x)) return false; const q = [x.isShaderMaterial ? x.id : x.customProgramCacheKey(), x.side, x.transparent, x.vertexColors, x.alphaToCoverage, !!x.map, !!a.normal, a.color?.itemSize, m.isInstancedMesh].join(); return !seen.has(q) && seen.add(q); }), cp = renderer.clippingPlanes;
+    renderer.clippingPlanes = []; /* as it is once the town is sorted */ renderer.compile({ traverse: f => k.forEach(f), traverseVisible() { } }, camera, scene); renderer.clippingPlanes = cp;
   },
-  // first the long ones, the walls and glass of the buildings (solid and see-through, as the sorting will part them). A look that only one building has is asked for in the reflections only, not in the view
+  // first the long ones, the walls and glass of the buildings (solid and see-through, as the sorting will part them). The same program serves the view and every picture taken on the way
   early() {
-    const got = new Map(), n = {}; scene.traverse(m => { const K = m.geometry?.attributes.kk?.array, I = m.geometry?.userData.src; if (!K || !I || m.isInstancedMesh) return; const key = m.material.customProgramCacheKey(); n[key] = (n[key] || 0) + 1; for (const glass of [false, true]) if (!got.has(key + glass)) for (let i = 0; i < I.length; i += 3) { const k = K[I[i] * 4]; if ((k === 8 || k === 11) === glass) { got.set(key + glass, [key, m, glass]); break; } } });
-    const L = [...got.values()].map(([key, m, glass]) => [key, this.as(m, glass ? this.sheer(m.material) : this.solid(m.material))]); this.ask(L.map(q => q[1]), 1); this.ask(L.filter(q => n[q[0]] > 1).map(q => q[1]), 0);
+    const got = new Map(); scene.traverse(m => { const K = m.geometry?.attributes.kk?.array, I = m.geometry?.userData.src; if (!K || !I || m.isInstancedMesh) return; const key = m.material.customProgramCacheKey(); for (const glass of [false, true]) if (!got.has(key + glass)) for (let i = 0; i < I.length; i += 3) { const k = K[I[i] * 4]; if ((k === 8 || k === 11) === glass) { got.set(key + glass, [m, glass]); break; } } });
+    this.ask([...got.values()].map(([m, glass]) => this.as(m, glass ? this.sheer(m.material) : this.solid(m.material))));
   },
   as(m, material) { return Object.create(m, { material: { value: material } }); },
-  // then what stands in the scene by itself (sky, ground, cars), and after the sorting (end) what is still missing for the first pictures: the sun's depth picture and the first reflection, then the view itself
+  // then what stands in the scene by itself (sky, ground, cars), and after the sorting (end) what is still missing for the first pictures: the view, the sun's depth picture and the first reflection
   warm(end) {
     const I = this.items, was = I.map(i => i.m.visible), own = new Set(I.map(i => i.m)), T = city.tiles.mats, rest = [], day = LOOK[photo.key].sun[0] > 0, c = KITS.list.filter(e => e.stale && e.cc).map(e => e.cc.position).sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position))[0];
-    camera.updateMatrixWorld(); this.cull(); this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    camera.updateMatrixWorld(); this.cull();
     scene.traverseVisible(m => { const a = m.geometry?.attributes; if (!a || !m.material || own.has(m) || !m.layers.test(camera.layers)) return; if (!end) { if (a.kk) { if (m.isInstancedMesh) rest.push(this.as(m, this.solid(m.material, true))); return; } if (a.trunk || m.material === foliage.mat || m.material === T[2]) return; } rest.push(m); });
-    this.ask([...I.filter(i => day ? i.all > 0 : i.walk > 0 && !(i.near < 100) && c && i.b.distanceToPoint(c) < 150).map(i => i.m), ...rest], 1); this.ask([...I.filter(i => i.m.visible).map(i => i.m), ...rest.filter(m => !m.frustumCulled || this.frustum.intersectsObject(m))], 0); if (!end) return;
+    this.ask([...I.filter(i => i.m.visible || (day ? i.all > 0 : i.walk > 0 && !(i.near < 100) && c && i.b.distanceToPoint(c) < 150)).map(i => i.m), ...rest]); if (!end) return;
     I.forEach((i, k) => { i.m.visible = was[k]; i.see = i.wet = undefined; i.m.geometry.setDrawRange(0, Infinity); }); this.cell = -2; this.full = this.by = this.asked = null;
   },
   stir(ms = 1200) { this.wake = performance.now() + ms; },
@@ -9258,10 +9257,10 @@ class Room {
   }
   static mat(u, d) { return new THREE.ShaderMaterial({ defines: d, uniforms: u, vertexShader: ROOMGL.v, fragmentShader: ROOMGL.f }); }
   static pane(u) { return new THREE.ShaderMaterial({ uniforms: u, vertexShader: ROOMGL.gv, fragmentShader: ROOMGL.gf, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: true }); }
-  // the three programs all shops are drawn with (fixtures, goods, glass), got ready beside the page while the first shop's file is still on its way: as the screen draws them, as a shop's own mirror does, as the puddles do
+  // the three programs all shops are drawn with (fixtures, goods, glass), got ready beside the page while the first shop's file is still on its way: for the town, and for a shop's own mirror, which looks at the shop alone, without the town's lights (three builds each twice for that)
   static async warm() {
     const a = new THREE.BufferGeometry(), b = new THREE.BufferGeometry(), g = new THREE.Group(); for (const k of ['position', 'normal']) b.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3), 3)); g.add(new THREE.Mesh(a, Room.mat({}, {})), new THREE.Mesh(b, Room.mat({}, { GOODS: '' })), new THREE.Mesh(b, Room.pane({})));
-    const rt = LIFE.wrt ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); for (const [at, sc] of [[null, scene], [rt, new THREE.Scene()], [rt, scene]]) { renderer.setRenderTarget(at); const p = renderer.compileAsync(g, camera, sc); renderer.setRenderTarget(null); await p.catch(() => { }); } Room.hot = true;
+    for (const sc of [scene, new THREE.Scene()]) await renderer.compileAsync(g, camera, sc).catch(() => { }); Room.hot = true;
   }
   part(n, T) { const [o, l] = this.J.parts[n]; return new T(this.B, o, l / T.BYTES_PER_ELEMENT); }
   async load(atlas, surf, key) {
@@ -9839,8 +9838,7 @@ Object.assign(PEOPLE, {
   async make(s) {
     const q = s.q, look = { ...q }, R = await this.wear(look), p = s.p = makePerson(R, look, s.phase), U = p.uni; p.ground = s.ground || (() => q.y); p.seat = q.seat || 0; p.room = !!q.room; p.lean = q.lean || 0; p.nod = q.nod || 0; if (q.table) p.table = [q.y + q.table[0], q.table[1], q.table[2], q.table[3] || 0]; if (q.umb || q.bag || q.act === 'smoke') p.held = P_HOLD.make(p, q); // height of the table top, reach, half the distance of the hands, 1 or -1 = only that arm on the table
     p.put(s.pos.x, p.seat ? q.y + (p.seat - .46) : q.y, s.pos.z, s.yaw); U.uFoot.value = q.y; if (q.cube) q.cube.forEach((c, i) => U.uCube.value[i].set(...c)); this.light(s); if (s.route) { s.ri = 0; p.rest = 'idle'; p.play('idle'); this.aim(s); } else if (p.seat) p.play('sit'); else { p.play(q.act === 'talk' ? 'talk' : P_ACT[q.act]?.[0][0] || 'idle'); s.next = this.t + 4 + 14 * s.phase; }
-    for (const at of [null, this.rt0 ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })]) { // the second one is the variant the puddle mirror needs
-      renderer.setRenderTarget(at); const L = [...Object.values(p.part), ...(p.held ? p.held.ms : [])].map(m => renderer.compileAsync(m, camera, scene)); renderer.setRenderTarget(null); await Promise.all(L); }
+    await Promise.all([...Object.values(p.part), ...(p.held ? p.held.ms : [])].map(m => renderer.compileAsync(m, camera, scene)));
     s.q.ready = true;
   },
   // reflections: the picture of the nearest street corner, or of the room he sits in
