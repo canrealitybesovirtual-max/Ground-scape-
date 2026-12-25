@@ -794,9 +794,6 @@ vec3 glint(vec3 cam,vec3 N,float r,float cv,vec3 L){vec3 s=vec3(0.);float m=max(
       P('diffuseColor.rgb=film(sky+alb*L', `if(gr>0.)${mode === 4 ? '{if(id==13||id==30)wx=.00004;' : ''}sky+=glint(cam,N,gr,gc,L)*${mode === 4 ? '(id==0?.6:id==14?.6-.57*gk:id==17&&gr>.2?.07:id==29?min(1.,vKK.y*1.3+.02):1.)*(gr>.2?gk:1.)*' : 'gk*'}(1.-smoothstep(${this.far - 10}.,${this.far}.,cd));${mode === 4 ? '}' : ''}\n  diffuseColor.rgb=film(sky+alb*L`); }
     return f;
   },
-  // people and umbrellas: the same lamps, soft on cloth, clearer on a wet umbrella, and a thin edge of light where cloth turns away from the eye. Indoors (uIn) nothing
-  people(f) { const i = f.lastIndexOf(' out_(c,1.);'); if (i < 0 || !f.includes(LIGHTGL)) console.error('Shine: people changed'); f = f.slice(0, i) + ` if(uTry>.5&&uIn<.5&&uHdr<.5&&far<30.&&!wet){vec3 l=lamps(vWP,N)*uLampK;c+=(glint(-V,N,skin?.42:.75,0.,l)*(hd?.03:skin?.06:.02)+(skin?vec3(0.):l*(alb*.8+.012)*pow(1.-nv,3.)))*so*inn*(1.-smoothstep(20.,30.,far))*(1.-uIn*2.);}\n` + f.slice(i); return f.replace(LIGHTGL, () => LIGHTGL + this.gl()); },
-  held(m) { m.fragmentShader = this.put(this.put(m.fragmentShader, LIGHTGL, LIGHTGL + this.gl()), ' gl_FragColor=vec4(film(c,vWP),a);', ' if(uTry>.5&&uHdr<.5&&vC.a<1.5){float d=distance(cameraPosition,vWP);if(d<30.){vec3 l=night(vWP,n)*uLampK,h=glint(-v,n,.30,0.,l)*(1.-smoothstep(20.,30.,d));c+=vC.a<.99?h/max(a,.2):h;}}\n gl_FragColor=vec4(film(c,vWP),a);'); },
   // from the traced light (six directions at six heights): where most of it comes from, one height a step so that no picture waits for it
   dir(a, n) {
     const o = new Uint8Array(n * n * 24), T = new Float32Array(256); for (let i = 0; i < 256; i++) T[i] = (i / 255) ** 2; const E = i => { const c = a[i]; return .3 * T[c & 255] + .6 * T[c >> 8 & 255] + .1 * T[c >> 16 & 255]; }; let k = 0;
@@ -9862,7 +9859,7 @@ void main(){vec3 transformed=position,objectNormal=normal;vT=uv;vM=mt;
 }`,
   f: `varying vec3 vWP,vN;varying vec2 vT;varying vec4 vM;uniform vec3 uGain;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;
 ${STREET}
-${LIGHTGL}
+${LIGHTGL}${SHINE ? SHINE.gl() : ''}
 uniform sampler2D tC,tN,tO,tP,tH;uniform samplerCube uEnv;uniform mat3 uEnvM;uniform vec4 uEye,uA,uB,uC,uScr;uniform vec3 uHue,uTone,uSkin,uCube[12];uniform float uBrow,uIn,uFoot,uNeck,uDim,uOpen;
 #ifdef HAIR
 varying vec4 vC;
@@ -9875,8 +9872,13 @@ vec3 cube(vec3 n,float y){n=uEnvM*n;vec3 w=n*n;ivec3 s=ivec3(n.x>0.?0:1,n.y>0.?2
 // lamps and signs from the traced grid, without the finer ground map that walls and floors use: a shoulder must not change colour where it turns upwards
 vec3 lamps(vec3 p,vec3 n){vec2 q=(axes(p.xz+n.xz*.35)-vec2(115.86,-162.1)+220.)/440.,h=axes(n.xz);float k=(clamp(log2(1.+max(p.y+n.y*.3-.9,0.)/2.746)*1.9117,0.,5.)+.5)/36.;vec3 w=vec3(h.x*h.x,h.y*h.y,n.y*n.y),v,t;
  t=textureLod(uVol,vec3(q,k+(h.x>0.?0.:6./36.)),0.).rgb;v=t*t*w.x;t=textureLod(uVol,vec3(q,k+(h.y>0.?12./36.:18./36.)),0.).rgb;v+=t*t*w.y;t=textureLod(uVol,vec3(q,k+(n.y>0.?24./36.:30./36.)),0.).rgb;v+=t*t*w.z;return ${LENS ? 'mix(vec3(dot(v,vec3(.3,.59,.11))),v,.78)' : 'v'}*2.4+${LENS ? 'vec3(.0225,.0215,.020)*(.5+.5*nV)' : 'vec3(.020,.022,.029)'};}
-// all the light that reaches a point, as a factor of the surface colour
-vec3 around(vec3 p,vec3 n){if(uIn>.999)return cube(n,p.y);float V=skyAt(p,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);${LENS ? 'nV=V;' : ''}s+=lamps(p,n)*uLampK;
+${SHINE ? `// the traced light is soft and nearly even all round a body. Lamps and signs stand on one side: it leans to where most of it comes from, and the canopy of his own umbrella (uCan: middle, how dark) keeps the light from above off head and shoulders
+uniform vec4 uCan;uniform vec2 uDamp; // uDamp: rain on him from above, splashes on shoes and hems
+float soft=0.; // skin lets light through: its shaded side stays softer than that of cloth
+float side(vec3 p,vec3 n){if(uTry<.5||uHdr>.5)return 1.;if(mD.w<0.)mD=mainDir(p,vec3(0.));float k=mix(1.,mix(clamp(.64+.62*dot(n,mD.xyz),.30,1.2),clamp(.82+.34*dot(n,mD.xyz),.56,1.12),soft),mD.w);
+ if(uCan.w>0.&&mD.y>.15&&p.y<uCan.y){vec2 q=p.xz+mD.xz*(uCan.y-p.y)/mD.y-uCan.xz;k*=1.-uCan.w*mD.w*smoothstep(.56,.34,length(q));}return k;}
+` : ''}// all the light that reaches a point, as a factor of the surface colour
+vec3 around(vec3 p,vec3 n){if(uIn>.999)return cube(n,p.y);float V=skyAt(p,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);${LENS ? 'nV=V;' : ''}${SHINE ? 'vec3 b=lamps(p,n)*uLampK;s+=b*side(p,n)/(1.+mix(1.,.85,soft)*uTry*max(max(b.r,max(b.g,b.b))-.6,0.));' /* right under a lamp or a shop front pale cloth and skin keep their drawing instead of burning out */ : 's+=lamps(p,n)*uLampK;'}
  if(uScr.w>0.){vec3 d=uScr.xyz-p;float r=dot(d,d);s+=vec3(.75,.88,1.)*uScr.w*max(dot(n,d)/sqrt(r),0.)/(r+.03);}return uIn>0.?mix(s,cube(n,p.y),uIn):s;}
 vec3 mirror(vec3 r,float l){return min(textureLod(uEnv,uEnvM*r,l).rgb,vec3(6.));}
 mat3 frame(vec3 p,vec3 n,vec2 t){vec3 a=dFdx(p),b=dFdy(p);vec2 s=dFdx(t),u=dFdy(t);vec3 q=cross(b,n),r=cross(n,a),T=q*s.x+r*u.x,B=q*s.y+r*u.y;float d=max(dot(T,T),dot(B,B)),k=d==0.?0.:inversesqrt(d);return mat3(T*k,B*k,n);}
@@ -9889,8 +9891,12 @@ void main(){vec3 V=normalize(cameraPosition-vWP),g=normalize(vN),N=g;float far=d
  vec4 h=texture2D(tC,vT);vec2 t=vT*vec2(textureSize(tC,0));float lod=.5*log2(max(dot(dFdx(t),dFdx(t)),dot(dFdy(t),dFdy(t)))),sh=(dot(h.rgb,vec3(.3333))-.010)*9.,a=clamp(h.a*mix(1.+max(lod,0.)*.28,.72,vM.w),0.,1.)*vC.a;if(a<.04)discard;vec3 alb=h.rgb*mix(uHue,vec3(1.),vM.w)*vC.rgb;
  mat3 F=frame(vWP,g,vT);
  ${TOUCH ? '' : 'vec3 m=texture2D(tN,vT).xyz*2.-1.;N=normalize(F*vec3(m.x*.7,-m.y*.7,m.z));'}
- vec3 S=normalize(F[1]),c=alb*around(vWP,N)*mix(.30,1.,vM.y);
- {vec3 r=reflect(-V,normalize(N+S*(sh-.3)*.5));float nv=max(dot(N,V),0.);c+=mirror(r,4.5)*(.011+.08*pow(1.-nv,4.))*vM.y*vM.y*(1.-vM.w)*(uIn>.5?.4:1.);}
+ vec3 S=normalize(F[1]),E=around(vWP,N),c=alb*E*mix(.30,1.,vM.y);
+ ${SHINE ? `if(uTry>.5&&uIn<.5&&uHdr<.5&&far<14.){ // light runs along the strands: a narrow bright band where they bend towards the lamp, a wider one in the colour of the hair below it, both broken up from strand to strand; they move as you walk past. Rain makes it darker and sleeker
+  float w=uDamp.x*(1.-vM.w),th=dot(normalize(S+N*(sh-.35)*.35),normalize(V+mD.xyz)),s2=max(1.-th*th,0.),k=smoothstep(-.3,.6,dot(N,mD.xyz))*mD.w*vM.y*(1.-vM.w)*(1.-smoothstep(8.,14.,far));
+  c*=1.-.3*w;c+=E*(pow(s2,mix(60.,100.,w))*mix(.26,.36,w)*(.25+2.*clamp(sh,0.,1.))+(alb*2.+.012)*(.5+clamp(sh,0.,1.))*pow(s2,9.))*k;
+  float nv=abs(dot(N,V));if(nv<.75)c+=lamps(vWP,normalize(N*.6-V))*uLampK*(alb*1.4+.045)*(.4+1.2*clamp(sh,0.,1.))*pow(1.-nv,2.6)*vM.y*(1.-vM.w)*(1.-smoothstep(8.,14.,far));}` : ''}
+ {vec3 r=reflect(-V,normalize(N+S*(sh-.3)*.5));float nv=abs(dot(N,V));c+=min(mirror(r,4.5),vec3(2.))*(.011+.06*pow(1.-nv,4.))*vM.y*vM.y*(1.-vM.w)*(uIn>.5?.4:1.);}
  out_(c,a);
 #else
  float z=vM.z;bool hd=true;
@@ -9938,11 +9944,17 @@ void main(){vec3 V=normalize(cameraPosition-vWP),g=normalize(vN),N=g;float far=d
  #ifndef HEAD
  if(!gl_FrontFacing){N=-N;g=-g;inn=.4;} // the inside of a collar or hood
  #endif
+ ${SHINE ? `soft=skin?1.:0.;float dm=0.;if(uTry>.5&&!wet&&uHdr<.5){ // wet from the rain: what looks up, and shoes and hems. Wet cloth is darker and smoother than the dry rest, skin only smoother. Before that: no cloth is as black as the darkest of these pictures, black wool still gives back 2 of 100 and its folds stay in sight
+  float q=vn(vT*31.)-.5;dm=max(uDamp.x*smoothstep(.05,.75,g.y+.5*q)*(hd?.8:1.),uDamp.y*smoothstep(.36,.04,vWP.y-uFoot+.22*q));if(!hd)alb*=1.+.010/(dot(alb,vec3(.3333))+.005);alb*=1.-dm*(skin?.06:.40);ro=mix(ro,skin?.34:.36,dm*.75);}` : ''}
  ro=clamp(ro,.04,1.);float nv=clamp(dot(N,V),0.,1.);vec3 R=reflect(-V,N),aoc=mix(vec3(ao),pow(vec3(max(ao,.02)),vec3(.88,.98,1.02)),vM.x); // light caught in folds of skin comes back red
- vec3 E=around(vWP,skin?normalize(mix(N,g,.35)):N),c=alb*E*aoc*mix(vec3(1.),vec3(1.05,.985,.93),vM.x);c*=(1.+step(.5,z)*.5*pow(1.-nv,4.))*(wet?.45:1.)*inn; // wool fuzz at the edges
+ vec3 E=around(vWP,skin?normalize(mix(N,g,.35)):N);${SHINE ? 'if(skin&&uTry>.5)E=mix(vec3(dot(E,vec3(.3,.59,.11))),E,.70+.30*uIn);' /* a yellow sign must not turn a face orange: the eye takes most of the colour of the light off skin */ : ''}vec3 c=alb*E*aoc*mix(vec3(1.),vec3(1.05,.985,.93),vM.x);c*=(1.+step(.5,z)*.5*pow(1.-nv,4.))*(wet?.45:1.)*inn; // wool fuzz at the edges
  float below=mix(.30,1.,smoothstep(-.75,.05,R.y)),so=mix(.35,1.,ao);
  {float f0=vM.w>.5?.062:.035,fr=f0+max(1.-ro-f0,0.)*pow(1.-max(nv,.14),5.);vec3 m=mirror(R,vM.w>.5?1.:clamp(ro*6.5,1.5,6.));if(uIn>.5)m*=min(1.,.15+dot(E,vec3(.4)));if(hd&&vM.w<.5)m*=mix(.35,1.,smoothstep(.15,.75,vM.x));c+=m*fr*below*so*(vM.w>.5?.95:wet?.2:skin?.8:.55)*inn;}
- out_(c,1.);
+${SHINE ? ` if(uTry>.5&&uIn<.5&&uHdr<.5&&far<30.&&!wet){ // the lamps on him: a soft sheen on cloth, clearer where it is wet; and light from behind that catches in the fuzz of the cloth and in the hair where it turns away from the eye
+  float fd=(1.-smoothstep(20.,30.,far))*(1.-uIn*2.)*so*inn;vec3 h=normalize(V+mD.xyz);
+  c+=(glint(-V,N,skin?.42:mix(.75,.45,dm),0.,E)*(hd&&!skin?.03:skin?.06:mix(.02,.07,dm))+E*(skin?.02:.035)*(1.+1.2*dm)*pow(max(dot(N,h),0.),mix(9.,24.,dm))*mD.w)*fd;
+  if(nv<.7)c+=lamps(vWP,normalize(N*.6-V))*uLampK*(skin?alb*.30:alb*.9+.055)*pow(1.-nv,2.4)*fd;}
+` : ''} out_(c,1.);
 #endif
 }`
 };
@@ -9970,7 +9982,7 @@ const PEOPLE = {
     const join = (x, y) => { const r = new x.constructor(x.length + y.length); r.set(x); r.set(y, x.length); return r; }, A = this.attr(new THREE.BufferGeometry(), { position: join(P0, P1), normal: join(N0, N1), uv: join(a.uv, b.uv), mt: join(a.mt, b.mt), skinIndex: join(a.skinIndex, b.skinIndex), skinWeight: join(a.skinWeight, b.skinWeight) }).attributes, H = sk.h.head, K = cl.h.closed ? 'shut' : 'open', ix = (o, k, D, i) => o['I' + k] ||= this.index(D, i), mk = (i, x) => { const G = this.attr(new THREE.BufferGeometry(), A); for (const k in x) G.setAttribute(k, x[k]); G.setIndex(i); return G; };
     return { head0: mk(ix(H, K + 0, sk, H[K][0]), hd.S ||= this.shape(hd, hd.h.shape)), head1: mk(ix(H, K + 1, sk, H[K][1])), body: mk(ix(cl.h, 'b', cl, cl.h.body)), far: mk(ix(cl.h, 'f', cl, cl.h.far)), h: cl.h };
   },
-  mat(def, uni, hair) { return new THREE.ShaderMaterial({ defines: def, uniforms: { ...PU, ...uni }, vertexShader: PGL.v, fragmentShader: SHINE ? SHINE.people(PGL.f) : PGL.f, transparent: !!hair, depthWrite: !hair }); },
+  mat(def, uni, hair) { return new THREE.ShaderMaterial({ defines: def, uniforms: { ...PU, ...uni }, vertexShader: PGL.v, fragmentShader: PGL.f, transparent: !!hair, depthWrite: !hair }); },
   async clips(D, lift = 0) { // what the skeleton file holds, once for each kind of body
     const rest = pieces(), L = {}, N = D.h.bones.map(b => b.replaceAll(' ', '_')), pel = D.h.bones.indexOf('Bip01 Pelvis'); for (const [n, c] of Object.entries(D.h.clips)) { await rest(); const T = c.f.map(f => Float32Array.from(this.get(D, f), x => x / 30)), K = []; for (const [b, p, f, v] of c.t) { const V = Float32Array.from(this.get(D, v), x => x / 32767 * (p === 'r' ? 1 : D.h.q)); if (p === 't' && b === pel) for (let i = 1; i < V.length; i += 3) V[i] += lift; K.push(p === 'r' ? new THREE.QuaternionKeyframeTrack(N[b] + '.quaternion', T[f], V) : new THREE.VectorKeyframeTrack(N[b] + '.position', T[f], V)); } const k = new THREE.AnimationClip(n, c.s, K); k.userData = c.e; L[n] = k; } return L;
   },
@@ -9994,17 +10006,17 @@ const P_HOLD = {
     quad(a, b, c, d, col, n) { const e = new V3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), f = new V3(d[0] - a[0], d[1] - a[1], d[2] - a[2]), m = n || e.cross(f).normalize().toArray(), i = this.v(a, m, col); this.v(b, m, col); this.v(c, m, col); this.v(d, m, col); I.push(i, i + 1, i + 2, i, i + 2, i + 3); },
     geo(groups) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('cl', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); if (groups) for (const [a, b, m] of groups) g.addGroup(a, b, m); g.computeBoundingSphere(); return g; } }; },
   // the umbrella: origin in the fist, +y along the shaft. Canopy (group 1, see-through vinyl or dark cloth) over ribs, runner, shaft, ferrule and the J handle
-  umbrella(dark) { const K = 'u' + (dark ? dark.join() : ''); if (this.G[K]) return this.G[K]; const B = this.bag_(), R = .47, ap = .80, rise = .17, n = 8, sub = 4, rings = 7, metal = [.30, .31, .33, 1], rib = dark ? [.05, .05, .055, 1] : [.42, .44, .46, 1], white = [.78, .79, .80, 1];
-    const h = r => ap - rise * (1 - (1 - r / R) ** 1.7) /* flatter near the top, then falling */, at = (k, f) => { const a = (k + f) / n * 2 * PI, c = cos(PI / n) / cos((f - .5) * 2 * PI / n); return [cos(a) * c, sin(a) * c]; };
+  umbrella(dark) { const K = 'u' + (dark ? dark.join() : ''); if (this.G[K]) return this.G[K]; const B = this.bag_(), R = .47, ap = .80, rise = .17, n = 8, sub = 4, rings = 7, metal = [.30, .31, .33, 1], rib = dark ? [.05, .05, .055, 1] : [.24, .25, .26, 1], white = [.78, .79, .80, 1];
+    const h = r => ap - rise * (r / R) ** 1.8 /* a dome: flat at the top, then falling (the sum was the wrong way round and made a pointed hat) */, at = (k, f) => { const a = (k + f) / n * 2 * PI, c = cos(PI / n) / cos((f - .5) * 2 * PI / n); return [cos(a) * c, sin(a) * c]; };
     B.tube([[0, -.10, 0], [0, ap + .035, 0]], .0055, metal, 6); B.tube([[0, ap + .03, 0], [0, ap + .075, 0]], .0035, [.03, .03, .03, 1], 6); // shaft, ferrule
     { const L = [[0, -.095, 0], [0, -.15, 0], [0, -.19, 0]]; for (let i = 1; i <= 7; i++) { const q = i / 7 * PI; L.push([0, -.19 - sin(q) * .036, .036 - cos(q) * .036]); } B.tube(L, .013, dark ? [.02, .018, .016, 1] : white, 8); } // J handle
     for (let k = 0; k < n; k++) { const L = []; for (let i = 0; i <= 8; i++) { const r = .02 + (R - .02) * i / 8, [x, z] = at(k, 0); L.push([x * r, h(r) - .006, z * r]); } B.tube(L, .0022, rib, 4, false); const [x, z] = at(k, 0); B.tube([[0, ap - .30, 0], [x * .25, h(.25) - .008, z * .25]], .0018, rib, 4, false); }
     B.tube([[0, ap - .315, 0], [0, ap - .27, 0]], .011, rib, 8); B.tube([[0, ap - .015, 0], [0, ap + .012, 0]], .014, rib, 8); // runner, top notch
-    const c0 = B.I.length, cv = dark ? [...dark, 1] : [.82, .86, .88, .20], edge = dark ? [...dark, 1] : [.86, .88, .89, .62], base = B.P.length / 3, W = n * sub + 1;
-    for (let j = 0; j <= rings; j++) { const r = .012 + (R - .012) * j / rings; for (let k = 0; k < n; k++) for (let s = 0; s < sub; s++) { const [x, z] = at(k, s / sub); B.v([x * r, h(r), z * r], [0, 1, 0], j === rings ? edge : cv); } const [x, z] = at(n - 1, 1); B.v([x * r, h(r), z * r], [0, 1, 0], j === rings ? edge : cv); }
-    for (let j = 0; j < rings; j++) for (let i = 0; i < W - 1; i++) { const a = base + j * W + i, b = a + 1, c = a + W, d = c + 1; B.I.push(a, c, b, b, c, d); }
-    { const top = B.v([0, ap + .002, 0], [0, 1, 0], cv); for (let i = 0; i < W - 1; i++) B.I.push(top, base + i + 1, base + i); }
-    const g = B.geo([[0, c0, 0], [c0, B.I.length - c0, 1]]); { const t = g.index.array.slice(c0), p = g.attributes.position.array, nn = g.attributes.normal.array, acc = new Float32Array(p.length); for (let i = 0; i < t.length; i += 3) { const [a, b, c] = [t[i], t[i + 1], t[i + 2]], e = new V3(p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]), f = new V3(p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]), m = e.cross(f); if (m.y < 0) m.negate(); for (const v of [a, b, c]) { acc[v * 3] += m.x; acc[v * 3 + 1] += m.y; acc[v * 3 + 2] += m.z; } } for (let v = base; v < p.length / 3; v++) { const m = new V3(acc[v * 3], acc[v * 3 + 1], acc[v * 3 + 2]).normalize(); nn[v * 3] = m.x; nn[v * 3 + 1] = m.y; nn[v * 3 + 2] = m.z; } } // the canopy is smooth over its panels
+    const c0 = B.I.length, cv = dark ? [...dark, 1] : [.82, .86, .88, .20], edge = dark ? [...dark, 1] : [.86, .88, .89, .62], base = B.P.length / 3, W = sub + 1;
+    for (let k = 0; k < n; k++) { const b0 = B.P.length / 3; // each panel by itself, taut between its two ribs: level across, bent only outwards, with a crease at the rib and the hem in a shallow arc
+      for (let j = 0; j <= rings; j++) { const r = .012 + (R - .012) * j / rings; for (let s = 0; s < W; s++) { const [x, z] = at(k, s / sub), q = r * (1 - .04 * sin(s / sub * PI) * (j / rings) ** 3); B.v([x * q, h(r), z * q], [0, 1, 0], j === rings ? edge : cv); } }
+      for (let j = 0; j < rings; j++) for (let s = 0; s < sub; s++) { const a = b0 + j * W + s, c = a + W; B.I.push(a, c, a + 1, a + 1, c, c + 1); } }
+    const g = B.geo([[0, c0, 0], [c0, B.I.length - c0, 1]]); { const t = g.index.array.slice(c0), p = g.attributes.position.array, nn = g.attributes.normal.array, acc = new Float32Array(p.length); for (let i = 0; i < t.length; i += 3) { const [a, b, c] = [t[i], t[i + 1], t[i + 2]], e = new V3(p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]), f = new V3(p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]), m = e.cross(f); if (m.y < 0) m.negate(); for (const v of [a, b, c]) { acc[v * 3] += m.x; acc[v * 3 + 1] += m.y; acc[v * 3 + 2] += m.z; } } for (let v = base; v < p.length / 3; v++) { const m = new V3(acc[v * 3], acc[v * 3 + 1], acc[v * 3 + 2]).normalize(); nn[v * 3] = m.x; nn[v * 3 + 1] = m.y; nn[v * 3 + 2] = m.z; } } // smooth inside a panel
     return this.G[K] = g; },
   // a paper carrier bag hanging from the fist: x along the walk (30 cm), z across (12 cm), top 13 cm below the hand
   carrier(col) { const K = 'b' + col.join(); if (this.G[K]) return this.G[K]; const B = this.bag_(), w = .15, d = .06, y1 = -.13, y0 = -.47, c = [...col, 1], inn = [col[0] * .45, col[1] * .45, col[2] * .45, 1], fold = [min(1, col[0] * 1.12), min(1, col[1] * 1.12), min(1, col[2] * 1.12), 1], crease = [col[0] * .8, col[1] * .8, col[2] * .8, 1];
@@ -10020,19 +10032,21 @@ const P_HOLD = {
   mat(kind, U = {}) { const k = kind + (U.uEmb ? Math.random() : ''); if (this.mats[k]) return this.mats[k];
     const m = new THREE.ShaderMaterial({ uniforms: { ...PU, uEmb: U.uEmb || { value: 0 } }, transparent: kind === 'vinyl', depthWrite: kind !== 'vinyl', side: THREE.DoubleSide,
       vertexShader: 'attribute vec4 cl;varying vec3 vWP,vN,vO;varying vec4 vC;void main(){vC=cl;vO=position;vN=normalize(mat3(modelMatrix)*normal);vWP=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.);}',
-      fragmentShader: `varying vec3 vWP,vN,vO;varying vec4 vC;uniform vec3 uGain;uniform float uEmb;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}
+      fragmentShader: `varying vec3 vWP,vN,vO;varying vec4 vC;uniform vec3 uGain;uniform float uEmb;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}${SHINE ? SHINE.gl() : ''}
 void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vWP);if(dot(n,v)<0.)n=-n;float V=skyAt(vWP,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);s+=night(vWP,n)*uLampK;
  vec3 c=vC.rgb*s;float a=1.;if(vC.a>1.5){c=vec3(1.,.30,.06)*(.35+uEmb*1.6);}else if(vC.a<.99){vec3 b=night(vWP,-n)*uLampK+uGain*uAmb*.5;float fr=pow(1.-abs(dot(n,v)),4.);c=vC.rgb*(s*.30+b*.55)+fr*.05*s;a=mix(vC.a,.80,fr);}
  // rain on the canopy (the part of the mesh above .6 m): beads of 3 to 6 mm and finer ones between them, each a small lens: dark at its edge, a point of whatever lamp stands behind it in its middle. On dark cloth only the glint is seen
  float cd=distance(cameraPosition,vWP);if(vO.y>.6&&cd<6.&&uHdr<.5){float bd=0.,q=0.;for(int j=0;j<2;j++){float S=j==0?74.:150.;vec2 g=vO.xz*S,i=floor(g);float h=h21(i+float(j)*31.+7.);if(h<(j==0?.5:.38)*(vC.a<.99?1.:.45)){vec2 d=fract(g)-.5-(vec2(h21(i+3.3),h21(i+9.1))-.5)*.5;float l=length(d)/(.13+.22*fract(h*57.));if(l<1.){bd=smoothstep(1.,.75,l)*(1.-smoothstep(.15,.5,length(fwidth(g))));q=l;}}}
   if(bd>0.){bd*=1.-smoothstep(4.5,6.,cd);vec3 b=night(vWP,-v)*uLampK+uGain*uAmb*.35;float k=pow(max(1.-q*1.25,0.),1.5);if(vC.a<.99){c=mix(c,vC.rgb*s*.10+b*(.05+1.5*k),bd);a=mix(a,mix(.62,.9,k),bd);}else if(dot(vN,v)>0.)c+=(s*.10+b*.06)*k*bd;}}
- gl_FragColor=vec4(film(c,vWP),a);
+${SHINE ? ` if(uTry>.5&&uHdr<.5&&vC.a<1.5&&cd<30.){ // the lamps in a wet canopy: on vinyl a streak broken up by the beads that sit on it, on cloth only a dull sheen
+  vec3 l=night(vWP,n)*uLampK;bool can=vO.y>.6,see=vC.a<.99;float w=see?vn(vO.xz*90.)*.7+vn(vO.xz*31.)*.6:can?.3:1.;vec3 h=glint(-v,normalize(n+(see?.10*vec3(vn(vO.xz*23.)-.5,0.,vn(vO.zx*23.+7.)-.5):vec3(0.))),see?.24:can?.55:.30,0.,l)*(1.-smoothstep(20.,30.,cd))*w;c+=see?h/max(a,.2):can?h/(1.+10.*h.g):h;}
+` : ''} gl_FragColor=vec4(film(c,vWP),a);
 #include <colorspace_fragment>
-}` }); if (SHINE) SHINE.held(m); return this.mats[k] = m; },
+}` }); return this.mats[k] = m; },
   // the meshes one person carries (by night the umbrella, by day the bag; a smoker his cigarette)
   make(p, q) { const H = { ms: [] }, add = (g, m, on) => { const o = new THREE.Mesh(g, m); o.matrixAutoUpdate = false; o.frustumCulled = false; o.raycast = NORAY; o.layers.set(1); o.name = 'person'; o.visible = false; o.userData.on = on; o.renderOrder = Array.isArray(m) ? 4 : 0; scene.add(o); H.ms.push(o); return o; };
     const h = [...q.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    if (q.umb) { const dark = [null, [.012, .014, .02], null, [.014, .022, .055], [.04, .04, .042], null, [.10, .018, .022], null, [.02, .05, .03], [.30, .26, .20], null, [.05, .10, .20], [.012, .013, .015]][(h >>> 3) % 13]; H.umb = add(this.umbrella(dark), [this.mat('solid'), dark ? this.mat('solid') : this.mat('vinyl')], false); }
+    if (q.umb) { const dark = H.dark = [null, [.012, .014, .02], null, [.014, .022, .055], [.04, .04, .042], null, [.10, .018, .022], null, [.02, .05, .03], [.30, .26, .20], null, [.05, .10, .20], [.012, .013, .015]][(h >>> 3) % 13]; H.umb = add(this.umbrella(dark), [this.mat('solid'), dark ? this.mat('solid') : this.mat('vinyl')], false); }
     if (q.bag) H.bag = add(this.carrier([[.39, .19, .077], [.80, .79, .75], [.016, .016, .017], [.33, .29, .22]][h % 4]), this.mat('solid'), false);
     if (q.act === 'smoke') { H.emb = { value: 0 }; H.cig = add(this.cig(), this.mat('cig', { uEmb: H.emb }), true); H.fume = P_FUME.make(); }
     return H; }
@@ -10055,7 +10069,7 @@ function makePerson(R, look, phase) {
   const Q4 = THREE.Quaternion, [P, C, D, A, H, K, U, Vv, N, T] = P_V, [Q, Qa, Qk, Qt, Wp, Wt, Wc, Wf] = P_Q, E = P_E, group = new THREE.Group(), bone = {}, part = {}, big = look.size || 1, names = R.sk.bones, rest = R.sk.rest[look.who], B0 = names.map((n, i) => { const b = new THREE.Bone(), r = rest[i]; b.name = n.replaceAll(' ', '_'); b.position.fromArray(r, 0); b.quaternion.fromArray(r, 3); b.scale.fromArray(r, 7); return bone[b.name] = b; });
   R.sk.par.forEach((p, i) => (p < 0 ? group : B0[p]).add(B0[i])); group.updateMatrixWorld(true); const skel = new THREE.Skeleton(B0); skel.real = skel.update; skel.update = () => { }; group.scale.setScalar(big); group.updateMatrixWorld(true); // the bones are sent to the graphics chip only when they have moved
   const c3 = h => h ? new THREE.Color(h).toArray() : null, ref = R.cl.h.ref, dye = (h, k) => new THREE.Vector4(...(c3(h) || [0, 0, 0]), h && ref[k] ? 1 / ref[k] : 0), hue = new V3(...PEOPLE.hue[look.hue || 'black']), skin = new V3(...PEOPLE.skin[look.who]), tone = new V3(...(R.cl.h.tone[look.who] || [1, 1, 1])).multiply(skin), e = R.hd.eye;
-  const S = { uEnv: { value: OPT.none() }, uEnvM: { value: new THREE.Matrix3() }, uIn: { value: 0 }, uFoot: { value: 0 }, uDim: { value: 1 }, uCube: { value: Array.from({ length: 12 }, () => new V3()) }, uScr: { value: new THREE.Vector4() }, uHue: { value: hue }, uTone: { value: tone }, uSkin: { value: skin }, uA: { value: dye(look.top, 'A') }, uB: { value: dye(look.bottom, 'B') }, uC: { value: dye(look.under, 'C') }, uEye: { value: new THREE.Vector4(...e) }, uBrow: { value: R.hd.browV * .5625 }, uNeck: { value: R.cl.h.neck }, uM: { value: new Float32Array(8) }, uK: { value: R.hd.shape.map(s => s[1]) }, tP: { value: R.skin.pore } };
+  const S = { uEnv: { value: OPT.none() }, uEnvM: { value: new THREE.Matrix3() }, uIn: { value: 0 }, uFoot: { value: 0 }, uDim: { value: 1 }, uCan: { value: new THREE.Vector4() }, uDamp: { value: new THREE.Vector2() }, uCube: { value: Array.from({ length: 12 }, () => new V3()) }, uScr: { value: new THREE.Vector4() }, uHue: { value: hue }, uTone: { value: tone }, uSkin: { value: skin }, uA: { value: dye(look.top, 'A') }, uB: { value: dye(look.bottom, 'B') }, uC: { value: dye(look.under, 'C') }, uEye: { value: new THREE.Vector4(...e) }, uBrow: { value: R.hd.browV * .5625 }, uNeck: { value: R.cl.h.neck }, uM: { value: new Float32Array(8) }, uK: { value: R.hd.shape.map(s => s[1]) }, tP: { value: R.skin.pore } };
   const put = (n, g, m, hair) => { const o = part[n] = new THREE.SkinnedMesh(g, m); o.bindMode = 'detached'; o.bind(skel, new THREE.Matrix4()); o.frustumCulled = false; o.matrixAutoUpdate = false; o.raycast = NORAY; o.visible = false; o.userData.d = 0; o.name = 'person'; o.renderOrder = hair ? n === 'lash' ? 2 : 3 : 0; o.layers.set(1); scene.add(o); PEOPLE.meshes.push(o); return o; };
   const mh = PEOPLE.mat({ HEAD: '' }, { ...S, tC: { value: R.head.col }, tN: { value: R.head.nor }, tO: { value: R.head.orm } }), mf = PEOPLE.mat({ HEAD: '', FACE: '' }, mh.uniforms), mb = PEOPLE.mat({ BODY: '' }, { ...S, tC: { value: R.pic.col }, tN: { value: R.pic.nor }, tO: { value: R.pic.orm } }), ma = PEOPLE.mat({ FARM: '' }, { ...S, tH: { value: R.head.col }, tC: { value: R.pic.col }, tO: { value: R.pic.orm } }), mr = PEOPLE.mat({ HAIR: '' }, { ...S, tC: { value: R.skin.hair }, tN: { value: R.skin.hairN } }, true), ml = PEOPLE.mat({ HAIR: '', FACE: '' }, { ...mr.uniforms, uK: { value: R.hd.lash.shape.map(s => s[1]) } }, true);
   mb.side = ma.side = THREE.DoubleSide;
@@ -10138,14 +10152,14 @@ function makePerson(R, look, phase) {
   const ortho = (a, n) => { n.normalize(); a.addScaledVector(n, -a.dot(n)).normalize(); };
   const place = (m, X, Y, Z, at) => { m.matrix.makeBasis(X, Y, Z).setPosition(at); m.matrixWorld.copy(m.matrix); m.userData.px = at.x - group.position.x; m.userData.pz = at.z - group.position.z; };
   const heldArm = (dt, l) => { const H = p.held, yaw = group.rotation.y, fx = sin(yaw), fz = cos(yaw), lx = cos(yaw), lz = -sin(yaw), k = big, [w0, a0, x0, n0, g, S, a1, n1, X, M] = hv;
-    uw = P_near(uw, H.umb && !p.room && !p.dry ? 1 : 0, dt * 3); if (H.umb) { H.umb.userData.on = uw > .02; H.umb.userData.uw = uw; } if (H.bag) H.bag.userData.on = uw < .02;
+    uw = P_near(uw, H.umb && !p.room && !p.dry ? 1 : 0, dt * 3); if (H.umb) { H.umb.userData.on = uw > .02; H.umb.userData.uw = uw; if (uw <= .02) p.uni.uCan.value.w = 0; } if (H.bag) H.bag.userData.on = uw < .02;
     if (uw > .02 || H.bag) { const f = arms[0], F = n => bone[`Bip01_L_Finger${n}`]; fresh(f.a.parent); fresh(f.a); fresh(f.b); fresh(f.h);
       if (uw > .02) { pos(B('Neck'), D); pos(f.h, w0); up1 = P_near(up1, p.tip ? p.tip[2] : 0, dt * 4); T.set(D.x + fx * (.20 - .04 * pw) * k + lx * (.14 + .04 * pw) * k, D.y - (.30 - up1) * k, D.z + fz * (.20 - .04 * pw) * k + lz * (.14 + .04 * pw) * k).lerp(w0, 1 - uw); reach(f.a, f.b, f.h, lx, lz, 0, 0); fresh(f.a); fresh(f.b); fresh(f.h); hand(f, F);
         pos(B('Neck'), S); S.x += (lx * .14 - fx * .02) * k; S.z += (lz * .14 - fz * .02) * k; S.y += .9 * k; /* straight up past the side of the head, whatever the head does (a phone, a look round): the canopy stays over it and the shaft and stretchers clear the face */ g.copy(w0).addScaledVector(a0, .07 * k); S.sub(g); S.x += sin(t * 1.3 + phase * 5) * .02; S.z += cos(t * 1.1 + phase * 3) * .02; // over the head, a little unsteady
         { const W = PU.uWind.value, c = p.group.position; gs = P_near(gs, LIFE.gust(c.x, c.z), dt * 2.5); tx1 = P_near(tx1, p.tip ? p.tip[0] : 0, dt * 4); tz1 = P_near(tz1, p.tip ? p.tip[1] : 0, dt * 4); // held a few degrees into the wind, more in a gust, which shakes it; tipped away from whoever passes close by (PEOPLE.shy)
           const b = (.04 + .10 * gs + .018 * P_ss(.72, 1, gs) * sin(t * 19 + phase * 9)) * k; let dx = tx1 * k - W.x * b, dz = tz1 * k - W.y * b; const r = -(dx * lx + dz * lz) - .11 * k; if (r > 0) { dx += lx * r; dz += lz * r; } /* never so far to the right that the shaft meets his own face */ S.x += dx; S.z += dz; S.normalize(); }
         n1.set(-lx, 0, -lz); ortho(n1, S); a1.crossVectors(S, n1).normalize(); align(f, a1, n1, uw); hand(f, F); if (l < 2) curl(F, [1, 1, 1, 1], uw); hand(f, F); // knuckles along the shaft, the palm to the right
-        g.copy(w0).addScaledVector(a0, .075 * k).addScaledVector(n0, .03 * k); X.crossVectors(S, D.set(fx, 0, fz)).normalize(); D.crossVectors(X, S); place(H.umb, X, S, D, g); }
+        g.copy(w0).addScaledVector(a0, .075 * k).addScaledVector(n0, .03 * k); X.crossVectors(S, D.set(fx, 0, fz)).normalize(); D.crossVectors(X, S); place(H.umb, X, S, D, g); p.uni.uCan.value.set(g.x + S.x * .68, g.y + S.y * .68, g.z + S.z * .68, uw * (H.dark ? .75 : .2)); }
       else { if (l < 2) { hand(f, F); curl(F, [.95, 1, 1.05, 1.1], 1); } hand(f, F); g.copy(w0).addScaledVector(a0, .07 * k).addScaledVector(n0, .022 * k); // the bag: hangs, and swings behind the hand's own swing
         if (bagF || dt > .3) { bagP.copy(g); bagF = false; bagA = bagV = 0; } const vF = dt > 0 ? ((g.x - bagP.x) * fx + (g.z - bagP.z) * fz) / dt - p.vel : 0; bagP.copy(g); const n4 = max(1, ceil(dt / .02)), q = dt / n4; for (let i = 0; i < n4; i++) { bagV += ((clamp(vF * .25, -.4, .4) - bagA) * 55 - bagV * 5.5) * q; bagA += bagV * q; }
         const c = cos(bagA), s_ = sin(bagA); S.set(fx * s_, c, fz * s_); X.set(fx * c, -s_, fz * c); M.set(-lx, 0, -lz); g.x += lx * .012 * k; g.z += lz * .012 * k; place(H.bag, X, S, M, g); } }
@@ -10249,7 +10263,7 @@ Object.assign(PEOPLE, {
   },
   // reflections: the picture of the nearest street corner, or of the room he sits in
   light(s) {
-    const U = s.p.uni, r = s.room, R = r?.room, w = s.in ?? (s.q.room ? 1 : 0); U.uIn.value = w; if (w > .5 && R?.ready) { U.uEnv.value = R.u.uEnv.value; U.uDim.value = R.u.uDim.value; const e = R.I.elements; U.uEnvM.value.set(e[0], e[4], e[8], e[2], e[6], e[10], -e[1], -e[5], -e[9]); return; }
+    const U = s.p.uni, r = s.room, R = r?.room, w = s.in ?? (s.q.room ? 1 : 0); U.uIn.value = w; U.uDamp.value.set((1 - w) * (s.q.umb ? .28 : s.route || (LIFE.open?.(s.pos.x, s.pos.z) ?? 1) > .5 ? 1 : .1), .25 + .65 * (1 - w)); /* under an umbrella only the outer shoulders get wet */ if (w > .5 && R?.ready) { U.uEnv.value = R.u.uEnv.value; U.uDim.value = R.u.uDim.value; const e = R.I.elements; U.uEnvM.value.set(e[0], e[4], e[8], e[2], e[6], e[10], -e[1], -e[5], -e[9]); return; }
     let b = null, d = 1e9; for (const k of KITS.list) if (k.cc) { const l = k.cc.position.distanceToSquared(s.pos); if (l < d) { d = l; b = k; } } U.uEnv.value = b ? b.cc.renderTarget.texture : OPT.none(); U.uEnvM.value.identity();
   },
   /* walking: keep left, step aside for others and the player, wait at lights, stop here and there */
