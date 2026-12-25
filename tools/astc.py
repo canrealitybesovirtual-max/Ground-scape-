@@ -49,7 +49,7 @@ if 'people' not in sys.argv and not ROOMS:
 P = load('pics'); T = P['tex']; W = load('more')['WEAR_D']; page = open(f'{R}/game.html', encoding='utf8').read()
 lit = re.search(r'const LITTER68 = \{ pic: "([^"]+)"', page).group(1)
 strip = lambda a, s=512: [a[i:i + s] for i in range(0, a.shape[0], s)]
-for n, b, f in [] if only else [('signs', 5, 1), ('fac', 5, 1), ('tower', 5, 1), ('block', 5, 1), ('veh', 5, 0), ('sky_day', 6, 0), ('sky_dusk', 6, 0)]: put(n, [img(T[n])], b, f)
+for n, b, f in [] if only else [('signs', 5, 1), ('fac', 5, 1), ('tower', 5, 1), ('block', 5, 1), ('veh', 5, 0), ('sky_dusk', 6, 0)]: put(n, [img(T[n])], b, f)
 if not only: put('surf', strip(img(T['surf'])) + [img(lit)[:512, :512]], 6, 0)
 w = img(W['img']) if not only else np.zeros((4, 4, 4), np.uint8); w = np.array(Image.fromarray(w).resize((int(w.shape[1] * .75), int(w.shape[0] * .75)), Image.LANCZOS)); w = np.dstack([np.rint(w[..., :3] * (w[..., 3:] / 255)).astype(np.uint8), w[..., 3]]); only or put('wear', [w], 6, 1, s=0) # colour already multiplied by alpha
 only or put('leaf2', [None], 6, 1, own=[img(x) for x in P['leaf'][0]])
