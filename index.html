@@ -20,5 +20,7 @@ small a{color:#8d96a0}
 <a class="go" id="pc" href="game.html?m=pc"><i></i><b>Computer</b><span>Mouse and keyboard, full detail</span></a>
 <small>Cover photo: <a href="https://panoramax.xyz" target="_blank" rel="noopener">Irvin Chen / Panoramax</a>, CC BY-SA 4.0, adapted</small>
 </main>
-<script>{ const t = matchMedia('(pointer:coarse)').matches ? 'phone' : 'pc', a = document.getElementById(t); a.classList.add('pick'); a.querySelector('i').textContent = 'Suggested'; }</script>
+<script>{ const t = matchMedia('(pointer:coarse)').matches ? 'phone' : 'pc', a = document.getElementById(t); a.classList.add('pick'); a.querySelector('i').textContent = 'Suggested';
+ /* the street takes the place of this page, so there is nothing behind it that a swipe from the edge could turn back to. Opening it in a new tab works as ever */
+ for (const g of document.querySelectorAll('a.go')) g.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); location.replace(g.href); }; }</script>
 </body></html>
