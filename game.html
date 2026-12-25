@@ -793,7 +793,7 @@ vec3 glint(vec3 cam,vec3 N,float r,float cv,vec3 L){vec3 s=vec3(0.);float m=max(
     const rough = mode === 2 ? '(gk<(N.y>.9?.9:.02)||vLo.z>1.5&&vLo.z<6.5||vLo.z>8.5?0.:.34)' : mode === 4 ? '(id==13?.16:id==17&&vKC.g<.3?.36:id==14||id==17?.12:gk<(N.y>.9&&id!=29&&id!=30?.9:.02)?0.:id==29||id==30||id==31||id==0?.32:id==8?.35:0.)' : '0.';
     P('sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));', `sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));${mode === 2 || mode === 4 ? `float gr=0.;if(uTry>.5&&uHdr<.5&&emk<.5&&cd<${this.far}.){gc=.5*(dot(dA,dA)+dot(dB,dB));gk=smoothstep(.3,2.5,sqrt(2.*gc/max(dot(dC,dC)+dot(dD,dD),1e-9)));gr=${rough};}` : ''}`);
     if (mode === 2 || mode === 4) { P('float emk=0.;vec3 gR=vec3(0.);', 'float emk=0.;vec3 gR=vec3(0.);float gc=0.,gk=0.;vec3 dA=dFdx(vWN),dB=dFdy(vWN),dC=dFdx(vWP),dD=dFdy(vWP);');
-      P('diffuseColor.rgb=film(sky+alb*L', `if(gr>0.)${mode === 4 ? '{if(id==13||id==30)wx=.00004;' : ''}sky+=glint(cam,N,gr,gc,L)*${mode === 4 ? '(id==0?.6:id==14?.6-.57*gk:id==17&&gr>.2?.07:id==29?min(1.,vKK.y*1.3+.02):1.)*(gr>.2?gk:1.)*' : 'gk*'}(1.-smoothstep(${this.far - 10}.,${this.far}.,cd));${mode === 4 ? '}' : ''}\n  diffuseColor.rgb=film(sky+alb*L`); }
+      P('diffuseColor.rgb=film(sky+alb*L', `if(gr>0.)${mode === 4 ? '{if(id==13||id==30)wx=.00004;' : ''}sky+=glint(cam,N,gr,gc,L)*${mode === 4 ? '(id==0?.6:id==14?.6-.57*gk:id==17&&gr>.2?.07:id==29?min(1.,vKK.y*1.3+.02):1.)*(gr>.2?gk:1.)*' : '.16*gk*smoothstep(.1,.6,-dot(cam,N))*' /* poles and bollards wear dull paint: a soft line down their side, no chrome and no white rim */}(1.-smoothstep(${this.far - 10}.,${this.far}.,cd));${mode === 4 ? '}' : ''}\n  diffuseColor.rgb=film(sky+alb*L`); }
     return f;
   },
   // people and umbrellas: the same lamps, soft on cloth, clearer on a wet umbrella, and a thin edge of light where cloth turns away from the eye. Indoors (uIn) nothing
@@ -9414,7 +9414,7 @@ void shade(vec3 p,vec3 N,vec3 n,vec3 b,float V,vec3 E){
   // what falls on the face we see, and what comes through from behind: a leaf keeps the blue and lets green and some red pass, most of it straight on
   c+=E*mix(vec3(.7),o*(.19+.54*smoothstep(-.3,.9,s))+vec3(1.,.92,.25)*((.3+.7*o)*smoothstep(.2,-.7,s)*(.18+.82*pow(max(dot(v,D.xyz),0.),4.))),D.w);
   // wet: a wide soft picture of the lamp on the face that sees it
-  vS=vec3(0.);if(d<${TOUCH ? '20.' : '40.'}){float h=max(dot(n,normalize(D.xyz-v)),0.);h*=h;h*=h;vS=E*(.08*h*h*h*o*D.w*(1.-smoothstep(${TOUCH ? '10.,20.' : '20.,40.'},d)));}
+  vS=vec3(0.);if(d<${TOUCH ? '20.' : '40.'}){float h=max(dot(n,normalize(D.xyz-v+1e-4)),0.);h*=h;h*=h;vS=E*(.08*h*h*h*o*D.w*(1.-smoothstep(${TOUCH ? '10.,20.' : '20.,40.'},d)));}
   vL=b*c*vec3(${LENS ? '.72,.72,.60' : '.60,.74,.84'})*${(1 / BLOCK.leaf2.gain).toFixed(4)}; // night: leaves go dark and cool, as in photos
   float k=1.-exp(-d*uHaze.w);vF=vec4(uHaze.rgb+(d>5.?lit(v*d,d)*smoothstep(5.,12.,d):vec3(0.)),k);
 }`;
