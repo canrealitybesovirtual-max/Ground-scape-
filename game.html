@@ -11,6 +11,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Street Level: Yokohama</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#000"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yokohama"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script>if (/^http/.test(location.protocol)) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.append(l); } /* opened from a folder a browser refuses this file */</script>
 <meta name="claude:search" content="A first-person 3D walk through real streets in Yokohama, Japan. Real 360-degree and dashcam street photos are projected onto a surveyed 3D city model. Thumbstick and drag controls on phones, WASD and mouse on computers. It is always night, with lit signs and wet streets, and a convenience store, a ramen shop and a live-viewing food hall you can walk into. Similar to a walkable street view.">
 <style>
 *{box-sizing:border-box;margin:0}
@@ -109,6 +111,7 @@ body:has(#cover:not(.off)) #tb,body:has(#cover:not(.off)) .stick{visibility:hidd
     <div class="row" id="marks" style="flex-wrap:wrap"></div>
     <button id="bA" style="width:100%;margin-top:6px">View from above</button>
     <button id="bS" style="width:100%;margin-top:6px">Sound is on</button>
+    <button id="bE" style="width:100%;margin-top:6px" hidden>Full screen</button>
     <button id="bN" style="width:100%;margin-top:6px" aria-pressed="false">Show numbers</button>
     <button id="bX" style="width:100%;margin-top:6px">Back to the start page</button>
     <form class="row" id="go" style="margin-top:6px"><input type="text" id="ll" placeholder="lat, lon" aria-label="Latitude, longitude" style="flex:3"><button>Go</button></form>
@@ -122,7 +125,7 @@ body:has(#cover:not(.off)) #tb,body:has(#cover:not(.off)) .stick{visibility:hidd
     <input type="file" id="file" accept=".splat,.ply,.ksplat,.spz,.glb" hidden>
     <div id="align"></div>
   </section>
-  <section id="keys">WASD walk · Shift run · Space jump · C crouch<br>F fly · M sound · H or Esc this menu, H again back</section>
+  <section id="keys">WASD walk · Shift run · Space jump · C crouch<br>F fly · M sound · Enter full screen<br>H or Esc this menu, H again back</section>
 </aside>
 <div id="pos"></div>
 <div class="stick" id="stick"><i></i></div>
@@ -1094,7 +1097,12 @@ class UIManager {
     cv.addEventListener('pointermove', e => { if (walk?.[0] === e.pointerId) { let x = (e.clientX - walk[1]) / 50, y = (e.clientY - walk[2]) / 50; const l = hypot(x, y), k = l > 1 ? 1 / l : l < .12 ? 0 : 1; x *= k; y *= k; player.stick = [x, y]; knob.style.transform = `translate(${x * 37}px,${y * 37}px)`; } else if (look?.[0] === e.pointerId) { player.look(e.clientX - look[1], e.clientY - look[2], 2.6 / min(innerWidth, innerHeight) * .9); look[1] = e.clientX; look[2] = e.clientY; } });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(n, e => { if (walk?.[0] === e.pointerId) drop(); if (look?.[0] === e.pointerId) look = null; }); addEventListener('contextmenu', e => { if (TOUCH) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault());
     const hold = (id, key) => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); player.keys[key] = 1; }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { player.keys[key] = 0; }; }; hold('bJ', 'Space'); hold('bU', 'Space'); hold('bD', 'KeyC');
-    $('bR').onclick = () => { const on = !player.keys.ShiftLeft; player.keys.ShiftLeft = on ? 1 : 0; $('bR').classList.toggle('on', on); }; $('bF').onclick = () => this.fly(); $('bA').onclick = () => city.above(); $('menu').onclick = () => $('hud').classList.toggle('off'); if (TOUCH) { $('hud').classList.add('off'); $('drop').textContent = 'Choose a .splat, .ply or .glb scan'; } this.n = 0; this.t = 0; this.scale = 1; this.clean(cv); this.safe(cv);
+    $('bR').onclick = () => { const on = !player.keys.ShiftLeft; player.keys.ShiftLeft = on ? 1 : 0; $('bR').classList.toggle('on', on); }; $('bF').onclick = () => this.fly(); $('bA').onclick = () => city.above(); $('menu').onclick = () => $('hud').classList.toggle('off'); if (TOUCH) { $('hud').classList.add('off'); $('drop').textContent = 'Choose a .splat, .ply or .glb scan'; } this.n = 0; this.t = 0; this.scale = 1; this.clean(cv); this.safe(cv); this.whole(lock);
+  }
+  whole(lock) { // full screen, by the button or Enter. An iPhone does not know it for pages: there the button stays away and an icon on the home screen does the same (index.html)
+    const d = document, e = d.documentElement, b = $('bE'), now = () => d.fullscreenElement || d.webkitFullscreenElement, go = () => { try { const p = now() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : e.requestFullscreen ? e.requestFullscreen({ navigationUI: 'hide' }) : e.webkitRequestFullscreen(); p?.catch?.(() => { }); } catch { } };
+    if (!e.requestFullscreen && !e.webkitRequestFullscreen) return; b.hidden = false; b.onclick = () => { const on = !now(); if (on && $('cover').classList.contains('off')) lock(); go(); }; for (const n of ['fullscreenchange', 'webkitfullscreenchange']) d.addEventListener(n, () => { b.textContent = now() ? 'Leave full screen' : 'Full screen'; });
+    if (!TOUCH) addEventListener('keydown', e => { if (e.code === 'Enter' && !e.repeat && !e.target.matches?.('input,button,a,summary')) b.onclick(); });
   }
   safe(cv) { // no swipe, pinch or scroll by accident leaves the street or moves the page. Safari turns back on a swipe from the edge of the phone unless the first touch there is refused, and on a two-finger swipe on the Mac unless the wheel is
     cv.addEventListener('touchstart', e => { const x = e.changedTouches[0].clientX; if (e.cancelable && (x < 26 || x > innerWidth - 26)) e.preventDefault(); }, { passive: false });
@@ -1104,7 +1112,7 @@ class UIManager {
   }
   clean(cv) { // nothing lies over the street while he walks
     const b = document.body, num = on => { this.nums = on; b.classList.toggle('nums', on); $('bN').classList.toggle('on', on); $('bN').setAttribute('aria-pressed', on); }; num(/[?&]fps\b/.test(location.search) || MEM.get('nums') === 1); $('bN').onclick = () => { num(!this.nums); MEM.set('nums', this.nums ? 1 : null); };
-    document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; b.classList.toggle('walk', on); if (!on) return $('hud').classList.remove('off'); if (MEM.get('hint')) return; MEM.set('hint', 1); const h = document.createElement('div'); h.id = 'hint'; h.textContent = 'WASD walk · Shift run · H menu'; b.append(h); setTimeout(() => { h.style.opacity = 0; }, 6000); setTimeout(() => h.remove(), 7000); });
+    document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; b.classList.toggle('walk', on); if (!on) return $('hud').classList.remove('off'); document.activeElement?.blur?.(); if (MEM.get('hint')) return; MEM.set('hint', 1); const h = document.createElement('div'); h.id = 'hint'; h.textContent = 'WASD walk · Shift run · H menu'; b.append(h); setTimeout(() => { h.style.opacity = 0; }, 6000); setTimeout(() => h.remove(), 7000); });
     if (TOUCH) { let t; const lit = () => { b.classList.remove('dim'); clearTimeout(t); t = setTimeout(() => b.classList.add('dim'), 5000); }; for (const i of ['tb', 'menu', 'hud', 'cover']) $(i).addEventListener('pointerdown', lit); }
   }
   fly() { if (player.frozen) return; if (!player.fly) this.from = player.ground ? player.p.clone() : null; player.fly = !player.fly; player.v.set(0, 0, 0); player.ground = false; $('bF').textContent = player.fly ? 'Walk' : 'Fly'; document.body.classList.toggle('flying', player.fly); if (!player.fly) this.land(); }
