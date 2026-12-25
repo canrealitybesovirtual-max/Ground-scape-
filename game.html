@@ -9390,7 +9390,7 @@ const OPT = {
   },
   free(G, keep = []) { if (window.__bake) return; for (const k in G.attributes) if (!keep.includes(k)) G.attributes[k].onUpload(function () { this.array = null; }); },
   // the same look without see-through parts: the graphics chip can then skip hidden pixels before shading them
-  solid(o, inst) { return this.like(o, inst, 'solid', (m, env) => { m.alphaToCoverage = false; m.onBeforeCompile = s => { o.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('if(o<.06)discard;diffuseColor.a=o;', '').replace('diffuseColor.a=mix(.28,.8,s);', ''); s.uniforms.uEnv = env; }; m.customProgramCacheKey = () => o.customProgramCacheKey() + '|solid'; }); },
+  solid(o, inst) { return this.like(o, inst, 'solid', (m, env) => { m.alphaToCoverage = false; m.onBeforeCompile = s => { o.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('if(o<.06)discard;diffuseColor.a=o;', '').replace('diffuseColor.a=distance(vKC.rgb,vec3(.5906,.6236,.6402))<.006?0.:mix(.28,.8,s);', ''); s.uniforms.uEnv = env; }; m.customProgramCacheKey = () => o.customProgramCacheKey() + '|solid'; }); },
   sheer(o) { return this.like(o, false, 'sheer', (m, env) => { m.onBeforeCompile = s => { o.onBeforeCompile(s); s.uniforms.uEnv = env; }; m.customProgramCacheKey = () => o.customProgramCacheKey(); }); },
   /* The finished buildings only have a material each because their windows mirror another picture. three sends all values and pictures again at every change of material, 100-150 times in a frame, so buildings that are
      alike in everything else share one here, and a building only hangs its own mirror picture into the slot just before it is drawn (hang) */
