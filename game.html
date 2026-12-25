@@ -287,7 +287,7 @@ n*=fa;
 return n;}
 `;
 const LIFE = {
-  t: 0, at: null, last: 0, fps: 16, idle: false, calm: false, /* pictures a second while standing still; calm = this frame is one of them */ wind: [3.6, 1.5], // metres a second along the street axes
+  t: 0, at: null, last: 0, fps: TOUCH ? 30 : 60, idle: false, calm: false, /* pictures a second while standing still (at 16 a second rain stutters: a drop jumps 40 cm from picture to picture); calm = this frame is one of them */ wind: [3.6, 1.5], // metres a second along the street axes
   /* ───── second part, 16 Dec: wind, traffic lights, steam, failing tubes, drips. Everything reads the one clock; what is off in a mode folds up in the vertex shader ───── */
   // junctions: middle (u, v), seconds of green east-west and north-south, shift of the clock. A full turn is both greens plus 12 s (amber 3 and all red 3, twice): 62 to 86 s. The last one lies outside the square and is only heard
   turn: [[-166, 55, 40, 34, 0], [-145, -98, 36, 32, 31], [-150, 0, 20, 40, 50], [-49, -99, 34, 20, 12], [-55, 24, 24, 26, 40], [3, 108, 36, 20, 5], [34, 86, 34, 22, 37], [69, -101, 36, 18, 48], [118, 93, 34, 24, 20], [188, -102, 32, 36, 8], [199, 36, 20, 38, 44], [198, 107, 30, 36, 27], [-156, -229, 22, 32, 15]],
@@ -353,10 +353,10 @@ const LIFE = {
     const x = this.wind[0] * AREA.cu - this.wind[1] * AREA.su, z = this.wind[0] * AREA.su + this.wind[1] * AREA.cu, w = hypot(x, z); PU.uWind.value.set(x / w, z / w, window.__noopt ? 0 : .7 * (window.__fixed || this.at != null ? 1 : .85 + .3 * sin(t * .021 + 2)) /* the wind freshens and drops within five minutes */, t % (20 * PI)); this.lamps(t);
     RAIN.tick(t, d); const F = PU.uFlk.value; for (let i = 0; i < 8; i++) F[i + 1] = this.tube(i, t);
   },
-  // nothing pressed for a minute, or the page out of sight: nothing is drawn any more
-  asleep(now) { return document.hidden || now - OPT.wake > 6e4; },
-  // the player stands still: shade, leaves, signals and steam still move, in a few frames a second. true = leave the last picture up
-  rest(now) { if (this.asleep(now) || now - OPT.drawn < 1000 / this.fps - 6) return true; OPT.drawn = now; this.idle = true; return false; },
+  // the page out of sight: nothing is drawn
+  asleep() { return document.hidden; },
+  // the player stands still: rain, people, leaves, signals and steam still move. It never stops while it can be seen, it only gets thriftier when nobody touches it: a computer after a minute, everybody after five (phone) or ten. true = leave the last picture up
+  rest(now) { const a = (now - AWAKE.hand) / 1000; if (this.asleep() || now - OPT.drawn < 1000 / (a > AWAKE.long ? 15 : a > 60 ? 30 : this.fps) - 6) return true; OPT.drawn = now; this.idle = true; return false; },
   // everything that hangs in the air: steam and the halos of the traffic lights, drizzle, halos of lamps and signs, warning lamps. Made at the end of the sorting, so that their picture programs are asked for with all the others and the first picture has them
   make() { this.cards(); GLOW.make(); RAIN.make(); this.halo(); EDGE.glow(); }
 };
@@ -8115,6 +8115,8 @@ return;}vec3 n=normalize(vN),v=normalize(cameraPosition-vWP);if(dot(n,v)<0.){if(
   // front position along the path at time t of the cycle (seconds): run in at 15.5 m/s, brake at .85 m/s², stand 28 s, pull away at .7 m/s²
   run(T, x) { const v = 15.5, b = .85, a = .7, sb = v * v / (2 * b), tb = v / b, dwell = 28, d0 = T.stop - (T.dir > 0 ? 0 : 0), into = T.dir > 0 ? T.stop : T.p.len - T.stop, t0 = (into - sb + 220) / v; // distance from the start of its run to the stop, plus the train's length behind the start
     if (x < t0) return { s: into - sb - (t0 - x) * v, live: x > 2 }; x -= t0; if (x < tb) return { s: into - sb + v * x - b * x * x / 2, live: true }; x -= tb; if (x < dwell) return { s: into, live: true, dw: x }; x -= dwell; const s = into + a * x * x / 2; return { s: x * a < v ? s : into + v * v / (2 * a) + (x - v / a) * v, live: s < T.p.len + 220, past: true }; },
+  // can one see a train from here? Only then does a running train keep the picture at full speed: a piece of its line is in the picture and a carriage is nearer than 250 m
+  seen() { this.deck ||= OPT.items.filter(i => /^(31|64)/.test(i.key)); const e = camera.position, [u, v] = AREA.uv(e.x, e.z); return this.list.some(T => T.snd && hypot(T.snd[0] - u, T.snd[1] - v) < 250) && this.deck.some(i => i.m.visible); },
   tick(now) {
     if (!this.on) return; const t = now / 1000, dt = min(.1, max(0, t - (this.was ?? t))), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new V3(0, 1, 0), sc = new V3(1, 1, 1), half = 10, AX = new V3(); this.was = t; let moving = false;
     for (const T of this.list) { let r = this.run(T, this.x(T, t)); if (r.dw > 22.5 && r.dw < 25.5 && RIDE.wait(T)) { T.off -= dt; r = this.run(T, this.x(T, t)); } // somebody stands in the doorway: the doors wait
@@ -8126,7 +8128,7 @@ return;}vec3 n=normalize(vN),v=normalize(cameraPosition-vWP);if(dot(n,v)<0.){if(
       { const e = camera.position, [eu, ev] = AREA.uv(e.x, e.z); let best = 1e9, bu = 0, bv = 0; for (let k = 0; k < 10; k++) { const sc_ = r.s - (k * 20 + half), q = this.at(T.p, T.dir > 0 ? sc_ : T.p.len - sc_), d = hypot(q.x - eu, q.y - ev); if (d < best) { best = d; bu = q.x; bv = q.y; } }
         const sp = T.pt !== undefined && t > T.pt ? abs(r.s - T.ps) / (t - T.pt) : 0; T.sv = (T.sv || 0) + (min(sp, 20) - (T.sv || 0)) * .3; T.ps = r.s; T.pt = t; T.snd = [bu, bv, T.sv]; } } // for SOUND: the nearest car and the speed
     for (const T of this.list) if (!T.m1.visible) T.snd = null;
-    RIDE.show(dt); if (moving) OPT.stir(250);
+    RIDE.show(dt); if (moving && (RIDE.on || this.seen())) OPT.stir(250);
   }
 };
 /* 75b · Riding the train: while a train stands at the platform its doors and the platform doors are open and one walks in. The carriage one is in is the baked room 'train' (75), carried along by the
@@ -8932,9 +8934,14 @@ const OPT = {
   },
   fedup() { const F = this.fd; for (let i = 0; i < F.length; i += 2) { const m = F[i].m; m.visible = false; m.frustumCulled = true; m.geometry.setDrawRange(0, F[i + 1]); } F.length = 0; },
   // nothing in the street moves by itself: while the player stands still the last picture stays on screen
-  still(now) { if (window.__fixed || !this.ready || player.frozen) return false; const m = camera.matrixWorld; if (!m.equals(this.last) || camera.fov !== this.fov) { this.last.copy(m); this.fov = camera.fov; this.wake = max(this.wake, now + 250); } if (now < this.wake || now - (this.drawn || 0) > 500 && !LIFE.asleep(now)) { this.drawn = now; return false; } return LIFE.rest(now); }
+  still(now) { if (window.__fixed || !this.ready || player.frozen) return false; const m = camera.matrixWorld; if (!m.equals(this.last) || camera.fov !== this.fov) { this.last.copy(m); this.fov = camera.fov; this.wake = max(this.wake, now + 250); } if (now < this.wake || now - (this.drawn || 0) > 500 && !LIFE.asleep()) { this.drawn = now; return false; } return LIFE.rest(now); }
 };
-for (const n of ['pointerdown', 'pointermove', 'keydown', 'click', 'input', 'resize', 'focus', 'visibilitychange', 'drop']) addEventListener(n, e => { if (n !== 'pointermove' || e.movementX || e.movementY) OPT.stir(); }, true); // a browser also reports moves of a mouse that lies still
+for (const n of ['pointerdown', 'pointermove', 'keydown', 'click', 'input', 'resize', 'focus', 'visibilitychange', 'drop']) addEventListener(n, e => { if (n !== 'pointermove' || e.movementX || e.movementY) { OPT.stir(); AWAKE.hand = performance.now(); } }, true); // a browser also reports moves of a mouse that lies still
+// the screen stays on while somebody plays or watches. Browsers give the lock only right after a tap or a key, may refuse it (battery saver) and take it back whenever the page is out of sight; after five (phone) or ten minutes without a hand on the game it is given back, so a forgotten phone goes dark by itself
+const AWAKE = { hand: performance.now(), long: TOUCH ? 300 : 600, lock: null, ask: false,
+  async keep() { if (this.lock || this.ask || document.hidden || player.frozen || !navigator.wakeLock) return; this.ask = true; try { const l = this.lock = await navigator.wakeLock.request('screen'); l.addEventListener('release', () => { if (this.lock === l) this.lock = null; }); } catch { } this.ask = false; } };
+for (const n of ['pointerup', 'keydown', 'click', 'visibilitychange']) addEventListener(n, () => AWAKE.keep(), true);
+setInterval(() => { if (AWAKE.lock && performance.now() - AWAKE.hand > AWAKE.long * 1000) AWAKE.lock.release().catch(() => { }); }, 15000);
 // the big arrays live only on the graphics chip, so if the phone takes that memory away the page starts again, at the same spot
 { const cv = renderer.domElement; renderer.clear(); cv.addEventListener('webglcontextlost', () => { OPT.ready = false; const p = player.p, again = () => { try { if (!RIDE.on) sessionStorage.setItem('spot', JSON.stringify([p.x, p.z, -player.yaw / rad, Date.now()])); } catch { } location.reload(); }; $('cover').classList.remove('off'); $('sub').textContent = 'The graphics memory was cleared. Tap to load the street again.'; $('cover').onclick = again; }, true); }
 
@@ -9474,7 +9481,7 @@ void main(){vec3 V=normalize(cameraPosition-vWP),g=normalize(vN),N=g;float far=d
 }`
 };
 const PEOPLE = {
-  SRC: {}, D: {}, W: {}, wind: [.5, .2], list: [], meshes: [], on: false, t: 0, last: 0, near: 1e9, busy: 0, fps: 24, // fps = pictures a second while the player stands still and somebody is in view
+  SRC: {}, D: {}, W: {}, wind: [.5, .2], list: [], meshes: [], on: false, t: 0, last: 0, near: 1e9, busy: 0,
   skin: { scan: [1, 1, 1.02], man: [.93, 1, 1.10], woman: [1.05, 1.1, 1.18] }, // the two light people are painted rather orange for this map's film
   hue: { black: [1, 1, 1], dark: [1.55, 1.18, .98], brown: [2.5, 1.62, 1.12], ash: [2, 1.66, 1.46] },
   /* ── packs ── */
@@ -9867,8 +9874,8 @@ Object.assign(PEOPLE, {
     for (const a of A) a.needsUpdate = true; this.blob.geometry.instanceCount = c;
   }
 });
-// doors of the walk-in shops also open for people; standing still costs nothing unless somebody is in view within 40 m (life.js decides everything else)
-{ const step = Room.prototype.step; Room.prototype.step = function (dt, p) { return step.call(this, dt, PEOPLE.on ? PEOPLE.door(this, p) : p); }; const rest = LIFE.rest; LIFE.rest = function (now) { if (PEOPLE.on && PEOPLE.near < 40 && !this.asleep(now)) { if (now - OPT.drawn < 1000 / PEOPLE.fps - 6) return true; OPT.drawn = now; this.idle = true; return false; } return rest.call(this, now); }; }
+// doors of the walk-in shops also open for people
+{ const step = Room.prototype.step; Room.prototype.step = function (dt, p) { return step.call(this, dt, PEOPLE.on ? PEOPLE.door(this, p) : p); }; }
 addEventListener('street-ready', () => setTimeout(() => PEOPLE.start(), TOUCH ? 2500 : 1200));
 window.PEOPLE_ = PEOPLE; PEOPLE.uv = (u, v) => AREA.xz(u, v);
 PEOPLE.SRC['c_m_bomber'] = async () => await (await realFetch('data2/people_c_m_bomber.json')).json();
