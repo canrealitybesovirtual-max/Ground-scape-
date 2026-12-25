@@ -375,12 +375,15 @@ const RAIN = {
   open(x, z) { if (!this.map) return 1; const a = x - SITE.c[0], b = z - SITE.c[1], i = a * AREA.cu + b * AREA.su + 220 | 0, j = b * AREA.cu - a * AREA.su + 220 | 0; return i < 0 || j < 0 || i > 439 || j > 439 ? 1 : this.map[j * 440 + i] / 255; },
   // roofs the picture of the wet ground does not know (corners in street metres): bus shelters, the booths of the pay machines, a few deep canopies
   more: [[141.9,68.9,142.1,59.7,140.9,59.7,140.7,68.9],[-206.8,148.6,-205.5,148.9,-205.2,147.6,-206.4,147.2],[-70.3,143,-70,141.8,-71.1,141.6,-71.4,142.8],[-51.7,112.5,-50.5,112.8,-50.2,111.8,-51.4,111.5],[-8.2,134,-9.4,133.8,-9.7,134.8,-8.4,135.1],[151.7,-124.5,151.7,-125.7,150.7,-125.7,150.7,-124.5],[-100.1,-187.6,-100.1,-186.4,-99,-186.4,-99.1,-187.6],[132.3,147.9,132.7,146.7,131.6,146.4,131.3,147.7],[151.9,203.8,150.7,203.5,150.4,204.6,151.7,204.9],[-210.5,8.1,-210.9,9.3,-209.9,9.6,-209.5,8.4],[-84.3,-109.1,-80.1,-108.9,-80.1,-110.7,-84.3,-110.9],[124.5,-112.2,128.7,-112.3,128.7,-114.1,124.5,-114],[105.4,-94.5,101.2,-94.4,101.2,-92.7,105.4,-92.7],[-116.2,90.6,-120.2,89.6,-120.6,91.4,-116.6,92.4],[116.1,76,120.1,76.2,120.2,74.4,116.2,74.3],[-69.6,-138.3,-66.8,-138.4,-66.8,-139.4,-69.6,-139.4],[-27.8,143.6,-30.6,143,-30.8,144,-28,144.6],[-38.3,-4.7,-41.1,-4.6,-41.1,-3.6,-38.3,-3.6],[-46.7,5.3,-46.6,8.1,-45.6,8.1,-45.6,5.2],[3.6,-163.2,.7,-163.1,.7,-162.1,3.6,-162.1],[-188.9,195.4,-190.4,201.5,-188.9,201.8,-187.4,195.8]],
-  // the plan of what lies under the sky (green of the picture 'wet', half a metre to a dot) with these roofs put in; kept at one metre for the script
+  // the two open cuttings of the motorway: that picture calls them covered, because no puddles are painted down there, but it rains into them
+  pits: [[-140,53,-111,59.5,-79.5,64.5,-48,71,-16.5,75,12,79.5,4,97.5,-27,93.5,-58.5,88.5,-90,82.5,-121.5,75.5,-144,69],[-220,27.5,-182.5,40.5,-182.5,55.5,-220,45.5]],
+  // the plan of what lies under the sky (the picture 'wet', half a metre to a dot): green = wet ground, with these roofs put in; blue (was unused) = open to the rain. Blue is kept at one metre for the script
   roofs(img, t) {
     const n = 880, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const D = g.getImageData(0, 0, n, n).data, M = this.map = new Uint8Array(440 * 440); c.width = c.height = 0;
-    for (const q of this.more) { const P = [0, 2, 4, 6].map(i => [q[i], q[i + 1]]), U = P.map(p => (p[0] + 220) * 2), V = P.map(p => (p[1] + 220) * 2); for (let y = max(0, floor(min(...V))); y <= min(n - 1, max(...V)); y++) for (let x = max(0, floor(min(...U))); x <= min(n - 1, max(...U)); x++) if (inPoly(P, (x + .5) / 2 - 220, (y + .5) / 2 - 220)) D[(y * n + x) * 4 + 1] = 0; }
+    const put = (q, k, v) => { const P = []; for (let i = 0; i < q.length; i += 2) P.push([q[i], q[i + 1]]); const U = P.map(p => (p[0] + 220) * 2), V = P.map(p => (p[1] + 220) * 2); for (let y = max(0, floor(min(...V))); y <= min(n - 1, max(...V)); y++) for (let x = max(0, floor(min(...U))); x <= min(n - 1, max(...U)); x++) if (inPoly(P, (x + .5) / 2 - 220, (y + .5) / 2 - 220)) D[(y * n + x) * 4 + k] = v; };
+    for (const q of this.more) put(q, 1, 0); for (let i = 0; i < D.length; i += 4) D[i + 2] = D[i + 1]; for (const q of this.pits) put(q, 2, 255);
     t.dispose(); const N = lean(new THREE.DataTexture(new Uint8Array(D.buffer), n, n)); N.minFilter = N.magFilter = THREE.LinearFilter; N.needsUpdate = true; PU.uWet.value = N;
-    for (let y = 0; y < 440; y++) for (let x = 0; x < 440; x++) { const o = (y * n + x) * 8 + 1; M[y * 440 + x] = (D[o] + D[o + 4] + D[o + n * 4] + D[o + n * 4 + 4]) / 4; }
+    for (let y = 0; y < 440; y++) for (let x = 0; x < 440; x++) { const o = (y * n + x) * 8 + 2; M[y * 440 + x] = (D[o] + D[o + 4] + D[o + n * 4] + D[o + n * 4 + 4]) / 4; }
   },
   tick(t, d) {
     const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = (.5 + 1.6 * this.gust(e.x, e.z)) * U.z / .7, wx = U.x * sp, wz = U.y * sp, P = player, f = 1 - exp(-dT * 6);
@@ -406,7 +409,7 @@ const RAIN = {
       vec3 o,B,p,F=vec3(-viewMatrix[0][2],0.,-viewMatrix[2][2]);int L=int(s.w);bool nr=w<.45;
       if(L>0){vec4 l=uRl[L-1];if(l.w==0.)return;B=vec3(2.75,4.,2.75);o=l.xyz-vec3(1.375,3.6,1.375);}else{B=nr?vec3(5.5,7.,5.5):vec3(22.,14.,22.);o=cameraPosition-B*.5+F*(nr?1.7:7.)+vec3(0.,nr?.3:2.,0.);}
       p=mod(s.xyz*B+vec3(uRain.z,-vy*uRain.y,uRain.w)-o,B)+o;
-      if(uRn.w>.5&&p.y<cameraPosition.y+6.&&texture2D(uWet,(axes(p.xz)-vec2(115.86,-162.1)+220.)/440.).g<.5)return;
+      if(uRn.w>.5&&p.y<cameraPosition.y+6.&&texture2D(uWet,(axes(p.xz)-vec2(115.86,-162.1)+220.)/440.).b<.5)return;
       vec3 e=cameraPosition-p;float d=length(e),k;e/=d;vec3 l;
       if(L>0){vec4 a=uRl[L-1];vec3 u=p-a.xyz;float r=length(u);u/=r;k=1.6*abs(a.w)*smoothstep(1.35,.7,length(p.xz-a.xz))*smoothstep(.4,0.,p.y-a.y)*smoothstep(-3.5,-1.8,p.y-a.y)*smoothstep(1.5,3.,d);l=(a.w<0.?vec3(.86,.95,1.):vec3(1.,.86,.66))*(LAMPK/(r*r+.5))*(.12+pow(max(dot(u,e),0.),3.));}
       else{k=nr?.75*smoothstep(.9,1.8,d)*(1.-smoothstep(2.7,3.5,d)):smoothstep(2.4,3.4,d)*(1.-smoothstep(10.,14.,d));if(k<.01)return;l=(night(p,vec3(0.,1.,0.))*.3+night(p,normalize(vec3(-e.x,.25,-e.z)))*.7)*uLampK;}
