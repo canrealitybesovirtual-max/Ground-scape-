@@ -4608,7 +4608,7 @@ KITS.add({ no: '31c', name: 'Kannai ticket machines and gates', probe: [-96, 11,
         lay(at(.06, Y + .992), R, F, .17, .17, 'gic', .8, UP); lay(at(.25, Y + .992), R, F, .1, .06, 'gdsp', .6, UP);
         if (ic.includes(i)) lay(at(.34, Y + .992), R, F, .12, .05, 'gicx', .2, UP); else bx(sc - .07, sc + .07, Y + .99, Y + .994, e + sg * .35, e + sg * .375, slot);
         const ok = open(i, sg); lay(P(sc, Y + .6, e - sg * .003), R, UP, .14, .2, ok ? 'gok' : 'gno', .9, neg(F)); }
-      for (const x of [s0 - .012, s1]) bx(x, x + .012, Y + .44, Y + .84, dm - .012, dm + .012, flap);
+      for (const x of [s0 - .012, s1]) bx(x, x + .012, Y + .44, Y + .84, dm - .012, dm + .012, flap); if (aisles[i]) (STN.gates ||= []).push({ p: P(s1 + aisles[i] / 2, Y, dm), o: OUT, w: aisles[i] }); // for SOUND
       s = s1 + (aisles[i] ?? 0); }
     return s - .25;
   };
@@ -9214,7 +9214,7 @@ ROOMS.add('36', 1.2, {"solid":[["w",[8.0,0.36],[16.45,0.36]],["w",[16.45,0.36],[
    Every loop holds a little more than one turn, so loopStart and loopEnd meet inside the recording whatever a decoder adds in front. A missing file only means silence.
    How strong it rains comes from LIFE.rainK (0 to 1), where a roof keeps it off from LIFE.open(x, z) (1 = open sky). */
 const SOUND = {
-  vol: .95, muted: false, ctx: null, ch: {}, buf: {}, job: Promise.resolve(), t: 0, last: {}, sole: 1, gw: {},
+  vol: .95, muted: false, ctx: null, ch: {}, buf: {}, job: Promise.resolve(), t: 0, last: {}, sole: 1, bell: 0, gw: {},
   // street metres. Roads: centre lines of the wide streets (OpenStreetMap). Fans: groups of kitchens away from the wide streets
   roads: [[[-260, -98], [-150, -98], [193, -103]], [[-153, -260], [-150, -98], [-163, 48], [-210, 240]], [[185, -260], [193, -100], [197, 40], [199, 106], [250, 120]], [[-260, 33], [-171, 66], [-99, 85], [200, 112]]],
   fans: [[175, 155], [-33, -159], [-176, -151], [163, -207], [114, 54], [57, -185], [-11, -189], [-132, -44], [-98, -22], [-37, -1], [85, -147], [-187, -22], [-26, -60], [-7, 140], [-69, -201], [-118, 197]],
@@ -9277,9 +9277,13 @@ const SOUND = {
     if (TRAIN.list) TRAIN.list.forEach((T, i) => { const q = T.snd, l = q ? hypot(u - q[0], w - q[1]) : 0, lv = q && q[2] > .3 ? .95 * min(1, q[2] / 15.5) ** .8 / (1 + (hypot(l, 8 + up) / 22) ** 1.5) : 0; this.loop('tr' + i, 'trainrun', lv, q ? this.side(q[0], q[1]) : 0, q ? air(hypot(l, 8)) : 9000); }); // the trains you see: their own wheels and joints, as loud as they are fast and near
     this.around(e, u, w, y => abs(e.y - 1.6 - y) < 2.4 && !inn && !player.fly, far, air); if (this.rs && this.clock - this.rt > 3) { this.ir.disconnect(); this.rs = false; }
   },
-  // things that sound when one comes near: the crossing for the blind
+  // things that sound when one comes near: the crossing for the blind, drink machines, and at the station the gates, escalators, stairs and lift
   around(e, u, w, level, far, air) {
     { const P = LIFE.turn[8], on = hypot(u - P[0], w - P[1]) < 90 && LIFE.man(LIFE.since(P, 1, LIFE.t), P[3]) === 2, q = this.spot(this.cross ||= LIFE.heads.filter(h => h[6] === 36).map(h => AREA.uv(h[0], h[2]))); this.loop('signal', 'signal', on ? .42 * far(q[2], 16, 1.7) : 0, this.side(q[0], q[1]), air(q[2]), this.street, 1, .05); } // Kannai Station south exit: the police list has it sounding from 7 to 21 o'clock (the north exit only to 19). Heard while people have green, silent when it blinks
+    let v = 0, p = 0, top = 9, tp = 0; if (abs(u) < 180) for (const b of STN.belts) { const [x, z] = b.fr.xz(u, w), X = clamp(x, b.a, b.b), h = b.Ln(X), d = hypot(x - X, z - (b.z0 + b.z1) / 2, (e.y - 1.6 - h) * 1.6), E = b.dir > 0 ? b.b : b.a, t = hypot(x - E, z - b.z0) + abs(e.y - 1.6 - b.Ln(E)) * 5; if (d < 16) { const k = .55 / (1 + (d / 2.2) ** 1.7); if (k > v) { v = k; p = this.side(...b.fr.P(X, b.z0)); } } if (t < top + 5 && t < 14) { top = t - 5; tp = this.side(...b.fr.P(E, b.z0)); } }
+    this.loop('escal', 'escal', v > .014 ? v : 0, p, 5000); if (top < 9 && !this.room && this.clock > (this.bird || 0)) { this.bird = this.clock + 7; const k = .022 / (1 + ((top + 5) / 6) ** 2); for (const t of [0, .16, .75, .91]) this.tone(2650, t, .1, k, tp, .1, 3350); } // birds at the head of the platform stairs, for people who do not see them
+    for (const g of STN.gates || []) { const x = u - g.p[0], z = w - g.p[2], a = x * g.o[0] + z * g.o[2], b = abs(x * g.o[2] - z * g.o[0]), d = hypot(x, z), in_ = abs(a) < .72 && b < g.w / 2 && level(g.p[1]); if (in_ && !g.in) { this.tone(2050, 0, .075, .035, 0, .1); g.in = true; } else if (!in_) g.in = false; if (g.w > .8 && d < 30 && level(g.p[1]) && this.clock > this.bell) { this.bell = this.clock + 10; const k = .055 * far(d, 5, 1.6), s = this.side(g.p[0], g.p[2]); this.tone(659, 0, 1, k, s, .4); this.tone(523, .5, 1.3, k, s, .4); } } // the card is read with a short beep; the wide aisle by the staff calls every ten seconds
+    const L = STN.ride, t = L ? performance.now() - L.t0 : 0; if (L && !this.lift) { this.lift = 1; this.hit('door', .3, { i: 1, rate: 1.35, hold: .9, echo: .2 }); } if (this.lift === 1 && t > 1450) { this.lift = 2; this.tone(1175, 0, 1.1, .05, 0, .3); this.hit('door', .28, { i: 0, rate: 1.1, hold: .9, at: .25, echo: .2 }); } if (!L) this.lift = 0; this.loop('lift', 'hum', L && t < 1350 ? .5 : 0, 0, 500, this.out, .62, .15);
   },
   // the answer of a hall: a second of fading noise, made once, on the wire only while something is sent into it
   echo() { let r = this.ir; const c = this.ctx; if (!r) { r = this.ir = c.createConvolver(); const n = c.sampleRate * .9 | 0, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let y = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate; y += (Math.random() * 2 - 1 - y) * (.55 - .4 * t); d[i] = t < .012 ? 0 : y * exp(-6.2 * t); } r.buffer = b; } this.rt = this.clock || 0; if (!this.rs) { r.connect(this.out); this.rs = true; } return r; },
