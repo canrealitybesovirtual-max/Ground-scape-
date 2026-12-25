@@ -422,14 +422,12 @@ const RAIN = {
   t: 0, cx: 0, cz: 0, vx: 0, vz: 0, map: null, slot: new Array(8).fill(null),
   // light rain that swells and eases every two or three minutes and never stops, so the wet ground stays true
   strength(t) { return clamp(.6 + .28 * sin(t * .0297 + 1) + .22 * sin(t * .0649), .2, 1); },
-  // the gust of WINDGL, for the script
-  gust(x, z) { const U = PU.uWind.value, s = x * U.x + z * U.y, c = z * U.x - x * U.y, t = U.w, k = clamp((sin(s * .13 - t * .7 + 1.3 * sin(c * .07 + t * .1)) + .5 * sin(s * .31 - t * 1.7 + c * .05) + .7) / 2, 0, 1); return k * k * (3 - 2 * k); },
   open(x, z) { if (!this.map) return 1; const a = x - SITE.c[0], b = z - SITE.c[1], i = a * AREA.cu + b * AREA.su + 220 | 0, j = b * AREA.cu - a * AREA.su + 220 | 0; return i < 0 || j < 0 || i > 439 || j > 439 ? 1 : this.map[j * 440 + i] / 255; },
   // roofs the picture of the wet ground does not know (corners in street metres): bus shelters, the booths of the pay machines, a few deep canopies
   more: [[141.9,68.9,142.1,59.7,140.9,59.7,140.7,68.9],[-206.8,148.6,-205.5,148.9,-205.2,147.6,-206.4,147.2],[-70.3,143,-70,141.8,-71.1,141.6,-71.4,142.8],[-51.7,112.5,-50.5,112.8,-50.2,111.8,-51.4,111.5],[-8.2,134,-9.4,133.8,-9.7,134.8,-8.4,135.1],[151.7,-124.5,151.7,-125.7,150.7,-125.7,150.7,-124.5],[-100.1,-187.6,-100.1,-186.4,-99,-186.4,-99.1,-187.6],[132.3,147.9,132.7,146.7,131.6,146.4,131.3,147.7],[151.9,203.8,150.7,203.5,150.4,204.6,151.7,204.9],[-210.5,8.1,-210.9,9.3,-209.9,9.6,-209.5,8.4],[-84.3,-109.1,-80.1,-108.9,-80.1,-110.7,-84.3,-110.9],[124.5,-112.2,128.7,-112.3,128.7,-114.1,124.5,-114],[105.4,-94.5,101.2,-94.4,101.2,-92.7,105.4,-92.7],[-116.2,90.6,-120.2,89.6,-120.6,91.4,-116.6,92.4],[116.1,76,120.1,76.2,120.2,74.4,116.2,74.3],[-69.6,-138.3,-66.8,-138.4,-66.8,-139.4,-69.6,-139.4],[-27.8,143.6,-30.6,143,-30.8,144,-28,144.6],[-38.3,-4.7,-41.1,-4.6,-41.1,-3.6,-38.3,-3.6],[-46.7,5.3,-46.6,8.1,-45.6,8.1,-45.6,5.2],[3.6,-163.2,.7,-163.1,.7,-162.1,3.6,-162.1],[-188.9,195.4,-190.4,201.5,-188.9,201.8,-187.4,195.8]],
   // the two open cuttings of the motorway: that picture calls them covered, because no puddles are painted down there, but it rains into them
   pits: [[-140,53,-111,59.5,-79.5,64.5,-48,71,-16.5,75,12,79.5,4,97.5,-27,93.5,-58.5,88.5,-90,82.5,-121.5,75.5,-144,69],[-220,27.5,-182.5,40.5,-182.5,55.5,-220,45.5]],
-  // the plan of what lies under the sky (the picture 'wet', half a metre to a dot): green = wet ground, with these roofs put in; blue (was unused) = open to the rain, the fourth channel (was unused) = how high the street lies (FLOOR): 4 cm to a step, 0 = -1 m. Blue is kept at one metre for the script
+  // the plan of what lies under the sky (the picture 'wet', half a metre to a dot): green = wet ground, with these roofs put in; blue = open to the rain, the fourth channel = how high the street lies (FLOOR): 4 cm to a step, 0 = -1 m. Blue is kept at one metre for the script
   async roofs(img, t) {
     const n = 880, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const D = g.getImageData(0, 0, n, n).data, M = this.map = new Uint8Array(440 * 440); c.width = c.height = 0;
     const put = (q, k, v) => { const P = []; for (let i = 0; i < q.length; i += 2) P.push([q[i], q[i + 1]]); const U = P.map(p => (p[0] + 220) * 2), V = P.map(p => (p[1] + 220) * 2); for (let y = max(0, floor(min(...V))); y <= min(n - 1, max(...V)); y++) for (let x = max(0, floor(min(...U))); x <= min(n - 1, max(...U)); x++) if (inPoly(P, (x + .5) / 2 - 220, (y + .5) / 2 - 220)) D[(y * n + x) * 4 + k] = v; };
@@ -440,7 +438,7 @@ const RAIN = {
     t.dispose(); const N = lean(new THREE.DataTexture(new Uint8Array(D.buffer), n, n)); N.minFilter = N.magFilter = THREE.LinearFilter; N.needsUpdate = true; PU.uWet.value = N;
   },
   tick(t, d) {
-    const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = (.5 + 1.6 * this.gust(e.x, e.z)) * U.z / .7, wx = U.x * sp, wz = U.y * sp, P = player, f = 1 - exp(-dT * 6);
+    const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = (.5 + 1.6 * LIFE.gust(e.x, e.z)) * U.z / .7, wx = U.x * sp, wz = U.y * sp, P = player, f = 1 - exp(-dT * 6);
     this.cx = (this.cx + wx * dT + 22) % 22; this.cz = (this.cz + wz * dT + 22) % 22; PU.uRain.value.set(K, t % 600, this.cx, this.cz);
     this.vx += ((P.fly ? 0 : P.v.x) - this.vx) * f; this.vz += ((P.fly ? 0 : P.v.z) - this.vz) * f; const h = city.ground.height(e.x, e.z);
     PU.uRn.value.set(wx - this.vx, wz - this.vz, 2 * Math.tan(camera.fov * rad / 2) / renderer.domElement.height, P.fly && h !== null && e.y - h > 12 ? 0 : 1); // high in the air one looks down on the roofs, and it rains there too
@@ -937,7 +935,7 @@ const GLOW = {
       'float x=max(1.-q.x*q.x,0.);gl_FragColor=vec4((k2>0.?vec3(.88,.96,1.):vec3(1.,.88,.70))*x*x*pow(max(1.-q.y,0.),1.6)*.085*k,1.);')]; { // coloured glow round lit signs and shop fronts, growing with the air in between; it fades out as you walk up to them
       const Q = BLOCK.glow, n = (Q.length / 8 | 0) / (TOUCH ? 2 : 1) | 0, p = new Float32Array(n * 4), c = new Uint8Array(n * 4), strip = [53, 109, 454, 780, 781] /* the 25 and 32 m light strips of kit 40, squeezed into round orange discs where no lamp is: left out */, G = new THREE.InstancedBufferGeometry(); for (let i = 0; i < n; i++) { if (strip.includes(i)) continue; const o = i * 8, [x, z] = AREA.xz(Q[o] / 20, Q[o + 1] / 20); p.set([x, Q[o + 2] / 20, z, Q[o + 4] / 100], i * 4); c.set([Q[o + 5], Q[o + 6], Q[o + 7], (Q[o + 3] / 1000 + SITE.turn * rad + 4 * PI) % (2 * PI) / (2 * PI) * 255], i * 4); }
       G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('at', new THREE.InstancedBufferAttribute(p, 4)); G.setAttribute('tint', new THREE.InstancedBufferAttribute(c, 4, true)); G.instanceCount = n;
-      const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ uniforms: { uIndoor: PU.uIndoor }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'uniform float uIndoor;attribute vec4 at,tint;varying vec2 q;varying vec3 k;void main(){q=position.xy;vec3 e=cameraPosition-at.xyz;float d=length(e),a=tint.a*6.2831853,f=dot(vec2(cos(a),sin(a)),e.xz)/d,r=at.w*.55+.45+d*.02;k=tint.rgb*tint.rgb*' + ('mix(.25,1.,smoothstep(3.,14.,d))') + '*(1.-smoothstep(80.,150.,d))*smoothstep(.04,.45,f)*(.12+.0030*d)*uIndoor;if(k.r+k.g+k.b<.002){gl_Position=vec4(0.,0.,2.,1.);return;}vec4 c=viewMatrix*vec4(at.xyz+e/d*min(r*1.2,d*.4),1.);c.xy+=position.xy*r;gl_Position=projectionMatrix*c;}', fragmentShader: 'varying vec2 q;varying vec3 k;void main(){float f=max(1.-dot(q,q),0.);gl_FragColor=vec4(k*' + ('(.65*f*f+.35)*f*f') + ',1.);}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); m.renderOrder = 8; scene.add(m); this.m.push(m);
+      const m = new THREE.Mesh(G, new THREE.ShaderMaterial({ uniforms: { uIndoor: PU.uIndoor }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'uniform float uIndoor;attribute vec4 at,tint;varying vec2 q;varying vec3 k;void main(){q=position.xy;vec3 e=cameraPosition-at.xyz;float d=length(e),a=tint.a*6.2831853,f=dot(vec2(cos(a),sin(a)),e.xz)/d,r=at.w*.55+.45+d*.02;k=tint.rgb*tint.rgb*mix(.25,1.,smoothstep(3.,14.,d))*(1.-smoothstep(80.,150.,d))*smoothstep(.04,.45,f)*(.12+.0030*d)*uIndoor;if(k.r+k.g+k.b<.002){gl_Position=vec4(0.,0.,2.,1.);return;}vec4 c=viewMatrix*vec4(at.xyz+e/d*min(r*1.2,d*.4),1.);c.xy+=position.xy*r;gl_Position=projectionMatrix*c;}', fragmentShader: 'varying vec2 q;varying vec3 k;void main(){float f=max(1.-dot(q,q),0.);gl_FragColor=vec4(k*(.65*f*f+.35)*f*f,1.);}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); m.renderOrder = 8; scene.add(m); this.m.push(m);
     }
     this.m[0].renderOrder = 9; this.m[1].renderOrder = 8;
   }
@@ -946,7 +944,7 @@ const GLOW = {
    distances, looking straight down, with only the small things in it. The surface programs work out how much of the baked light at a point comes straight from these lamps and take that part away where something stands
    between. Nothing is ever made lighter, and where the baked picture is dark already nothing is taken twice. A picture is drawn once, when its lamp comes near, and kept as long as the lamp is among the chosen ones. */
 const LS = {
-  n: TOUCH ? 4 : 8, w: TOUCH ? 2 : 4, T: TOUCH ? 512 : 1024, slot: [], L: [], D: new V3(), G: new THREE.Vector4(), at: new V3(1e9, 0, 0), fr: 0, wait: 0, t: 0, tiles: 0, ready: false,
+  n: TOUCH ? 4 : 8, w: TOUCH ? 2 : 4, T: TOUCH ? 512 : 1024, slot: [], L: [], D: new V3(), G: new THREE.Vector4(), at: new V3(1e9, 0, 0), fr: 0, wait: 0, t: 0, ready: false,
   gl: `uniform mat4 uLl${TOUCH ? '' : ',uLm'};uniform vec4 uLg;uniform float uLs;uniform highp sampler2DShadow uLsT;
 vec4 lampAt(int i){return ${TOUCH ? 'uLl[i]' : 'i<4?uLl[i]:uLm[i-4]'};}
 // 1 = the lamp sees the point. d = the way from the lamp, h = how far below it
@@ -1002,8 +1000,7 @@ void lampShade(vec3 p,vec3 N,float cd,inout vec3 L){${TOUCH ? 'float up=smoothst
     const l = this.slot[i].l, c = this.cam, T = this.T, rt = this.rt; c.position.set(l.x, l.y, l.z); c.updateMatrix(); c.updateMatrixWorld(true); this.f.setFromProjectionMatrix(OPT.pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     const keep = []; for (const o of this.C) if (o.m.visible = o.it.all > 0 && this.f.intersectsBox(o.it.b) && !(TOUCH && o.f && hypot(max(o.it.b.min.x - l.x, l.x - o.it.b.max.x, 0), max(o.it.b.min.z - l.z, l.z - o.it.b.max.z, 0)) > 9)) { const g = o.m.geometry; keep.push(g, g.drawRange.count); g.setDrawRange(0, o.lf ? Math.ceil(o.it.all / 12) * 6 : o.it.all); }
     for (const { m, at } of this.I) { let n = 0; for (const q of at) if (hypot(q.x - l.x, q.z - l.z) < 16 && q.y < l.y) m.setMatrixAt(n++, q.M); m.count = n; if (m.visible = n > 0) m.instanceMatrix.needsUpdate = true; }
-    rt.viewport.set((i % this.w) * T, (i / this.w | 0) * T, T, T); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); this.draw0(this.P, c); renderer.setRenderTarget(null); for (let k = 0; k < keep.length; k += 2) keep[k].setDrawRange(0, keep[k + 1]); this.tiles++;
-    if (this.log) this.log.push([renderer.info.render.calls, renderer.info.render.triangles]);
+    rt.viewport.set((i % this.w) * T, (i / this.w | 0) * T, T, T); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); this.draw0(this.P, c); renderer.setRenderTarget(null); for (let k = 0; k < keep.length; k += 2) keep[k].setDrawRange(0, keep[k + 1]);
   },
   tick(now) { // choose, draw at most one picture, fade
     if (!this.ready) { if (!OPT.primed && !window.__fixed || LEAF.map.value === blank) return; this.make(); this.feet().catch(e => console.error('feet', e)); } const dt = clamp((now - this.t) / 1000, 0, .1), e = camera.position, S = this.slot, fix = !!window.__fixed, r = renderer.info.render.frame, busy = r - this.fr > 1; this.fr = r; this.t = now; let ch = false; if (this.ft < 1) this.rise(fix ? 1 : dt);
@@ -9585,7 +9582,7 @@ const LEAF = {
   v0: PU.uVol.value,
   init() {
     const L = BLOCK.leaf2, pic = u => { const i = new Image(); i.src = 'data:image/webp;base64,' + u; return i.decode().then(() => i); }, map = this.map = { value: blank }, face = this.face = { value: blank };
-    const uni = (m, more) => Object.assign({ map: m, uFar: { value: this.far }, uDirT: { value: null } }, PU, more);
+    const uni = (m, more) => Object.assign({ map: m, uFar: { value: this.far } }, PU, more);
     this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: uni(map), vertexShader: LEAFV + `
 void main(){vec3 o=off.xyz*4.,a=position-o;float f=clamp(uFar/distance(a,cameraPosition),${this.low},1.),s;if(uMir.z>.5)f=${this.low};s=smoothstep(0.,.12,f*1.121-off.w)/sqrt(f);
   if(s<=0.){gl_Position=vec4(0.,0.,2.,1.);return;}vec3 p=a+o*s;
@@ -9704,7 +9701,7 @@ void main(){gl_FragColor=vec4(film2(leaf(texture2D(map,vU.xy).rgb)),1.);
   wait() { const t = setInterval(() => { if (!OPT.ready || PU.uVol.value === this.v0 || !PU.uDirT.value || PU.uSky.value === blank || PU.uLamp.value === blank) return; clearInterval(t); POLES60.glow(); this.bake(); for (const G of this.geo) for (const k of ['position', 'nrm']) if (G.attributes[k].up) G.attributes[k].array = null; this.geo = null; }, 200); },
   bake() {
     const W = 2048, n = this.geo.reduce((s, G) => s + G.attributes.position.count, 0), H = ceil(n / W), rt = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), S = new THREE.Scene(), cam = new THREE.Camera(), g = [];
-    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: Object.assign({ uOff: { value: 0 }, uWH: { value: new THREE.Vector2(W, H) }, uDirT: { value: null } }, PU), vertexShader: 'attribute vec4 nrm;attribute float at;uniform vec2 uWH;varying vec3 p,n;void main(){p=position;n=nrm.xyz;gl_PointSize=1.;gl_Position=vec4((mod(at,uWH.x)+.5)/uWH.x*2.-1.,(floor(at/uWH.x)+.5)/uWH.y*2.-1.,0.,1.);}',
+    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: Object.assign({ uOff: { value: 0 }, uWH: { value: new THREE.Vector2(W, H) } }, PU), vertexShader: 'attribute vec4 nrm;attribute float at;uniform vec2 uWH;varying vec3 p,n;void main(){p=position;n=nrm.xyz;gl_PointSize=1.;gl_Position=vec4((mod(at,uWH.x)+.5)/uWH.x*2.-1.,(floor(at/uWH.x)+.5)/uWH.y*2.-1.,0.,1.);}',
       fragmentShader: `varying vec3 p,n;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}${LEAFD}
 // the light of the three sides that look towards the lamps, put together as it falls on a leaf that is turned straight to them
 void main(){vec3 N=normalize(n),P=p+N*.5;vec4 D=leafDir(P);vec2 h=axes(D.xz);vec3 a=night(P,vec3(.8181497,0.,.5750053)*(h.x>0.?1.:-1.)),b=night(P,vec3(-.5750053,0.,.8181497)*(h.y>0.?1.:-1.)),c=night(P,vec3(0.,D.y>0.?1.:-1.,0.)),E=mix((a+b+c)/3.,sqrt(a*a+b*b+c*c),D.w);gl_FragColor=vec4(sqrt(clamp(E/3.,0.,1.)),skyAt(p,vec3(N.x,0.,N.z)));}` });
@@ -10580,7 +10577,7 @@ Object.assign(PEOPLE, {
     for (const a of A) a.needsUpdate = true; this.blob.geometry.instanceCount = c;
   }
 });
-/* Try "Shadow": the limbs thrown onto the ground by the lamp that is strongest where the person stands, as 12 rounded strokes, one draw call for everybody together with the soft dark spot under feet and seat */
+/* the limbs thrown onto the ground by the lamp that is strongest where the person stands, as 12 rounded strokes, one draw call for everybody together with the soft dark spot under feet and seat */
 PEOPLE.shade = function () {
   const n = 16; if (!this.blob) { const G = new THREE.InstancedBufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); this.bA = Array.from({ length: 10 }, (_, i) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); G.setAttribute('a' + i, a); return a; });
     const V = 'vec4 ' + Array.from({ length: 10 }, (_, i) => 'a' + i).join(','), O = ['a2.xy', 'a2.zw', 'a3.xy', 'a3.zw', 'a4.xy', 'a4.zw', 'a5.xy', 'a5.zw', 'a6.xy', 'a6.zw', 'a7.xy', 'a7.zw'];
