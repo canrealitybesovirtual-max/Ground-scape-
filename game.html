@@ -4792,9 +4792,9 @@ void main(){float m=floor(uMin)*.10471976,h=uMin*.0087266463,w=fwidth(q.x)+fwidt
   // called by the walker every frame (build.py): escalators carry him up, lifts take him to the other floor
   hold(pl) {
     const now = performance.now(), dt = Math.min(.05, (now - (this.t || now)) / 1000); this.t = now; const p = pl.p, [u, v] = AREA.uv(p.x, p.z);
-    if (this.ride) return this.riding(pl, now);
+    this.up = false; if (this.ride) return this.riding(pl, now);
     if (!pl.ground) { this.wait = null; return; }
-    for (const b of this.belts) { const [x, z] = b.fr.xz(u, v); if (x < b.a || x > b.b || z < b.z0 || z > b.z1) continue; if (Math.abs(p.y - b.Ln(x)) > .5) continue; const s = .5 * b.dir * dt; p.x += b.fr.t[0] * s * AREA.cu - b.fr.t[1] * s * AREA.su; p.z += b.fr.t[0] * s * AREA.su + b.fr.t[1] * s * AREA.cu; OPT.stir(300); break; }
+    for (const b of this.belts) { const [x, z] = b.fr.xz(u, v); if (x < b.a || x > b.b || z < b.z0 || z > b.z1) continue; if (Math.abs(p.y - b.Ln(x)) > .5) continue; const s = .5 * b.dir * dt; p.x += b.fr.t[0] * s * AREA.cu - b.fr.t[1] * s * AREA.su; p.z += b.fr.t[0] * s * AREA.su + b.fr.t[1] * s * AREA.cu; this.up = true; OPT.stir(300); break; }
     let at = null; for (const L of this.lifts) { const [x, z] = L.fr.xz(u, v); if (Math.abs(x - L.xc) > L.half || Math.abs(z - L.zf) > .5) continue; const i = L.ys.findIndex(y => Math.abs(p.y - y) < .45); if (i >= 0) { at = [L, i]; break; } }
     const still = Math.hypot(pl.v.x, pl.v.z) < .35;
     if (!at) { this.wait = null; this.left = true; this.note(''); return; }
@@ -7739,7 +7739,7 @@ const KICK = {
     let any = false; for (const q of S.at) { const dx = q.x - P.p.x, dz = q.z - P.p.z; let b = q.b; if (!b && (abs(dx) > .6 || abs(dz) > .6)) continue; const d = max(hypot(dx, dz), .01), R = .26 + .24 * q.sc, on = d < R && abs(P.p.y - q.y) < .6 && !P.frozen; if (!on && !b?.go) continue;
       b ||= q.b = { ox: 0, oz: 0, vx: 0, vz: 0, tx: 0, tz: 0, wx: 0, wz: 0, s: 0, u: 0, x: q.x, z: q.z, M: q.M.clone().setPosition(0, 0, 0), T: [0, 0, 0] }; const nx = dx / d, nz = dz / d, o = max(0, R - d), T = b.T; T[0] *= 1 - min(1, dt * 12); T[1] *= 1 - min(1, dt * 12); T[2] *= 1 - min(1, dt * 12);
       if (on) { const vn = P.v.x * nx + P.v.z * nz, k = min(1, o / .25), go = min(1.2, max(vn, 0) * .5 + o * 2), was = b.vx * nx + b.vz * nz; T[0] = nx * .34 * k; T[1] = nz * .34 * k; T[2] = .17 * k; if (was < go && !b.hold) { b.vx += nx * (go - was); b.vz += nz * (go - was); }
-        if (vn > 0) { const f = vn * (b.hold ? 1 : 1 - exp(-dt * 9 * min(1, o / .1))); P.v.x -= nx * f; P.v.z -= nz * f; } if (b.hold) { const f = o * min(1, dt * 16); P.p.x -= nx * f; P.p.z -= nz * f; }
+        if (vn > 0) { const f = vn * (1 - exp(-dt * (b.hold ? 16 : 9) * min(1, o / .1))); P.v.x -= nx * f; P.v.z -= nz * f; } /* one that cannot give way any more holds you up, but you get over it: two of them never lock you in */
         if (vn > .2 && LIFE.t - (this.rt ?? -9) > .22 || LIFE.t < this.rt) { this.rt = LIFE.t; this.play('rustle', q.x, q.z, min(.32, .10 + .11 * vn)); }
         for (const w of S.at) if (w !== q && abs(w.x - q.x) < .5 && abs(w.z - q.z) < .5 && abs(w.y - q.y) < .3) { const a = w.x - q.x, c = w.z - q.z, l = hypot(a, c); if (l > .45 || a * nx + c * nz < .3 * l) continue; const e = w.b ||= { ox: 0, oz: 0, vx: 0, vz: 0, tx: 0, tz: 0, wx: 0, wz: 0, s: 0, u: 0, x: w.x, z: w.z, M: w.M.clone().setPosition(0, 0, 0), T: [0, 0, 0] }; if (hypot(e.vx, e.vz) < .4 * go && !e.hold) { e.vx = nx * .4 * go; e.vz = nz * .4 * go; } e.T[0] = nx * .13 * k; e.T[1] = nz * .13 * k; e.go = true; } } // the next bag in the heap gets a little of it
       const l = hypot(b.vx, b.vz); if (l > .02 && !b.hold) { const a = b.vx / l, c = b.vz / l, h = P.cast(this.p0 = (this.p0 || new V3()).set(q.x, q.y + .26, q.z), (this.p1 ||= new V3()).set(a, 0, c), l * dt + .22 * q.sc); if (h || hypot(b.ox + b.vx * dt, b.oz + b.vz * dt) > .35) { b.vx = b.vz = 0; b.hold = true; } else { b.ox += b.vx * dt; b.oz += b.vz * dt; } } const f = exp(-dt * 9); b.vx *= f; b.vz *= f;
@@ -7759,7 +7759,7 @@ const KICK = {
       ${LIGHTGL}
       void main(){if(g>.5){float a=smoothstep(1.,.2,length(q))*uSh.z;gl_FragColor=vec4(0.,0.,0.,a);return;}gl_FragColor=linearToOutputTexel(vec4(film((texture2D(uKit,vU).rgb*.85+.02)*vL,vWP),1.));}` })); m.frustumCulled = false; m.raycast = NORAY; m.matrixAutoUpdate = false; m.name = 'bottle'; scene.add(m); },
   // what the button offers: only while you stand still, so it is never in the way
-  say() { if (VEND.busy || this.still < .5 || player.fly) return ''; if (VEND.hand) return VEND.empty && this.spot() ? 'Put it down' : ''; const b = this.b; if (!b || b.k !== undefined) return ''; const e = camera.matrixWorld.elements, x = b.p.x - e[12], z = b.p.z - e[14], l = hypot(x, z); return l < 1 && abs(b.p.y - player.p.y) < .6 && (l < .35 || -(x * e[8] + z * e[10]) > .3 * l) ? 'Pick it up' : ''; },
+  say() { if (VEND.busy || this.still < .5 || player.fly || RIDE.on || STN.ride || STN.up) return ''; /* not on board, in the lift or on an escalator: the bottle would stay behind in the air */ if (VEND.hand) return VEND.empty && this.spot() ? 'Put it down' : ''; const b = this.b; if (!b || b.k !== undefined) return ''; const e = camera.matrixWorld.elements, x = b.p.x - e[12], z = b.p.z - e[14], l = hypot(x, z); return l < 1 && abs(b.p.y - player.p.y) < .6 && (l < .35 || -(x * e[8] + z * e[10]) > .3 * l) ? 'Pick it up' : ''; },
   act() { const w = this.say(); if (w === 'Put it down') this.put(); else if (w) this.take(); },
   spot() { const P = player, o = new V3(P.p.x, P.p.y + .25, P.p.z); for (const l of [.52, .36]) { const d = new V3(-sin(P.yaw - .25), 0, -cos(P.yaw - .25)); if (P.cast(o, d, l + .08)) continue; const x = o.x + d.x * l, z = o.z + d.z * l, g = P.floorAt(x, P.p.y, z, .2).g; if (abs(g - P.p.y) < .15) return [x, g, z]; } return null; },
   put() {
