@@ -7792,7 +7792,7 @@ addEventListener('street-ready', () => setTimeout(() => BANNERS.build().catch(e 
 const WEAR_D = BIG.more.WEAR_D;
 
 /* 70 · Wear and small papers: one thin layer laid on the finished street, close to the player only.
-   Mesh "wear": cracks, repairs, tyre marks, oil, gum, spills, rust and leaks. They only darken, tint or brighten what lies below (2 x multiply), so sun, lamps, haze and the wet shine of the surface carry on through them.
+   Mesh "wear": cracks, repairs, tyre marks, oil, gum, spills, rust and leaks. They only darken, tint or brighten what lies below (2 x multiply), so lamps, haze and the wet shine of the surface carry on through them.
    Mesh "paper": notices, posters, plates, stickers and old tape, lit by the same functions as the walls they hang on.
    Picture and places come from scripts/wear_atlas.py and scripts/wear_place.py; places are sorted so that a phone simply stops half way. Both meshes are cut into the 55 m cells of opt.js. */
 const WEAR = {
@@ -8850,7 +8850,7 @@ for (const n of ['pointerdown', 'pointermove', 'keydown', 'click', 'input', 'res
 
 /* ───────────────────────── Leaves: what hangs on the branches, and hedges ─────────────────────────
    Pictures: tex/leaf2_*.webp, leafy twigs grown in code from photographed leaves (scripts/leaf2.py, leaf2_pack.py); places: agent WOOD's branch ends (scripts/leaf2_twigs.py).
-   A twig is two sprays opening from the end of a branch. Light is worked out per corner, not per pixel: lamps, open sky and the sun's share are read once on the graphics chip (bake) and kept with the corners.
+   A twig is two sprays opening from the end of a branch. Light is worked out per corner, not per pixel: lamps and open sky are read once on the graphics chip (bake) and kept with the corners.
    Far trees draw fewer, larger sprays: each one shrinks away by its rank while the others grow, so nothing pops. Hedges are closed bodies with a photographed face and loose shoots standing out of it. */
 // wind from life.js, if it is there: wind(point, 0 at the branch .. 1 at the tip)
 const LEAFW = typeof WINDGL === 'string' ? [WINDGL, 'p+=wind(p,nrm.w);'] : ['', ''];
