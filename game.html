@@ -362,9 +362,9 @@ const LIFE = {
 /* ───────────────────────── Rain ─────────────────────────
    One clock, one strength. uRain = (strength 0..1, clock that turns over every 600 s, metres the wind has carried the drops along x and z). Everything here repeats a whole number of times in 600 s, so nothing jumps
    when the clock turns over. For the others: LIFE.rainK = how strongly it rains now, LIFE.open(x, z) = how open this place is to the rain (0 under roofs, decks and indoors, 1 under the sky) */
-Object.assign(PU, { uRn: { value: new THREE.Vector4(0, 0, .001, 1) } /* how the rain moves past the eye along x and z (wind minus own steps), metres to a pixel one metre away, 1 = roofs keep it out */ });
+Object.assign(PU, { uRn: { value: new THREE.Vector4(0, 0, .001, 1) } /* how the rain moves past the eye along x and z (wind minus own steps), metres to a pixel one metre away, 1 = roofs keep it out */, uRl: { value: new Float32Array(32) } /* the nearest street lamps: x, y, z, strength (negative = cool white) */ });
 const RAIN = {
-  t: 0, cx: 0, cz: 0, vx: 0, vz: 0, map: null,
+  t: 0, cx: 0, cz: 0, vx: 0, vz: 0, map: null, slot: new Array(8).fill(null),
   // light rain that swells and eases every two or three minutes and never stops, so the wet ground stays true
   strength(t) { return clamp(.6 + .28 * sin(t * .0297 + 1) + .22 * sin(t * .0649), .2, 1); },
   // the gust of WINDGL, for the script
@@ -384,23 +384,31 @@ const RAIN = {
     this.cx = (this.cx + wx * dT + 22) % 22; this.cz = (this.cz + wz * dT + 22) % 22; PU.uRain.value.set(K, t % 600, this.cx, this.cz);
     this.vx += ((P.fly ? 0 : P.v.x) - this.vx) * f; this.vz += ((P.fly ? 0 : P.v.z) - this.vz) * f; const h = city.ground.height(e.x, e.z);
     PU.uRn.value.set(wx - this.vx, wz - this.vz, 2 * Math.tan(camera.fov * rad / 2) / renderer.domElement.height, P.fly && h !== null && e.y - h > 12 ? 0 : 1); // high in the air one looks down on the roofs, and it rains there too
-    if (LIFE.rm) LIFE.rm.visible = !RIDE.on;
+    if (LIFE.rm) LIFE.rm.visible = !RIDE.on; this.lamps(e);
+  },
+  // the eight nearest street lamps: a lamp keeps its place in the list as long as it is near, so its drops never jump
+  lamps(e) {
+    const A = GLOW.m?.[0]?.geometry.attributes.at?.array, U = PU.uRl.value, S = this.slot, far = 34; if (!A) return; const D = i => hypot(A[i * 4] - e.x, A[i * 4 + 1] - e.y, A[i * 4 + 2] - e.z);
+    if ((this.n = (this.n || 0) + 1) % 15 === 1) { const N = []; for (let i = 0; i < A.length / 4; i++) if (A[i * 4 + 3] < .5 && abs(A[i * 4] - e.x) < far && abs(A[i * 4 + 2] - e.z) < far && D(i) < far && this.open(A[i * 4], A[i * 4 + 2]) > .5) N.push([D(i), i]); N.sort((a, b) => a[0] - b[0]); N.length = min(N.length, 8); this.reach = N.length === 8 ? N[7][0] : far; const W = N.map(q => q[1]); for (let k = 0; k < 8; k++) if (!W.includes(S[k])) S[k] = null; for (const i of W) if (!S.includes(i)) S[S.indexOf(null)] = i; }
+    for (let k = 0; k < 8; k++) { const i = S[k], o = k * 4; if (i === null) { U[o + 3] = 0; continue; } const d = D(i), c = A[i * 4 + 3]; U[o] = A[i * 4]; U[o + 1] = A[i * 4 + 1]; U[o + 2] = A[i * 4 + 2]; U[o + 3] = (c > .05 ? -1 : 1) * (1 - P_ss(this.reach * .6, this.reach * .97, d)); }
   },
   make() {
-    const n = TOUCH ? 900 : 1800, A = new Float32Array(n * 4), G = new THREE.InstancedBufferGeometry(); let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647; for (let i = 0; i < n * 4; i++) A[i] = R();
-    G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('s', new THREE.InstancedBufferAttribute(A, 4)); G.instanceCount = n;
-    // a drop is a thin card along its way past the eye, as long as it falls in 45 ms. Three sizes: 1.1, 1.5 and 2 mm fall 4.2, 5.6 and 7 m/s. Two crowds: around the eye and up to 14 m ahead
-    const M = LIFE.rm = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: PU, vertexShader: `attribute vec4 s;varying vec2 q;varying vec3 c;uniform sampler2D uLamp,uWet;uniform vec4 uRn;
+    const n = TOUCH ? 900 : 1800, m = TOUCH ? 320 : 640, A = new Float32Array((n + m) * 4), G = new THREE.InstancedBufferGeometry(); let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647; for (let i = 0; i < (n + m) * 4; i++) A[i] = R(); for (let i = 0; i < m; i++) A[(n + i) * 4 + 3] = 1 + i % 8 + A[(n + i) * 4 + 3] * .999;
+    G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('s', new THREE.InstancedBufferAttribute(A, 4)); G.instanceCount = n + m;
+    // a drop is a thin card along its way past the eye, as long as it falls in 45 ms. Three sizes: 1.1, 1.5 and 2 mm fall 4.2, 5.6 and 7 m/s. Three crowds: around the eye, up to 14 m ahead, and in the light of the nearest street lamps
+    const M = LIFE.rm = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: PU, vertexShader: `attribute vec4 s;varying vec2 q;varying vec3 c;uniform sampler2D uLamp,uWet;uniform vec4 uRn,uRl[8];
       vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
       ${LIGHTGL}
-      void main(){q=position.xy;c=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);if(uHdr>.5)return;float w=s.w,h=fract(w*37.31),sz=h<.6?0.:h<.9?1.:2.,vy=4.2+1.4*sz,on=smoothstep(0.,.08,.3+.75*uRain.x-fract(w*91.7));if(on<=0.)return;
-      vec3 F=vec3(-viewMatrix[0][2],0.,-viewMatrix[2][2]);bool nr=w<.45;
-      vec3 B=nr?vec3(5.5,7.,5.5):vec3(22.,14.,22.),o=cameraPosition-B*.5+F*(nr?1.7:7.)+vec3(0.,nr?.3:2.,0.),p=mod(s.xyz*B+vec3(uRain.z,-vy*uRain.y,uRain.w)-o,B)+o;
+      void main(){q=position.xy;c=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);if(uHdr>.5)return;float w=fract(s.w),h=fract(w*37.31),sz=h<.6?0.:h<.9?1.:2.,vy=4.2+1.4*sz,on=smoothstep(0.,.08,.3+.75*uRain.x-fract(w*91.7));if(on<=0.)return;
+      vec3 o,B,p,F=vec3(-viewMatrix[0][2],0.,-viewMatrix[2][2]);int L=int(s.w);bool nr=w<.45;
+      if(L>0){vec4 l=uRl[L-1];if(l.w==0.)return;B=vec3(2.75,4.,2.75);o=l.xyz-vec3(1.375,3.6,1.375);}else{B=nr?vec3(5.5,7.,5.5):vec3(22.,14.,22.);o=cameraPosition-B*.5+F*(nr?1.7:7.)+vec3(0.,nr?.3:2.,0.);}
+      p=mod(s.xyz*B+vec3(uRain.z,-vy*uRain.y,uRain.w)-o,B)+o;
       if(uRn.w>.5&&p.y<cameraPosition.y+6.&&texture2D(uWet,(axes(p.xz)-vec2(115.86,-162.1)+220.)/440.).g<.5)return;
       vec3 e=cameraPosition-p;float d=length(e),k;e/=d;vec3 l;
-      k=nr?.75*smoothstep(.9,1.8,d)*(1.-smoothstep(2.7,3.5,d)):smoothstep(2.4,3.4,d)*(1.-smoothstep(10.,14.,d));if(k<.01)return;l=(night(p,vec3(0.,1.,0.))*.3+night(p,normalize(vec3(-e.x,.25,-e.z)))*.7)*uLampK;
+      if(L>0){vec4 a=uRl[L-1];vec3 u=p-a.xyz;float r=length(u);u/=r;k=1.6*abs(a.w)*smoothstep(1.35,.7,length(p.xz-a.xz))*smoothstep(.4,0.,p.y-a.y)*smoothstep(-3.5,-1.8,p.y-a.y)*smoothstep(1.5,3.,d);l=(a.w<0.?vec3(.86,.95,1.):vec3(1.,.86,.66))*(LAMPK/(r*r+.5))*(.12+pow(max(dot(u,e),0.),3.));}
+      else{k=nr?.75*smoothstep(.9,1.8,d)*(1.-smoothstep(2.7,3.5,d)):smoothstep(2.4,3.4,d)*(1.-smoothstep(10.,14.,d));if(k<.01)return;l=(night(p,vec3(0.,1.,0.))*.3+night(p,normalize(vec3(-e.x,.25,-e.z)))*.7)*uLampK;}
       if(k<.01)return;float r=.00055+.00022*sz,wd=max(r,d*uRn.z*.75);c=pow(max(film(l,p),0.),vec3(.4545))*(k*on*GAIN*min(1.,.3+.7*r/wd));if(max(c.r,max(c.g,c.b))<.006)return;
-      vec3 v=vec3(uRn.x,-vy,uRn.y),x=normalize(cross(v,e));p+=x*wd*position.x-v*(.045*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`.replace('GAIN', '.8'),
+      vec3 v=vec3(uRn.x,-vy,uRn.y),x=normalize(cross(v,e));p+=x*wd*position.x-v*(.045*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`.replace('LAMPK', '40.').replace('GAIN', '.8'),
       fragmentShader: `varying vec2 q;varying vec3 c;void main(){gl_FragColor=vec4(c*(max(1.-q.x*q.x,0.)*smoothstep(0.,.3,q.y)*smoothstep(1.,.6,q.y)),1.);}` })); M.frustumCulled = false; M.raycast = NORAY; M.layers.set(1); M.renderOrder = 8; scene.add(M);
   }
 };
