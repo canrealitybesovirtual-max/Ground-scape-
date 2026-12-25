@@ -419,7 +419,7 @@ const RAIN = {
       vec3 v=vec3(uRn.x,-vy,uRn.y),x=normalize(cross(v,e));p+=x*wd*position.x-v*(.045*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`.replace('LAMPK', '40.').replace('GAIN', '.8').replace('TREES', TOUCH ? '6' : '12'),
       fragmentShader: `varying vec2 q;varying vec3 c;void main(){gl_FragColor=vec4(c*(max(1.-q.x*q.x,0.)*smoothstep(0.,.3,q.y)*smoothstep(1.,.6,q.y)),1.);}` })); M.frustumCulled = false; M.raycast = NORAY; M.layers.set(1); M.renderOrder = 8; scene.add(M); this.drips();
   },
-  /* drops that let go of the lower lip of awnings, canopies, balconies, bus shelters and the viaduct: 945 edges, 2 km, found by rays on the finished town (scripts/eaves: open to the sky above, free fall below). Every spot has its own beat, 1.4 to 6 s,
+  /* drops that let go of the lower lip of awnings, canopies, balconies, bus shelters and the viaduct: 945 edges, 2 km, found by rays on the finished town (tools/eaves: open to the sky above, free fall below; to be made again if houses or awnings change). Every spot has its own beat, 1.4 to 6 s,
      and skips turns when the rain is weak: a bead fills up, falls freely and bursts on the floor. x0 z0 x1 z1 (2 cm steps), height of the lip, floor at both ends (cm) */
   drips() {
     const E = new Int16Array(bytes64(EAVES).buffer), D = [], F = []; let r = 5; const R = () => (r = r * 16807 % 2147483647) / 2147483647;
@@ -442,7 +442,7 @@ const RAIN = {
   hits(t, e) {
     const D = this.D, F = this.F, U = PU.uDrip.value, H = this.hit ||= [[1e6, 0, -9, -1], [1e6, 0, -9, -1], [1e6, 0, -9, -1]]; if (!D) return; if (this.n % 20 === 2) { const N = this.nd = []; for (let i = 0; i < F.length / 2; i++) if (abs(D[i * 4] - e.x) < 8 && abs(D[i * 4 + 2] - e.z) < 8 && abs(F[i * 2] - e.y + 1.6) < 1.5) N.push(i); }
     const c = t % 600; for (const i of this.nd || []) { const m = F[i * 2 + 1], T = 600 / m, z = (c / T + D[i * 4 + 3]) % m, n = floor(z), a = (z - n) * T - .35 - sqrt((D[i * 4 + 1] - F[i * 2]) / 4.7), h = n * .618034 + D[i * 4 + 3] * 31.7; if (a < 0 || a > .1 || h - floor(h) > .25 + .75 * LIFE.rainK || H.some(q => q[3] === i && t - q[2] < .3)) continue; const o = H.reduce((p, q) => q[2] < p[2] ? q : p); if (t - o[2] < .5) continue; o[0] = D[i * 4] * AREA.cu + D[i * 4 + 2] * AREA.su; o[1] = D[i * 4 + 2] * AREA.cu - D[i * 4] * AREA.su; o[2] = t - a; o[3] = i; }
-    for (let k = 0; k < 3; k++) { U[k * 3] = H[k][0]; U[k * 3 + 1] = H[k][1]; U[k * 3 + 2] = t - H[k][2]; }
+    for (let k = 0; k < 3; k++) { U[k * 3] = H[k][0]; U[k * 3 + 1] = H[k][1]; U[k * 3 + 2] = min(9, t - H[k][2]); } // a ring that is gone counts no further: numbers that stand still are not sent to the chip again
   }
 };
 LIFE.rainK = .6; LIFE.open = (x, z) => RAIN.open(x, z);
