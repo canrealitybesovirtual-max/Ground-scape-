@@ -709,7 +709,7 @@ if(N.y>.9){vec4 l=litter(vWP,cd,vSu>5.5&&vSu<6.5?1.8:1.);diffuseColor.rgb=diffus
 }` : ''}
 ${mode === 4 ? KITGL[1] : ''}${mode === 3 ? `{vec3 b=pow(abs(N),vec3(3.));b/=b.x+b.y+b.z;vec2 k=vec2(.24,.31);vec3 L=texture2D(uLeaf,vWP.zy*k).rgb*b.x+texture2D(uLeaf,vWP.xz*k).rgb*b.y+texture2D(uLeaf,vWP.xy*k).rgb*b.z;
   {float nr=1.-smoothstep(5.,16.,cd);vec2 j=k*3.7;vec3 F=texture2D(uLeaf,vWP.zy*j+.37).rgb*b.x+texture2D(uLeaf,vWP.xz*j+.37).rgb*b.y+texture2D(uLeaf,vWP.xy*j+.37).rgb*b.z;L=mix(L,F*(.55+1.6*dot(L,vec3(.33))),nr);}
-  float e=abs(dot(N,cam)),t=step(.6,vTr);L*=(.60+.36*N.y+.12*N.x+.3*e)*.58;L*=vec3(.58,.72,.86);vec3 bark=mix(texture(uSurf,vec3(vWP.xy*.8,7.)).rgb,texture(uSurf,vec3(vWP.zy*.8,7.)).rgb,step(abs(N.z),abs(N.x)))*(.62+.35*e);diffuseColor.rgb=mix(L*1.25,bark,t)*uGain;}` : ''}
+  float e=abs(dot(N,cam)),t=step(.6,vTr);L*=(.60+.36*N.y+.12*N.x+.3*e)*.58;L=mix(vec3(dot(L,vec3(.4,.5,.1))),L,.72)*vec3(.72,.72,.60); /* the same olive as the leaves (LEAFF) */vec3 bark=mix(texture(uSurf,vec3(vWP.xy*.8,7.)).rgb,texture(uSurf,vec3(vWP.zy*.8,7.)).rgb,step(abs(N.z),abs(N.x)))*(.62+.35*e);diffuseColor.rgb=mix(L*1.25,bark,t)*uGain;}` : ''}
  ${mode === 0 ? '#ifdef USE_MAP\nif(N.y>.9){vec4 l=litter(vWP,cd,1.);diffuseColor.rgb=diffuseColor.rgb*(1.-l.a*.92)+l.rgb*.78*uGain;lfA=l.a;} // fallen leaves on the scanned ground\n#endif\n' : ''}
  {float V=skyAt(vWP,N),w=${mode === 0 ? 'uOwn>.5?.5:abs(N.y)>.6?.95:.75' : mode === 3 ? '.7' : '1.'};if(N.y<-.5)V*=.75;${LENS ? 'nV=V;' : ''}vec2 lq=(axes(vWP.xz+N.xz*.6)-vec2(115.86,-162.1)+220.)/440.;vec3 L=night(vWP,N)${mode === 4 && !real('Shadow') ? '*(4.*lm.b*lm.b)' : ''};${mode === 4 && real('Shadow') ? '{float b=4.*lm.b*lm.b;L*=mix(b,mix(1.,min(b,1.35),smoothstep(.02,.10,max(L.r,max(L.g,L.b)))),uLs.x);}' : ''}${real('Shadow') && mode !== 3 ? 'if(uLs.x>0.&&uHdr<.5&&emk<.9&&cd<uLs.y)lampShade(vWP,N,cd,L);' : ''}${real('Shadow') && mode === 4 ? 'float wf=1.;if(uLg.w>0.&&abs(N.y)<.35&&cd<22.){float h=vWP.y-uLg.x-dot(uLg.yz,vWP.xz-cameraPosition.xz);if(h>-.4&&h<.17)wf=1.-.30*uLg.w*uLs.x*(1.-smoothstep(0.,.17,h))*(1.-smoothstep(14.,22.,cd));}' : ''}
   vec3 alb=min(diffuseColor.rgb/uGain,vec3(1.)),sky=diffuseColor.rgb*mix(vec3(1.),uAmb*(.62+.6*V),w*(1.-emk));
@@ -9354,26 +9354,37 @@ addEventListener('street-ready', () => PLACE.ready(), { once: true });
 
 /* ───────────────────────── Leaves: what hangs on the branches, and hedges ─────────────────────────
    Pictures: tex/leaf2_*.webp, leafy twigs grown in code from photographed leaves (scripts/leaf2.py, leaf2_pack.py); places: agent WOOD's branch ends (scripts/leaf2_twigs.py).
-   A twig is two sprays opening from the end of a branch. Light is worked out per corner, not per pixel: lamps and open sky are read once on the graphics chip (bake) and kept with the corners.
+   A twig is two sprays opening from the end of a branch. Light is worked out per corner, not per pixel: how much lamp light and open sky reach a corner is read once on the graphics chip (bake) and kept with it.
+   From which side the light comes is looked up as it is drawn (uDirT, made by SHINE.dir): a crown is bright towards the lamp and dark behind, leaves between the lamp and the eye glow yellow-green, wet ones shine a little.
    Far trees draw fewer, larger sprays: each one shrinks away by its rank while the others grow, so nothing pops. Hedges are closed bodies with a photographed face and loose shoots standing out of it. */
 // wind from life.js, if it is there: wind(point, 0 at the branch .. 1 at the tip)
+const LEAFD = `uniform mediump sampler3D uDirT;
+// the way to where most of the lamp light comes from, w = how one-sided it is; beyond the map nothing is known
+vec4 leafDir(vec3 p){vec2 q=(axes(p.xz)-vec2(115.86,-162.1)+220.)/440.;vec4 t=textureLod(uDirT,vec3(q,(clamp(log2(1.+max(p.y-.9,0.)/2.746)*1.9117,0.,5.)+.5)/6.),0.);vec3 d=t.rgb*2.-1.;return vec4(normalize(vec3(.8181497*d.x-.5750053*d.z+1e-4,d.y,.5750053*d.x+.8181497*d.z)),max(abs(q.x-.5),abs(q.y-.5))>.5?0.:smoothstep(.1,.75,t.a));}`;
 const LEAFW = typeof WINDGL === 'string' ? [WINDGL, 'p+=wind(p,nrm.w);'] : ['', ''];
 const LEAFV = `attribute vec4 off,col,nrm,cn,lux;uniform vec3 uGain;uniform sampler2D uLamp;uniform float uFar,uPale;uniform vec4 uMir;
 vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
 ${LIGHTGL}
+${LEAFD}
 ${LEAFW[0]}
-varying vec3 vU,vL;varying vec4 vF;
-// p point, e to the eye, N the crown's own outward side, b colour, V open sky 0..1, E lamp light
-void shade(vec3 p,vec3 N,vec3 b,float V,vec3 E){
-  vec3 v=p-cameraPosition;float d=length(v);v/=d;vec3 c=uGain*uAmb*(.62+.6*V)*(.74+.26*N.y);
-  c+=E*uLampK+vec3(.020,.021,.022);
+varying vec3 vU,vL,vS;varying vec4 vF;
+// p point, N the crown's own outward side, n the face of the leaf that is seen, b colour, V open sky 0..1, E lamp light on whatever is turned towards it
+void shade(vec3 p,vec3 N,vec3 n,vec3 b,float V,vec3 E){
+  vec3 v=p-cameraPosition;float d=length(v);v/=d;vec3 c=uGain*uAmb*(.62+.6*V)*(.74+.26*N.y)+vec3(.020,.021,.022);E*=uLampK;
+  vec4 D=leafDir(p);float s=dot(n,D.xyz),o=mix(.26,1.,smoothstep(-.6,.9,dot(N,D.xyz)));
+  // what falls on the face we see, and what comes through from behind: a leaf keeps the blue and lets green and some red pass, most of it straight on
+  c+=E*mix(vec3(.7),o*(.19+.54*smoothstep(-.3,.9,s))+vec3(1.,.92,.25)*((.3+.7*o)*smoothstep(.2,-.7,s)*(.18+.82*pow(max(dot(v,D.xyz),0.),4.))),D.w);
+  // wet: a wide soft picture of the lamp on the face that sees it
+  vS=vec3(0.);if(d<${TOUCH ? '20.' : '40.'}){float h=max(dot(n,normalize(D.xyz-v)),0.);h*=h;h*=h;vS=E*(.08*h*h*h*o*D.w*(1.-smoothstep(${TOUCH ? '10.,20.' : '20.,40.'},d)));}
   vL=b*c*vec3(${LENS ? '.72,.72,.60' : '.60,.74,.84'})*${(1 / BLOCK.leaf2.gain).toFixed(4)}; // night: leaves go dark and cool, as in photos
   float k=1.-exp(-d*uHaze.w);vF=vec4(uHaze.rgb+(d>5.?lit(v*d,d)*smoothstep(5.,12.,d):vec3(0.)),k);
 }`;
 const LEAFF = `uniform sampler2D map,uLamp;uniform vec3 uGain;
 vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
 ${LIGHTGL}
-varying vec3 vU,vL;varying vec4 vF;
+varying vec3 vU,vL,vS;varying vec4 vF;
+// the leaf picture t in its light: olive, not the green of a day in May, for lamplight and the gloss of a wet leaf both take colour from it; only its paler leaves catch the lamp
+vec3 leaf(vec3 t){return mix(vec3(dot(t,vec3(.4,.5,.1))),t,.72)*vL+vS*smoothstep(.2,.7,t.g);}
 // the same film curve as every other surface (film() in shell.html), with the air already worked out per corner
 vec3 film2(vec3 c){c=mix(c,vF.rgb,vF.a);if(uHdr>.5)return max(c,0.);c*=uExp;c=mix(c,vec3(dot(c,vec3(.333))),.05);${LENS ? LENS.burnt : ''}return grade(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.));}`;
 const LEAF = {
@@ -9381,7 +9392,7 @@ const LEAF = {
   v0: PU.uVol.value,
   init() {
     const L = BLOCK.leaf2, pic = u => { const i = new Image(); i.src = 'data:image/webp;base64,' + u; return i.decode().then(() => i); }, map = this.map = { value: blank }, face = this.face = { value: blank };
-    const uni = (m, more) => Object.assign({ map: m, uFar: { value: this.far }, uPale: { value: 1 } }, PU, more);
+    const uni = (m, more) => Object.assign({ map: m, uFar: { value: this.far }, uPale: { value: 1 }, uDirT: { value: null } }, PU, more);
     this.mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: uni(map), vertexShader: LEAFV + `
 void main(){vec3 o=off.xyz*4.,a=position-o;float f=clamp(uFar/distance(a,cameraPosition),${this.low},1.),s;if(uMir.z>.5)f=${this.low};s=smoothstep(0.,.12,f*1.121-off.w)/sqrt(f);
   if(s<=0.){gl_Position=vec4(0.,0.,2.,1.);return;}vec3 p=a+o*s;
@@ -9389,17 +9400,17 @@ void main(){vec3 o=off.xyz*4.,a=position-o;float f=clamp(uFar/distance(a,cameraP
   vec3 e=cameraPosition-p;float d=length(e),fc=dot(cn.xyz,e)/d,sd=fc<0.?-1.:1.;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   // a spray seen edge-on, or right at the eye, draws its leaves in from the rim instead of breaking up into dots
   float nr=1.-smoothstep(5.,22.,d);vU=vec3(uv,.505+.62*(1.-smoothstep(.04+.10*nr,.21+.24*nr,abs(fc)))+.6*(1.-smoothstep(.25,.7,d)));
-  shade(p,nrm.xyz,col.rgb*vec3(1.40,1.48,1.50)*(sd<0.?vec3(1.12,1.07,1.30):vec3(1.)),lux.a,lux.rgb*lux.rgb*3.);}`,
+  shade(p,nrm.xyz,cn.xyz*sd,col.rgb*vec3(1.40,1.48,1.50)*(sd<0.?vec3(1.12,1.07,1.30):vec3(1.)),lux.a,lux.rgb*lux.rgb*3.);}`,
       fragmentShader: LEAFF + `
 void main(){vec4 t=texture2D(map,vU.xy,-.5);float a;if(uHdr>.5){if(t.a<vU.z)discard;a=1.;}else{a=clamp((t.a-vU.z)/max(fwidth(t.a),.02)+.5,0.,1.)*clamp((1.12-vU.z)*5.,0.,1.);if(a<.02)discard;}
-  gl_FragColor=vec4(film2(t.rgb*vL),a);
+  gl_FragColor=vec4(film2(leaf(t.rgb)),a);
   #include <colorspace_fragment>
 }` });
     this.hmat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: uni(face), vertexShader: LEAFV + `
 void main(){gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);vec2 q=axes(position.xz);vU=vec3((nrm.w>.5?q:nrm.w<-.5?vec2(q.y,position.y):vec2(q.x,position.y))/.64,0.);vU.xy+=vec2(sin(vU.y*.9+vU.x*.43),sin(vU.x*.71-vU.y*.37))*.30;vec3 N=normalize(nrm.xyz);
-  shade(position,N,col.rgb*vec3(1.40,1.48,1.50),lux.a,lux.rgb*lux.rgb*3.);}`,
+  shade(position,N,N,col.rgb*vec3(1.40,1.48,1.50),lux.a,lux.rgb*lux.rgb*3.);vS*=.5; /* its leaves look every way, not all along with the face */}`,
       fragmentShader: LEAFF + `
-void main(){gl_FragColor=vec4(film2(texture2D(map,vU.xy).rgb*vL),1.);
+void main(){gl_FragColor=vec4(film2(leaf(texture2D(map,vU.xy).rgb)),1.);
   #include <colorspace_fragment>
 }` });
     // the smaller copies were made with the same cover as the first one: no thinning and no dark fringe far away
@@ -9424,7 +9435,7 @@ void main(){gl_FragColor=vec4(film2(texture2D(map,vU.xy).rgb*vL),1.);
         const b = start + i * 6, u = (x0 + raw[b] / 255 * sx) / 100, y = (y0 + raw[b + 1] / 255 * sy) / 100, v = (z0 + raw[b + 2] / 255 * sz) / 100; if (!copies && max(abs(u), abs(v)) > AREA.h) continue; let p = raw[b + 3] / 127.5 - 1, q = raw[b + 4] / 127.5 - 1, h = 1 - abs(p) - abs(q); if (h < 0) { const e = (1 - abs(q)) * (p < 0 ? -1 : 1); q = (1 - abs(p)) * (q < 0 ? -1 : 1); p = e; }
         const [X, ZZ] = AREA.xz(u, v), size = (raw[b + 5] >> 4) / 15 + .3, tone = (raw[b + 5] & 15) / 15, r = this.rnd(ti * 100003 + i * 17), cell = this.bin(C, copies ? ti : OPT.grid(u, v)); a.set(X, y, ZZ); d.set(p * AREA.cu - q * AREA.su, h, p * AREA.su + q * AREA.cu).normalize(); N.set((u - cu) / (sx / 200 + .5), (y - cy) / (sy / 200 + .5), (v - cv) / (sz / 200 + .5)); { const e = N.x * AREA.cu - N.z * AREA.su; N.z = N.x * AREA.su + N.z * AREA.cu; N.x = e; } N.y += .15; N.normalize();
         s.crossVectors(d, up); if (s.lengthSq() < .02) s.set(1, 0, 0); s.normalize().applyAxisAngle(d, (r() - .5) * 1.5); m.crossVectors(s, d).normalize(); if (m.y < 0) { m.negate(); s.negate(); }
-        const rank = (i + r()) / use, S = W * sc * (.70 + .52 * size) * (.90 + r() * .22), dark = 1 - .50 * tone, one = tone > (i > use * .5 ? .5 : .85), f0 = r() * nc | 0;
+        const rank = (i + r()) / use, S = W * sc * (.70 + .52 * size) * (.90 + r() * .22), dark = 1 - .62 * tone, one = tone > (i > use * .5 ? .5 : .85), f0 = r() * nc | 0;
         for (let c = 0; c < (one ? 1 : 2); c++) {
           if (c) { s.applyAxisAngle(d, 1.75 + (r() - .5) * .5); m.crossVectors(s, d).normalize(); a.addScaledVector(d, -(.22 + r() * .40) * S); } // the second one starts further back on the branch, so boughs form instead of tufts
           const th = (c ? -.36 : .30) + (r() - .5) * .2; w.copy(d).multiplyScalar(cos(th)).addScaledVector(m, sin(th)).normalize(); n.crossVectors(s, w).normalize();
@@ -9497,11 +9508,13 @@ void main(){gl_FragColor=vec4(film2(texture2D(map,vU.xy).rgb*vL),1.);
   loose() { const [C, B] = this.cells(); this.geo = []; for (const [M, f, mat] of [[C, 'leafGeo', this.mat], [B, 'bodyGeo', this.hmat]]) for (const L of M.values()) { const [G, I] = this[f](L); G.setIndex(new THREE.BufferAttribute(I, 1)); G.computeBoundingSphere(); const m = new THREE.Mesh(G, mat); m.matrixAutoUpdate = false; m.raycast = NORAY; if (mat === this.mat) m.layers.set(1); scene.add(m); this.geo.push(G); } this.wait(); },
   keep(G) { this.geo.push(G); if (window.__bake) return; for (const k of ['uv', 'off', 'cn', 'col']) G.attributes[k]?.onUpload(function () { this.array = null; }); for (const k of ['position', 'nrm']) G.attributes[k].onUpload(function () { this.up = true; if (!LEAF.geo) this.array = null; }); }, // places and directions are kept until the lamp light has been read (bake)
   // lamps and sky are read as soon as their pictures are there
-  wait() { const t = setInterval(() => { if (!OPT.ready || PU.uVol.value === this.v0 || PU.uSky.value === blank || PU.uLamp.value === blank) return; clearInterval(t); this.bake(); for (const G of this.geo) for (const k of ['position', 'nrm']) if (G.attributes[k].up) G.attributes[k].array = null; this.geo = null; POLES60.glow(); }, 200); },
+  wait() { const t = setInterval(() => { if (!OPT.ready || PU.uVol.value === this.v0 || SHINE && !PU.uDirT.value || PU.uSky.value === blank || PU.uLamp.value === blank) return; clearInterval(t); POLES60.glow(); this.bake(); for (const G of this.geo) for (const k of ['position', 'nrm']) if (G.attributes[k].up) G.attributes[k].array = null; this.geo = null; }, 200); },
   bake() {
     const W = 2048, n = this.geo.reduce((s, G) => s + G.attributes.position.count, 0), H = ceil(n / W), rt = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), S = new THREE.Scene(), cam = new THREE.Camera(), g = [];
-    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: Object.assign({ uOff: { value: 0 }, uWH: { value: new THREE.Vector2(W, H) } }, PU), vertexShader: 'attribute vec4 nrm;attribute float at;uniform vec2 uWH;varying vec3 p,n;void main(){p=position;n=nrm.xyz;gl_PointSize=1.;gl_Position=vec4((mod(at,uWH.x)+.5)/uWH.x*2.-1.,(floor(at/uWH.x)+.5)/uWH.y*2.-1.,0.,1.);}',
-      fragmentShader: `varying vec3 p,n;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}void main(){vec3 N=normalize(n);vec3 E=.72*night(p,N)+.28*night(p,-N);gl_FragColor=vec4(sqrt(clamp(E/3.,0.,1.)),skyAt(p,vec3(N.x,0.,N.z)));}` });
+    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: Object.assign({ uOff: { value: 0 }, uWH: { value: new THREE.Vector2(W, H) }, uDirT: { value: null } }, PU), vertexShader: 'attribute vec4 nrm;attribute float at;uniform vec2 uWH;varying vec3 p,n;void main(){p=position;n=nrm.xyz;gl_PointSize=1.;gl_Position=vec4((mod(at,uWH.x)+.5)/uWH.x*2.-1.,(floor(at/uWH.x)+.5)/uWH.y*2.-1.,0.,1.);}',
+      fragmentShader: `varying vec3 p,n;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}${LEAFD}
+// the light of the three sides that look towards the lamps, put together as it falls on a leaf that is turned straight to them
+void main(){vec3 N=normalize(n),P=p+N*.5;vec4 D=leafDir(P);vec2 h=axes(D.xz);vec3 a=night(P,vec3(.8181497,0.,.5750053)*(h.x>0.?1.:-1.)),b=night(P,vec3(-.5750053,0.,.8181497)*(h.y>0.?1.:-1.)),c=night(P,vec3(0.,D.y>0.?1.:-1.,0.)),E=mix((a+b+c)/3.,sqrt(a*a+b*b+c*c),D.w);gl_FragColor=vec4(sqrt(clamp(E/3.,0.,1.)),skyAt(p,vec3(N.x,0.,N.z)));}` });
     let o = 0; for (const G of this.geo) { const c = G.attributes.position.count, q = new THREE.BufferGeometry(), at = new Float32Array(c); for (let i = 0; i < c; i++) at[i] = o + i; o += c; q.setAttribute('position', new THREE.BufferAttribute(G.attributes.position.array, 3)); q.setAttribute('nrm', new THREE.BufferAttribute(G.attributes.nrm.array, 4, true)); q.setAttribute('at', new THREE.BufferAttribute(at, 1)); const m = new THREE.Points(q, mat); m.frustumCulled = false; S.add(m); g.push(q); }
     const b = new Uint8Array(W * H * 4), rr = renderer._r || renderer.render; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); rr.call(renderer, S, cam); renderer.readRenderTargetPixels(rt, 0, 0, W, H, b); renderer.setRenderTarget(null); rt.dispose(); mat.dispose(); g.forEach(q => q.dispose());
     o = 0; for (const G of this.geo) { const c = G.attributes.position.count, A = G.attributes.lux; A.array.set(b.subarray(o * 4, (o + c) * 4)); A.needsUpdate = true; if (!window.__bake) A.onUpload(function () { this.array = null; }); o += c; }
