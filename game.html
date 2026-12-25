@@ -91,7 +91,7 @@ body:has(#cover:not(.off)) #tb,body:has(#cover:not(.off)) .stick{visibility:hidd
 </head>
 <body>
 <div id="cover"><h1>Yokohama</h1><p id="sub">Loading the real street…</p><div id="bar"><i></i></div></div>
-<script>{ let up = false; addEventListener('street-ready', () => { up = true; }); const why = e => { const c = document.getElementById('cover'), s = document.getElementById('sub'); if (up || !c || !s || s.dataset.err) return; const m = String(e?.reason?.message ?? e?.reason ?? e?.message ?? e).slice(0, 160); if (/ResizeObserver|404|b3dm/.test(m)) return; s.dataset.err = 1; s.textContent = 'Could not load: ' + m + ' (tap to try again)'; c.onclick = () => location.reload(); }; addEventListener('error', why); addEventListener('unhandledrejection', why); }</script>
+<script>{ let up = false; addEventListener('street-ready', () => { up = true; }); const why = e => { const c = document.getElementById('cover'), s = document.getElementById('sub'); if (up || !c || !s || s.dataset.err) return; const m = String(e?.reason?.message ?? e?.reason ?? e?.message ?? e).replace(/^Uncaught (Error: )?/, '').slice(0, 160); if (/ResizeObserver|404|b3dm/.test(m)) return; s.dataset.err = 1; s.textContent = 'Could not load: ' + m + ' (tap to try again)'; c.onclick = () => location.reload(); }; addEventListener('error', why); addEventListener('unhandledrejection', why); }</script>
 <script>{ /* what stopped the last run: kept in this browser, shown on the cover next time (phones close a page that uses too much memory without any message) */
   const K = 'sl_last', now = () => Date.now(); let L = null; try { L = JSON.parse(localStorage.getItem(K) || 'null'); } catch (x) { }
   const S = { t0: now(), stage: 'loading', alive: now(), m: /[?&]m=(\w+)/.exec(location.search)?.[1] || '' }, save = () => { try { localStorage.setItem(K, JSON.stringify(S)); } catch (x) { } }; save();
@@ -206,7 +206,7 @@ const MASK = id => `https://local/mask/${id}.png`, ROAD = id => `https://local/r
 const IMG = (id, s) => `https://panoramax.osm.tw/api/pictures/${id}/${s}.jpg`;
 
 /* ───────────────────────── Renderer ───────────────────────── */
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = (() => { try { return new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { throw Error('This browser gives no access to the graphics chip. Switch on hardware (graphics) acceleration in its settings and start it again'); } })();
 document.body.prepend(renderer.domElement);
 // Every program gives its pictures places 0, 1, 2, … in its own order, so at a change of program nearly all of them had to be hung again. Now the ones most materials use come first, in the same order everywhere: they stay where they are
 { const gl = renderer.getContext(), ask = gl.getActiveUniform.bind(gl), first = 'uAir uVol uSky uLamp uSurf uWet uMirT uEnv uKit uWord uLM uFac map uAsp uSpark uAer uA uM uBark uVeh uProp uLeaf uPano uFar'.split(' '), at = u => { const i = first.indexOf(u.name); return i < 0 ? 99 : i; }; let P = null, L = null;
