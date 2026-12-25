@@ -350,7 +350,7 @@ const LIFE = {
   // called once for every drawn frame. After a pause it goes on from where it stopped
   tick(now) {
     const d = (now - this.last) / 1000; this.last = now; this.t = this.at ?? (window.__fixed ? 12 : this.t + clamp(d, 0, .15)); const t = this.t; this.calm = this.idle; this.idle = false;
-    const x = this.wind[0] * AREA.cu - this.wind[1] * AREA.su, z = this.wind[0] * AREA.su + this.wind[1] * AREA.cu, w = hypot(x, z); PU.uWind.value.set(x / w, z / w, window.__noopt ? 0 : .7, t % (20 * PI)); this.lamps(t);
+    const x = this.wind[0] * AREA.cu - this.wind[1] * AREA.su, z = this.wind[0] * AREA.su + this.wind[1] * AREA.cu, w = hypot(x, z); PU.uWind.value.set(x / w, z / w, window.__noopt ? 0 : .7 * (window.__fixed || this.at != null ? 1 : .85 + .3 * sin(t * .021 + 2)) /* the wind freshens and drops within five minutes */, t % (20 * PI)); this.lamps(t);
     RAIN.tick(t, d); const F = PU.uFlk.value; for (let i = 0; i < 8; i++) F[i + 1] = this.tube(i, t);
   },
   // nothing pressed for a minute, or the page out of sight: nothing is drawn any more
@@ -383,7 +383,7 @@ const RAIN = {
     for (let y = 0; y < 440; y++) for (let x = 0; x < 440; x++) { const o = (y * n + x) * 8 + 1; M[y * 440 + x] = (D[o] + D[o + 4] + D[o + n * 4] + D[o + n * 4 + 4]) / 4; }
   },
   tick(t, d) {
-    const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = .5 + 1.6 * this.gust(e.x, e.z), wx = U.x * sp, wz = U.y * sp, P = player, f = 1 - exp(-dT * 6);
+    const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = (.5 + 1.6 * this.gust(e.x, e.z)) * U.z / .7, wx = U.x * sp, wz = U.y * sp, P = player, f = 1 - exp(-dT * 6);
     this.cx = (this.cx + wx * dT + 22) % 22; this.cz = (this.cz + wz * dT + 22) % 22; PU.uRain.value.set(K, t % 600, this.cx, this.cz);
     this.vx += ((P.fly ? 0 : P.v.x) - this.vx) * f; this.vz += ((P.fly ? 0 : P.v.z) - this.vz) * f; const h = city.ground.height(e.x, e.z);
     PU.uRn.value.set(wx - this.vx, wz - this.vz, 2 * Math.tan(camera.fov * rad / 2) / renderer.domElement.height, P.fly && h !== null && e.y - h > 12 ? 0 : 1); // high in the air one looks down on the roofs, and it rains there too
@@ -399,7 +399,7 @@ const RAIN = {
     const n = TOUCH ? 900 : 1800, m = TOUCH ? 320 : 640, A = new Float32Array((n + m) * 4), G = new THREE.InstancedBufferGeometry(); let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647; for (let i = 0; i < (n + m) * 4; i++) A[i] = R(); for (let i = 0; i < m; i++) A[(n + i) * 4 + 3] = 1 + i % 8 + A[(n + i) * 4 + 3] * .999;
     G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('s', new THREE.InstancedBufferAttribute(A, 4)); G.instanceCount = n + m;
     // a drop is a thin card along its way past the eye, as long as it falls in 45 ms. Three sizes: 1.1, 1.5 and 2 mm fall 4.2, 5.6 and 7 m/s. Three crowds: around the eye, up to 14 m ahead, and in the light of the nearest street lamps
-    const M = LIFE.rm = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: PU, vertexShader: `attribute vec4 s;varying vec2 q;varying vec3 c;uniform sampler2D uLamp,uWet;uniform vec4 uRn,uRl[8];
+    const M = LIFE.rm = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: PU, vertexShader: `attribute vec4 s;varying vec2 q;varying vec3 c;uniform sampler2D uLamp,uWet;uniform vec4 uRn,uRl[8],uTr[12];
       vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
       ${LIGHTGL}
       void main(){q=position.xy;c=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);if(uHdr>.5)return;float w=fract(s.w),h=fract(w*37.31),sz=h<.6?0.:h<.9?1.:2.,vy=4.2+1.4*sz,on=smoothstep(0.,.08,.3+.75*uRain.x-fract(w*91.7));if(on<=0.)return;
@@ -410,8 +410,10 @@ const RAIN = {
       vec3 e=cameraPosition-p;float d=length(e),k;e/=d;vec3 l;
       if(L>0){vec4 a=uRl[L-1];vec3 u=p-a.xyz;float r=length(u);u/=r;k=1.6*abs(a.w)*smoothstep(1.35,.7,length(p.xz-a.xz))*smoothstep(.4,0.,p.y-a.y)*smoothstep(-3.5,-1.8,p.y-a.y)*smoothstep(1.5,3.,d);l=(a.w<0.?vec3(.86,.95,1.):vec3(1.,.86,.66))*(LAMPK/(r*r+.5))*(.12+pow(max(dot(u,e),0.),3.));}
       else{k=nr?.75*smoothstep(.9,1.8,d)*(1.-smoothstep(2.7,3.5,d)):smoothstep(2.4,3.4,d)*(1.-smoothstep(10.,14.,d));if(k<.01)return;l=(night(p,vec3(0.,1.,0.))*.3+night(p,normalize(vec3(-e.x,.25,-e.z)))*.7)*uLampK;}
-      if(k<.01)return;float r=.00055+.00022*sz,wd=max(r,d*uRn.z*.75);c=pow(max(film(l,p),0.),vec3(.4545))*(k*on*GAIN*min(1.,.3+.7*r/wd));if(max(c.r,max(c.g,c.b))<.006)return;
-      vec3 v=vec3(uRn.x,-vy,uRn.y),x=normalize(cross(v,e));p+=x*wd*position.x-v*(.045*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`.replace('LAMPK', '40.').replace('GAIN', '.8'),
+      if(k<.01)return;float r=.00055+.00022*sz;
+      for(int i=0;i<TREES;i++){vec4 T=uTr[i];if(T.w>.2&&length(p.xz-T.xy)<T.z*.85&&p.y<cameraPosition.y+2.4){if(fract(w*53.7)>.35)return;r*=1.45;break;}} // a crown keeps the fine rain and lets go of few, big drops
+      float wd=max(r,d*uRn.z*.75);c=pow(max(film(l,p),0.),vec3(.4545))*(k*on*GAIN*min(1.,.3+.7*r/wd));if(max(c.r,max(c.g,c.b))<.006)return;
+      vec3 v=vec3(uRn.x,-vy,uRn.y),x=normalize(cross(v,e));p+=x*wd*position.x-v*(.045*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`.replace('LAMPK', '40.').replace('GAIN', '.8').replace('TREES', TOUCH ? '6' : '12'),
       fragmentShader: `varying vec2 q;varying vec3 c;void main(){gl_FragColor=vec4(c*(max(1.-q.x*q.x,0.)*smoothstep(0.,.3,q.y)*smoothstep(1.,.6,q.y)),1.);}` })); M.frustumCulled = false; M.raycast = NORAY; M.layers.set(1); M.renderOrder = 8; scene.add(M); this.drips();
   },
   /* drops that let go of the lower lip of awnings, canopies, balconies, bus shelters and the viaduct: 945 edges, 2 km, found by rays on the finished town (scripts/eaves: open to the sky above, free fall below). Every spot has its own beat, 1.4 to 6 s,
@@ -478,16 +480,19 @@ void front(inout vec3 c,vec3 N,float cd){if(vLo.w<=0.)return;vec4 lt=textureLod(
 // rain-wet ground at night. uMirT is the street seen from under the ground (WET in light.js); each ray is followed to where it would hit, so height differences and ripples shift it by the right amount
 const WETGL = `uniform sampler2D uWet,uMirT;uniform mat4 uMirM;uniform vec4 uMir,uWetK; // uWetK: how wet ground and walls are, time, night
 vec3 mir(vec3 R,float t,float l){R.y=max(R.y,.012);vec4 c=uMirM*vec4(vWP+R*t,1.);return textureLod(uMirT,clamp(c.xy/c.w,.003,.997),l).rgb;}
+// water that gathers in the gutter and runs along the kerb at a foot a second: small ripples carried with it, two sets that take turns so that they never stretch. gut = which way it runs (street axes), how clearly it is seen; ripples finer than a pixel (w metres of ground) smear what they mirror instead
+vec3 gut=vec3(0.);
+vec2 flow(vec2 p,float w){vec2 k2=vec2(1.-smoothstep(.02,.06,w),.6-.6*smoothstep(.008,.024,w));vec2 n=vec2(0.);for(int j=0;j<2;j++){float z=uRain.y*.8+float(j)*.5,a=fract(z),k=mod(floor(z),480.);vec2 q=p-gut.xy*(a-.5)*.375;n+=((vec2(vn(q*13.+k*3.7),vn(q*13.+k*5.3+31.))-.5)*k2.x+(vec2(vn(q*29.+k*2.3),vn(q*29.+k*7.1+17.))-.5)*k2.y)*(1.-abs(2.*a-1.));}return n*gut.z;}
 // where a drop bursts on wet ground a speck lights up for a moment, close to the feet only
 float splash(vec2 p,float cd){if(cd>${TOUCH ? '5.' : '9.'}||uRain.x<.01)return 0.;vec2 g=p*9.,c=floor(g);float z=uRain.y*2.2+h21(c+1.7)*9.,n=mod(floor(z),1320.),a=(z-floor(z))*5.5,h=h21(c+n*.37+5.);if(a>1.||h>uRain.x*.6)return 0.;
   vec2 o=(fract(g)-.5-(vec2(fract(h*57.),fract(h*911.))-.5)*.7)/9.;float r=length(o),R=.003+a*.007,w=max(R,cd*.0012);return smoothstep(w,w*.3,r)*(1.-a)*min(1.,R*R/(w*w)+.25)*(1.-smoothstep(${TOUCH ? '3.,5.' : '5.,9.'},cd));}
 void wet(vec3 cam,float cd,float soak,inout vec3 alb,inout vec3 sky){
   vec2 p=axes(vWP.xz),W=texture2D(uWet,(p-vec2(115.86,-162.1)+220.)/440.).rg;if(W.g<.02)return;W.g*=1.-smoothstep(.9,1.7,abs(vWP.y-uMir.x)/(1.+cd*.06));if(W.g<.02)return;float gn=smoothstep(1.08,1.3,alb.g/max(max(alb.r,alb.b),1e-4));soak*=1.-gn;W.g*=1.-.8*gn;
-  float g=texture(uSurf,vec3(p/1.3,0.)).g*4.63,x=vn(p/2.9)*.55+vn(p/.83+3.)*.17+vn(p/9.7+4.)*.28+W.r*.26+(g-1.)*.05*(1.-smoothstep(8.,25.,cd)),dr=(1.-uWetK.x)*.075,pd=smoothstep(.635+dr,.675+dr,x)*W.g*soak,dm=W.g*mix(.62,1.,smoothstep(.36,.62,x))*(uWetK.x>.9?1.:smoothstep(.10,0.,.60+dr-x)*.8),e=1.-max(-cam.y,0.);
+  float g=texture(uSurf,vec3(p/1.3,0.)).g*4.63,x=vn(p/2.9)*.55+vn(p/.83+3.)*.17+vn(p/9.7+4.)*.28+W.r*.26+(g-1.)*.05*(1.-smoothstep(8.,25.,cd))+gut.z*.13,dr=(1.-uWetK.x)*.075,pd=smoothstep(.635+dr,.675+dr,x)*W.g*soak,dm=W.g*mix(.62,1.,smoothstep(.36,.62,x))*(uWetK.x>.9?1.:smoothstep(.10,0.,.60+dr-x)*.8),e=1.-max(-cam.y,0.);
   vec2 d=normalize(cam.xz);float t=clamp(3.5/max(-cam.y,.06),3.,40.);vec3 r=vec3(0.),q=r;
   float sp=splash(p,cd)*W.g*(1.-pd);
   if(pd<.98){float j=(g-1.)*.07*(1.-smoothstep(10.,30.,cd));for(int k=0;k<${TOUCH ? 3 : 4};k++){float s=-.10+float(k)*${TOUCH ? '.1' : '.07'}+j;r+=mir(reflect(cam,normalize(vec3(d.x*s,1.,d.y*s))),t,uMir.w+1.6);}r*=${TOUCH ? '.3333' : '.25'};}
-  if(pd>.02){vec2 n=(vec2(vn(p*5.3),vn(p*5.3+17.))-.5)*.012+drip(p,cd*.0018/max(-cam.y,.05));q=mir(reflect(cam,normalize(vec3(n.x,1.,n.y))),t,uMir.w);}
+  if(pd>.02){vec2 n=(vec2(vn(p*5.3),vn(p*5.3+17.))-.5)*.012+drip(p,cd*.0018/max(-cam.y,.05));float w=cd*.0018/max(-cam.y,.05);if(gut.z>.01)n+=flow(p,w)*.055;q=mir(reflect(cam,normalize(vec3(n.x,1.,n.y))),t,uMir.w+gut.z*2.5*smoothstep(.01,.05,w));}
   r=mix(r,q,pd);r*=1.+2.4*uWetK.w*smoothstep(.22,1.,max(r.r,max(r.g,r.b)));float K=mix((.035+.8*pow(e,4.))*dm,.03+.97*pow(e,4.6),pd),a=mix(1.,.36,max(dm*.85,pd));alb*=a;sky=sky*a*(1.-K)+r*K+(r*.75+.015)*sp;
 }
 // rain on walls: dark runs under ledges and a splashed foot, and a film that mirrors the street. The reflected ray is looked up in the same picture the puddles use, so signs ahead really show on the wall beside you
@@ -642,7 +647,7 @@ else if(vSu>4.5){ // bld/60: 5 road paint, 6 gutter, 7 iron cover, 8 grating, 9 
 else{vec2 p=axes(vWP.xz);vec2 q=p-vec2(115.86,-162.1);bool br=(q.x>30.&&q.x<41.5&&q.y>-95.&&q.y<42.)||(q.x>-26.&&q.x<41.5&&q.y>26.&&q.y<37.);vec3 c=vSu<2.5?(br?texture(uSurf,vec3(p/1.9,11.)).rgb:slabs(p,cd)):vSu<3.5?texture(uSurf,vec3(p/1.7,1.)).rgb:texture(uSurf,vec3(p/2.6,2.)).rgb;diffuseColor.rgb=c*uGain;}
 if(N.y<.6){vec2 q=vec2(dot(vWP.xz,normalize(vec2(-N.z,N.x)+1e-4)),vWP.y),t=q/vec2(1.8,.9),d=.5-abs(fract(t)-.5),w=fwidth(t)+1e-5;float l=max(clamp((.004/1.8+w.x*.5-d.x)/w.x,0.,1.)*min(1.,.009/w.x),clamp((.004/.9+w.y*.5-d.y)/w.y,0.,1.)*min(1.,.009/w.y));diffuseColor.rgb=vec3(.205,.192,.170)*mix(1.,texture(uSurf,vec3(q/1.7,0.)).g*4.63,.6)*mix(1.,texture(uSurf,vec3(q.yx*vec2(.09,.21),10.)).g*4.63,.45)*(1.-.35*l)*uGain;} // sides of cuttings and beams: cast concrete, laid along the wall
 // kerb grime in the gutters, and fallen leaves (LITTERGL)
-if(vSu>5.5&&vSu<6.5){vec2 p=axes(vWP.xz);float m=smoothstep(.42,.78,vn(p*1.3+2.)),sd=smoothstep(.55,.85,vn(p*3.7+9.));diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,.7,m),vec3(.135,.118,.092)*uGain*(.8+.4*vn(p*23.)),.35*sd);}
+if(vSu>5.5&&vSu<6.5){vec2 p=axes(vWP.xz),a=dFdx(p),b=dFdy(p);gut=vec3(normalize(vec2(dFdx(vSt)*b.y-dFdy(vSt)*a.y,dFdy(vSt)*a.x-dFdx(vSt)*b.x)*sign(a.x*b.y-a.y*b.x)+1e-9),1.-smoothstep(6.,13.,cd));float m=smoothstep(.42,.78,vn(p*1.3+2.)),sd=smoothstep(.55,.85,vn(p*3.7+9.));diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,.7,m),vec3(.135,.118,.092)*uGain*(.8+.4*vn(p*23.)),.35*sd);}
 if(N.y>.9){vec4 l=litter(vWP,cd,vSu>5.5&&vSu<6.5?1.8:1.);diffuseColor.rgb=diffuseColor.rgb*(1.-l.a*.92)+l.rgb*.78*uGain;lfA=l.a;}
 }` : ''}
 ${mode === 4 ? KITGL[1] : ''}${mode === 3 ? `{vec3 b=pow(abs(N),vec3(3.));b/=b.x+b.y+b.z;vec2 k=vec2(.24,.31);vec3 L=texture2D(uLeaf,vWP.zy*k).rgb*b.x+texture2D(uLeaf,vWP.xz*k).rgb*b.y+texture2D(uLeaf,vWP.xy*k).rgb*b.z;
