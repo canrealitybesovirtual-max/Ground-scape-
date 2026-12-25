@@ -609,7 +609,7 @@ const LENS = real('Lens') && {
   start() {
     const S = this.sub; Object.assign(LOOK, { amb: [.92, .71, .465], haze: [.0158, .0145, .0143, .0032], exp: 2.05, film: [1.35, .6], cool: [.987, 1, 1.018], warm: [1.008, 1, .97] });
     PU.uAmb.value.set(...LOOK.amb); PU.uHaze.value.set(...LOOK.haze); PU.uExp.value = LOOK.exp; PU.uGr.value.set(...LOOK.film); PU.uCool.value.set(...LOOK.cool); PU.uWarm.value.set(...LOOK.warm);
-    LIGHTGL = S(LIGHTGL, ['uniform mediump sampler3D uVol;', 'uniform mediump sampler3D uVol;float nV=1.;'], ['return L*2.4+vec3(.020,.022,.029);', 'return mix(vec3(dot(L,vec3(.3,.59,.11))),L,.78)*2.4+vec3(.0225,.0215,.020)*(.5+.5*nV);'] /* lamp light a little paler; the last bit of light, less of it where little sky is seen (nV) */, ['return grade(clamp(c*(2.51', this.burnt + 'return grade(clamp(c*(2.51'], ['smoothstep(16.,48.,p.y)', 'smoothstep(9.,30.,p.y)'], ['x=sqrt(max(x,0.));', 'x=max((sqrt(max(x,0.))-.028)/.972,0.);'] /* black is black */, ['mix(vec3(l),x,uGr.x)', 'mix(vec3(l),x,uGr.x*(.84+.32*smoothstep(.25,.7,l)))'] /* colours are full in the light and pale in the dark */, ['mix(uCool,uWarm,', 'mix(uCool,mix(uWarm,vec3(1.),smoothstep(.85,1.,l)),'] /* white lamps stay white */);
+    LIGHTGL = S(LIGHTGL, ['uniform mediump sampler3D uVol;', 'uniform mediump sampler3D uVol;float nV=1.;'], ['return L*2.4+vec3(.020,.022,.029);', 'return mix(vec3(dot(L,vec3(.3,.59,.11))),L,.78)*2.4+vec3(.0225,.0215,.020)*(.5+.5*nV);'] /* lamp light a little paler; the last bit of light, less of it where little sky is seen (nV) */, ['return grade(clamp(c*(2.51', this.burnt + 'return grade(clamp(c*(2.51'], ['smoothstep(16.,48.,p.y)', 'smoothstep(9.,30.,p.y)'], ['x=sqrt(max(x,0.));', 'x=max((sqrt(max(x,0.))-.028)/.972,0.);'] /* black is black */, ['mix(vec3(l),x,uGr.x)', 'mix(vec3(l),x,uGr.x*(.84+.32*smoothstep(.25,.6,l)-.36*smoothstep(.62,.95,l)))'] /* colours are full in the light and pale in the dark, and thin out again near white */, ['mix(uCool,uWarm,', 'mix(uCool,mix(uWarm,vec3(1.),smoothstep(.85,1.,l)),'] /* white lamps stay white */);
     WETGL = S(WETGL, ['1.+2.4*uWetK.w', '1.+1.2*uWetK.w'], ['1.+1.8*uWetK.w', '1.+1.*uWetK.w'], ['vec3(.026,.032,.046)', 'vec3(.036,.033,.029)']); // the mirror picture holds the brighter signs itself now
     KITGL[1] = S(KITGL[1], ['max(c,0.)*1.4*vKC.r', 'max(c,0.)*mix(1.4,4.,smoothstep(.6,.92,min(c.r,min(c.g,c.b))))*vKC.r']);
     // grain of the picture, strongest in the dark. Whole numbers only (the same on every chip); it stays still while the eye does
@@ -9389,7 +9389,7 @@ void main(){vec3 V=normalize(cameraPosition-vWP),g=normalize(vN),N=g;float far=d
   if(z<.28)k.rgb=mix(k.rgb,k.rgb*uTone,vM.x);}
  #endif
  if(hd&&vM.w<.01&&(vM.y<.5||vM.x>.01))k.rgb*=mix(uHue,uSkin,smoothstep(.15,.75,vM.x));
- vec3 alb=k.rgb;float ro=.7,ao=1.;vec3 pr=vec3(0.);
+ vec3 alb=k.rgb;float ro=.7,ao=1.;vec3 pr=vec3(0.);${LENS ? 'alb*=mix(vec3(1.),vec3(.76,.80,.90),smoothstep(.15,.75,vM.x)*(1.-uIn));' : ''}
  #ifdef FARM
  if(!hd){vec3 o=texture2D(tO,vT).rgb;ao=o.r;ro=o.g;}else ao=.86;
  #else
