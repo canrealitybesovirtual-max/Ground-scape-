@@ -617,7 +617,7 @@ vec4 lampAt(int i){return ${TOUCH ? 'uLl[i]' : 'i<4?uLl[i]:uLm[i-4]'};}
 // 1 = the lamp sees the point. d = the way from the lamp, h = how far below it
 float lampSee(int i,vec3 p,vec3 n){vec3 d=p+n*.03-lampAt(i).xyz;float h=-d.y;if(h<.55||h>13.9)return 1.;vec2 q=vec2(d.x,-d.z)/(h*2.1445);float e=max(abs(q.x),abs(q.y));if(e>.985)return 1.;
  float z=1.037037*(1.-.5/h)-.0009-.00125/h;vec2 g=vec2(1./${TOUCH ? '2.,1./2.' : '4.,1./2.'}),t=(vec2(float(i&${TOUCH ? 1 : 3}),float(i>>${TOUCH ? 1 : 2}))+q*.5+.5)*g;
- float v=${TOUCH ? 'textureLod(uLsT,vec3(t,z),0.);' : '0.;{vec2 o=normalize(vec2(-q.y,q.x)+1e-5)*g*.0008;v=(textureLod(uLsT,vec3(t+o,z),0.)+textureLod(uLsT,vec3(t-o,z),0.))*.5;} // two looks side by side, across the line to the lamp: posts lie along it in this picture, one point wide'}
+ float v=${TOUCH ? 'textureLod(uLsT,vec3(t,z),0.);' : '0.;{vec2 o=normalize(vec2(-q.y,q.x)+1e-5)*g*(abs(n.y)<.5?.0006:.0008);v=(textureLod(uLsT,vec3(t+o,z),0.)+textureLod(uLsT,vec3(t-o,z),0.))*.5;if(abs(n.y)<.5)v=v*.6+.2*(textureLod(uLsT,vec3(t+o*3.2,z),0.)+textureLod(uLsT,vec3(t-o*3.2,z),0.));} // two looks side by side, across the line to the lamp: posts lie along it in this picture, one point wide. Upright faces run nearly along the light here, they need four'}
  // what stands close to the lamp (its own mast and arm) hides only a part of a lamp that is half a metre long: its shade gets weaker the further away it falls
  if(v<1.&&h>1.2){float f=length(d.xz)/h;if(f>.3)v=1.-(1.-v)*mix(1.-.6*smoothstep(.3,1.5,f),1.,textureLod(uLsT,vec3(t,1.037037*(1.-.5/(h*.45))),0.));}
  return mix(v,1.,smoothstep(.8,.98,e));}
