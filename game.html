@@ -356,24 +356,15 @@ const LIFE = {
   // the player stands still: shade, leaves, signals and steam still move, in a few frames a second. true = leave the last picture up
   rest(now) { if (this.asleep(now) || now - OPT.drawn < 1000 / this.fps - 6) return true; OPT.drawn = now; this.idle = true; return false; },
   // everything that hangs in the air: steam and the halos of the traffic lights, drizzle, halos of lamps and signs, warning lamps. Made at the end of the sorting, so that their picture programs are asked for with all the others and the first picture has them
-  make() { this.cards(); this.drizzle(); GLOW.make(); this.halo(); EDGE.glow(); },
-  // drizzle at night: thin streaks falling at 4.5 m/s in a box that follows the eye, slanted by the wind. One draw call, folded away beyond 14 m
-  drizzle() {
-    const n = TOUCH ? 900 : 1800, A = new Float32Array(n * 3), G = new THREE.InstancedBufferGeometry(); let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647; for (let i = 0; i < n * 3; i++) A[i] = R();
-    G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('s', new THREE.InstancedBufferAttribute(A, 3)); G.instanceCount = n;
-    const m = this.rm = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: PU, vertexShader: `attribute vec3 s;varying vec2 q;varying float k;uniform vec4 uRain;uniform vec4 uWind;uniform float uHdr;
-      void main(){vec3 B=vec3(28.,14.,28.),v=vec3(uWind.x*.5,-4.5,uWind.y*.5),c=cameraPosition-B*.5+vec3(0.,2.,0.);vec3 p=mod(s*B+v*uRain.y-c,B)+c;vec3 e=cameraPosition-p;float d=length(e);
-      k=smoothstep(.6,2.,d)*(1.-smoothstep(9.,14.,d));if(k<.01||uHdr>.5||s.x>.3+.75*uRain.x){gl_Position=vec4(0.,0.,2.,1.);return;}q=position.xy;
-      vec3 t=normalize(v),w=normalize(cross(t,e))*max(.0016,d*.0011);p+=w*position.x-t*.24*position.y;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `varying vec2 q;varying float k;void main(){float x=max(1.-q.x*q.x,0.);gl_FragColor=vec4(vec3(.62,.66,.72)*(x*k*.075*smoothstep(0.,.3,q.y)*smoothstep(1.,.6,q.y)),1.);}` })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); m.renderOrder = 8; scene.add(m);
-  }
+  make() { this.cards(); GLOW.make(); RAIN.make(); this.halo(); EDGE.glow(); }
 };
 
 /* ───────────────────────── Rain ─────────────────────────
    One clock, one strength. uRain = (strength 0..1, clock that turns over every 600 s, metres the wind has carried the drops along x and z). Everything here repeats a whole number of times in 600 s, so nothing jumps
    when the clock turns over. For the others: LIFE.rainK = how strongly it rains now, LIFE.open(x, z) = how open this place is to the rain (0 under roofs, decks and indoors, 1 under the sky) */
+Object.assign(PU, { uRn: { value: new THREE.Vector4(0, 0, .001, 1) } /* how the rain moves past the eye along x and z (wind minus own steps), metres to a pixel one metre away, 1 = roofs keep it out */ });
 const RAIN = {
-  t: 0, cx: 0, cz: 0, map: null,
+  t: 0, cx: 0, cz: 0, vx: 0, vz: 0, map: null,
   // light rain that swells and eases every two or three minutes and never stops, so the wet ground stays true
   strength(t) { return clamp(.6 + .28 * sin(t * .0297 + 1) + .22 * sin(t * .0649), .2, 1); },
   // the gust of WINDGL, for the script
@@ -389,9 +380,28 @@ const RAIN = {
     for (let y = 0; y < 440; y++) for (let x = 0; x < 440; x++) { const o = (y * n + x) * 8 + 1; M[y * 440 + x] = (D[o] + D[o + 4] + D[o + n * 4] + D[o + n * 4 + 4]) / 4; }
   },
   tick(t, d) {
-    const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = .5 + 1.6 * this.gust(e.x, e.z), wx = U.x * sp, wz = U.y * sp;
+    const held = window.__fixed || LIFE.at != null, dT = held ? 0 : clamp(d, 0, .15), U = PU.uWind.value, e = camera.position, K = LIFE.rainK = held ? .6 : this.strength(t), sp = .5 + 1.6 * this.gust(e.x, e.z), wx = U.x * sp, wz = U.y * sp, P = player, f = 1 - exp(-dT * 6);
     this.cx = (this.cx + wx * dT + 22) % 22; this.cz = (this.cz + wz * dT + 22) % 22; PU.uRain.value.set(K, t % 600, this.cx, this.cz);
-    if (LIFE.rm) LIFE.rm.visible = !RIDE.on && !ROOMS.list.some(r => r.inside);
+    this.vx += ((P.fly ? 0 : P.v.x) - this.vx) * f; this.vz += ((P.fly ? 0 : P.v.z) - this.vz) * f; const h = city.ground.height(e.x, e.z);
+    PU.uRn.value.set(wx - this.vx, wz - this.vz, 2 * Math.tan(camera.fov * rad / 2) / renderer.domElement.height, P.fly && h !== null && e.y - h > 12 ? 0 : 1); // high in the air one looks down on the roofs, and it rains there too
+    if (LIFE.rm) LIFE.rm.visible = !RIDE.on;
+  },
+  make() {
+    const n = TOUCH ? 900 : 1800, A = new Float32Array(n * 4), G = new THREE.InstancedBufferGeometry(); let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647; for (let i = 0; i < n * 4; i++) A[i] = R();
+    G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); G.setAttribute('s', new THREE.InstancedBufferAttribute(A, 4)); G.instanceCount = n;
+    // a drop is a thin card along its way past the eye, as long as it falls in 45 ms. Three sizes: 1.1, 1.5 and 2 mm fall 4.2, 5.6 and 7 m/s. Two crowds: around the eye and up to 14 m ahead
+    const M = LIFE.rm = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: PU, vertexShader: `attribute vec4 s;varying vec2 q;varying vec3 c;uniform sampler2D uLamp,uWet;uniform vec4 uRn;
+      vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
+      ${LIGHTGL}
+      void main(){q=position.xy;c=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);if(uHdr>.5)return;float w=s.w,h=fract(w*37.31),sz=h<.6?0.:h<.9?1.:2.,vy=4.2+1.4*sz,on=smoothstep(0.,.08,.3+.75*uRain.x-fract(w*91.7));if(on<=0.)return;
+      vec3 F=vec3(-viewMatrix[0][2],0.,-viewMatrix[2][2]);bool nr=w<.45;
+      vec3 B=nr?vec3(5.5,7.,5.5):vec3(22.,14.,22.),o=cameraPosition-B*.5+F*(nr?1.7:7.)+vec3(0.,nr?.3:2.,0.),p=mod(s.xyz*B+vec3(uRain.z,-vy*uRain.y,uRain.w)-o,B)+o;
+      if(uRn.w>.5&&p.y<cameraPosition.y+6.&&texture2D(uWet,(axes(p.xz)-vec2(115.86,-162.1)+220.)/440.).g<.5)return;
+      vec3 e=cameraPosition-p;float d=length(e),k;e/=d;vec3 l;
+      k=nr?.75*smoothstep(.9,1.8,d)*(1.-smoothstep(2.7,3.5,d)):smoothstep(2.4,3.4,d)*(1.-smoothstep(10.,14.,d));if(k<.01)return;l=(night(p,vec3(0.,1.,0.))*.3+night(p,normalize(vec3(-e.x,.25,-e.z)))*.7)*uLampK;
+      if(k<.01)return;float r=.00055+.00022*sz,wd=max(r,d*uRn.z*.75);c=pow(max(film(l,p),0.),vec3(.4545))*(k*on*GAIN*min(1.,.3+.7*r/wd));if(max(c.r,max(c.g,c.b))<.006)return;
+      vec3 v=vec3(uRn.x,-vy,uRn.y),x=normalize(cross(v,e));p+=x*wd*position.x-v*(.045*position.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`.replace('GAIN', '.8'),
+      fragmentShader: `varying vec2 q;varying vec3 c;void main(){gl_FragColor=vec4(c*(max(1.-q.x*q.x,0.)*smoothstep(0.,.3,q.y)*smoothstep(1.,.6,q.y)),1.);}` })); M.frustumCulled = false; M.raycast = NORAY; M.layers.set(1); M.renderOrder = 8; scene.add(M);
   }
 };
 LIFE.rainK = .6; LIFE.open = (x, z) => RAIN.open(x, z);
