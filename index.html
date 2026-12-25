@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Street Level: Yokohama</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#0c0f13"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yokohama"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script>if (/^http/.test(location.protocol)) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.append(l); } /* opened from a folder a browser refuses this file */</script>
 <style>
 html,body{margin:0;height:100%;background:#0c0f13;color:#eef0f2;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif}
 main{min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;padding:28px 22px calc(28px + env(safe-area-inset-bottom));
@@ -12,13 +14,18 @@ a.go b{display:block;font-size:19px}
 a.go span{display:block;margin-top:3px;font-size:14px;color:#b8c0c8}
 a.go.pick{border-color:#eef0f2;background:rgba(238,240,242,.14)}
 a.go i{float:right;font-style:normal;font-size:12px;color:#eef0f2;opacity:.8;margin-top:4px}
+p.tip{margin:2px 0 4px;font-size:13px;color:#b8c0c8}
 small{display:block;margin-top:10px;font-size:11px;color:#8d96a0}
 small a{color:#8d96a0}
 </style></head><body><main>
 <h1>Yokohama</h1><p class="sub">Kannai at street level</p>
 <a class="go" id="phone" href="game.html?m=phone"><i></i><b>Phone or tablet</b><span>Touch controls, lighter on memory</span></a>
 <a class="go" id="pc" href="game.html?m=pc"><i></i><b>Computer</b><span>Mouse and keyboard, full detail</span></a>
+<p class="tip" id="tip" hidden>Without the browser bars: tap Share, then Add to Home Screen</p>
 <small>Cover photo: <a href="https://panoramax.xyz" target="_blank" rel="noopener">Irvin Chen / Panoramax</a>, CC BY-SA 4.0, adapted</small>
 </main>
-<script>{ const t = matchMedia('(pointer:coarse)').matches ? 'phone' : 'pc', a = document.getElementById(t); a.classList.add('pick'); a.querySelector('i').textContent = 'Suggested'; }</script>
+<script>{ const t = matchMedia('(pointer:coarse)').matches ? 'phone' : 'pc', a = document.getElementById(t); a.classList.add('pick'); a.querySelector('i').textContent = 'Suggested';
+ if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) document.getElementById('tip').hidden = false; // the iPhone has no full screen for pages
+ /* the street takes the place of this page, so there is nothing behind it that a swipe from the edge could turn back to. Opening it in a new tab works as ever */
+ for (const g of document.querySelectorAll('a.go')) g.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); location.replace(g.href); }; }</script>
 </body></html>
