@@ -9758,7 +9758,7 @@ void main(){
   f: `precision highp sampler2DArray;uniform sampler2D uA;uniform sampler2DArray uM;uniform samplerCube uEnv;uniform vec3 uMin,uMax,uPc,uCam;uniform float uHdr,uDim;uniform vec4 uShop;
 varying vec3 vP,vN,vC,vL,vQ;varying vec2 vT;flat varying float vK,vG,vE,vS;
 vec3 room(vec3 p,vec3 r,float lod){vec3 t=max((uMin-p)/r,(uMax-p)/r);float d=max(min(min(t.x,t.y),t.z),0.);vec3 q=p+r*d-uPc;return textureLod(uEnv,vec3(q.x,q.z,-q.y),lod).rgb;}
-void main(){int k=int(vK+.5);vec3 V=normalize(uCam-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;vec3 a=vC;float cl=floor(vS),sd=fract(vS)*40.,gl=vG,lo=1.+(1.-vG)*6.;
+void main(){int k=int(vK+.5);vec3 V=normalize(uCam-vP),N=normalize(vN+1e-6);if(dot(N,V)<0.)N=-N;vec3 a=vC;float cl=floor(vS),sd=fract(vS)*40.,gl=vG,lo=1.+(1.-vG)*6.;
  if(cl>1.5&&uHdr<.5){ /* film: soft folds, sharper towards the crimped ends; lids and wraps nearly flat */
   vec3 T=normalize(vec3(N.y,-N.x,0.)+vec3(1e-4,0.,0.)),B=cross(N,T);float z=vQ.z,x=vQ.x+vQ.y*.6,e=smoothstep(.62,1.,z)+smoothstep(.34,0.,z),f=cl<2.5?1.:cl<3.5?.55:.28;vec2 w=vec2(x*62.+2.2*sin(z*9.+sd)+sd,z*11.+1.7*sin(x*46.+sd));
   vec2 g=vec2((.10+.30*e)*sin(w.x+1.3*sin(w.y))+.13*sin(w.x*2.3-w.y*1.9+sd),.12*sin(w.y*1.7+w.x*.8)+.09*sin(w.y*3.1-w.x*1.4));N=normalize(N+(T*g.x+B*g.y)*f);lo=cl<2.5?2.6:cl<3.5?2.2:1.8;gl=1.;}
