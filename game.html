@@ -9896,8 +9896,8 @@ void main(){vec3 V=normalize(cameraPosition-vWP),g=normalize(vN),N=g;float far=d
  ${SHINE ? `if(uTry>.5&&uIn<.5&&uHdr<.5&&far<14.){ // light runs along the strands: a narrow bright band where they bend towards the lamp, a wider one in the colour of the hair below it, both broken up from strand to strand; they move as you walk past. Rain makes it darker and sleeker
   float w=uDamp.x*(1.-vM.w),th=dot(normalize(S+N*(sh-.35)*.35),normalize(V+mD.xyz)),s2=max(1.-th*th,0.),k=smoothstep(-.3,.6,dot(N,mD.xyz))*mD.w*vM.y*(1.-vM.w)*(1.-smoothstep(8.,14.,far));
   c*=1.-.3*w;c+=E*(pow(s2,mix(60.,100.,w))*mix(.26,.36,w)*(.25+2.*clamp(sh,0.,1.))+(alb*2.+.012)*(.5+clamp(sh,0.,1.))*pow(s2,9.))*k;
-  float nv=abs(dot(N,V));if(nv<.75)c+=lamps(vWP,normalize(N*.6-V))*uLampK*(alb*1.4+.045)*(.4+1.2*clamp(sh,0.,1.))*pow(1.-nv,2.6)*vM.y*(1.-vM.w)*(1.-smoothstep(8.,14.,far));}` : ''}
- {vec3 r=reflect(-V,normalize(N+S*(sh-.3)*.5));float nv=abs(dot(N,V));c+=min(mirror(r,4.5),vec3(2.))*(.011+.06*pow(1.-nv,4.))*vM.y*vM.y*(1.-vM.w)*(uIn>.5?.4:1.);}
+  float nv=abs(dot(N,V));if(nv<.75)c+=lamps(vWP,normalize(N*.6-V))*uLampK*(alb*1.4+.045)*(.4+1.2*clamp(sh,0.,1.))*pow(1.-nv,2.6)*(1.-smoothstep(.4,.75,nv))*vM.y*(1.-vM.w)*(1.-smoothstep(8.,14.,far));}` : ''}
+ {vec3 r=reflect(-V,normalize(N+S*(sh-.3)*.5));float nv=min(abs(dot(N,V)),1.);c+=min(mirror(r,4.5),vec3(2.))*(.011+.06*pow(1.-nv,4.))*vM.y*vM.y*(1.-vM.w)*(uIn>.5?.4:1.);}
  out_(c,a);
 #else
  float z=vM.z;bool hd=true;
@@ -9954,7 +9954,7 @@ void main(){vec3 V=normalize(cameraPosition-vWP),g=normalize(vN),N=g;float far=d
 ${SHINE ? ` if(uTry>.5&&uIn<.5&&uHdr<.5&&far<30.&&!wet){ // the lamps on him: a soft sheen on cloth, clearer where it is wet; and light from behind that catches in the fuzz of the cloth and in the hair where it turns away from the eye
   float fd=(1.-smoothstep(20.,30.,far))*(1.-uIn*2.)*so*inn;vec3 h=normalize(V+mD.xyz);
   c+=(glint(-V,N,skin?.42:mix(.75,.45,dm),0.,E)*(hd&&!skin?.03:skin?.06:mix(.02,.07,dm))+E*(skin?.02:.035)*(1.+1.2*dm)*pow(max(dot(N,h),0.),mix(9.,24.,dm))*mD.w)*fd;
-  if(nv<.7)c+=lamps(vWP,normalize(N*.6-V))*uLampK*(skin?alb*.30:alb*.9+.055)*pow(1.-nv,2.4)*fd;}
+  if(nv<.7)c+=lamps(vWP,normalize(N*.6-V))*uLampK*(skin?alb*.30:alb*.9+.055)*pow(1.-nv,2.4)*(1.-smoothstep(.3,.7,nv))*fd;} // it fades out before the test ends: with a bright shop window behind him the step at .7 drew an outline on sleeve and back
 ` : ''} out_(c,1.);
 #endif
 }`
@@ -10035,7 +10035,7 @@ const P_HOLD = {
       vertexShader: 'attribute vec4 cl;varying vec3 vWP,vN,vO;varying vec4 vC;void main(){vC=cl;vO=position;vN=normalize(mat3(modelMatrix)*normal);vWP=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.);}',
       fragmentShader: `varying vec3 vWP,vN,vO;varying vec4 vC;uniform vec3 uGain;uniform float uEmb;uniform sampler2D uSky,uLamp;uniform mediump sampler2DArray uSurf;${STREET}${LIGHTGL}${SHINE ? SHINE.gl() : ''}
 void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vWP);if(dot(n,v)<0.)n=-n;float V=skyAt(vWP,n)*(.75+.25*smoothstep(-.8,-.2,n.y));vec3 s=uGain*uAmb*(.62+.6*V)*(.82+.26*n.y);s+=night(vWP,n)*uLampK;
- vec3 c=vC.rgb*s;float a=1.;if(vC.a>1.5){c=vec3(1.,.30,.06)*(.35+uEmb*1.6);}else if(vC.a<.99){vec3 b=night(vWP,-n)*uLampK+uGain*uAmb*.5;float fr=pow(1.-abs(dot(n,v)),4.);c=vC.rgb*(s*.30+b*.55)+fr*.05*s;a=mix(vC.a,.80,fr);}
+ vec3 c=vC.rgb*s;float a=1.;if(vC.a>1.5){c=vec3(1.,.30,.06)*(.35+uEmb*1.6);}else if(vC.a<.99){vec3 b=night(vWP,-n)*uLampK+uGain*uAmb*.5;float fr=pow(max(1.-abs(dot(n,v)),0.),4.);c=vC.rgb*(s*.30+b*.55)+fr*.05*s;a=mix(vC.a,.80,fr);}
  // rain on the canopy (the part of the mesh above .6 m): beads of 3 to 6 mm and finer ones between them, each a small lens: dark at its edge, a point of whatever lamp stands behind it in its middle. On dark cloth only the glint is seen
  float cd=distance(cameraPosition,vWP);if(vO.y>.6&&cd<6.&&uHdr<.5){float bd=0.,q=0.;for(int j=0;j<2;j++){float S=j==0?74.:150.;vec2 g=vO.xz*S,i=floor(g);float h=h21(i+float(j)*31.+7.);if(h<(j==0?.5:.38)*(vC.a<.99?1.:.45)){vec2 d=fract(g)-.5-(vec2(h21(i+3.3),h21(i+9.1))-.5)*.5;float l=length(d)/(.13+.22*fract(h*57.));if(l<1.){bd=smoothstep(1.,.75,l)*(1.-smoothstep(.15,.5,length(fwidth(g))));q=l;}}}
   if(bd>0.){bd*=1.-smoothstep(4.5,6.,cd);vec3 b=night(vWP,-v)*uLampK+uGain*uAmb*.35;float k=pow(max(1.-q*1.25,0.),1.5);if(vC.a<.99){c=mix(c,vC.rgb*s*.10+b*(.05+1.5*k),bd);a=mix(a,mix(.62,.9,k),bd);}else if(dot(vN,v)>0.)c+=(s*.10+b*.06)*k*bd;}}
