@@ -859,7 +859,7 @@ float wx=0.; // a wet coat of paint also throws a faint wide sheen: many small d
 vec4 mainDir(vec3 p,vec3 n){vec2 q=(axes(p.xz+n.xz*.8)-vec2(115.86,-162.1)+220.)/440.;float k=clamp(log2(1.+max(p.y+n.y*.6-.9,0.)/2.746)*1.9117,0.,5.);vec4 t=textureLod(uDirT,vec3(q,(k+.5)/6.),0.);vec3 d=t.rgb*2.-1.;return vec4(normalize(vec3(.8181497*d.x-.5750053*d.z+1e-4,d.y,.5750053*d.x+.8181497*d.z)),t.a);}
 // the picture of a lamp on something smooth. cam = from the eye to the point, r = roughness, cv = how much the surface bends inside one pixel, L = light that arrives here. Two checks so that no lamp shines through a house: L, and (looked up only where a lamp shows) the side the light comes from
 vec4 mD=vec4(0.,1.,0.,-1.);
-vec3 glint(vec3 cam,vec3 N,float r,float cv,vec3 L){vec3 s=vec3(0.);float m=max(L.r,max(L.g,L.b)),g=smoothstep(.02,.25,m);if(g<=0.)return s;vec3 R=reflect(cam,N);float a=r*r+min(.45,cv),a2=a*a,F=.01+.24*pow(1.-max(-dot(cam,N),0.),5.);L*=.5/m;
+vec3 glint(vec3 cam,vec3 N,float r,float cv,vec3 L){vec3 s=vec3(0.);float m=max(L.r,max(L.g,L.b)),g=smoothstep(.02,.25,m);if(g<=0.)return s;vec3 R=reflect(cam,N);float a=r*r+min(.45,cv),a2=a*a,F=.01+.24*pow(clamp(1.+dot(cam,N),0.,1.),5.);L*=.5/m;
   for(int i=0;i<${this.n};i++){vec4 S=uGlm[i];vec3 l=S.xyz-vWP;float nl=dot(N,l);if(nl<=0.)continue;float d2=dot(l,l),k=inversesqrt(d2),h=.5+.5*k*dot(R,l),q=h*(a2-1.)+1.,b=1.-.96*h,v=min((a2*F/(3.14*q*q)+wx/(b*b))*nl*k/max(d2,4.)*abs(S.w),min(.005/a2,2.5));
     if(v>.003){if(mD.w<0.)mD=mainDir(vWP,N);s+=(mix(vec3(1.,.84,.62),vec3(.88,.95,1.),step(0.,S.w))*.5+L)*v*mix(1.,smoothstep(-.1,.5,k*dot(l,mD.xyz)),mD.w);}}
   return s*g;}
@@ -8278,7 +8278,7 @@ const KICK = {
   make() { const U = this.U = { ...PU, uKit: KITS.tex, uAt: { value: new THREE.Vector4() }, uSh: { value: new V3() } }, m = this.m = new THREE.Mesh(new THREE.PlaneGeometry(.01, .01), new THREE.ShaderMaterial({ uniforms: U, transparent: true, side: THREE.DoubleSide, vertexShader: `uniform vec4 uAt;uniform vec3 uSh,uGain;uniform sampler2D uLamp,uSky;varying vec2 vU,q;varying vec3 vL,vWP;varying float g;
       vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
       ${LIGHTGL}
-      void main(){vU=uv;q=vec2(0.);vL=vec3(0.);g=0.;vec4 w=modelMatrix*vec4(position,1.);if(position.y>50.){q=position.xz;vec2 a=q*uSh.xy,d=vec2(cos(uAt.w),sin(uAt.w));w.xyz=uAt.xyz+vec3(a.x*d.x-a.y*d.y,0.,a.x*d.y+a.y*d.x);g=1.;}else{vec3 n=normalize(mat3(modelMatrix)*normal),v=normalize(cameraPosition-w.xyz);if(dot(n,v)<0.)n=-n;vL=(night(w.xyz,n)*uLampK+uGain*uAmb*.8)*(.8+.2*n.y)+pow(1.-abs(dot(n,v)),3.)*night(w.xyz,reflect(-v,n))*uLampK*.6;}
+      void main(){vU=uv;q=vec2(0.);vL=vec3(0.);g=0.;vec4 w=modelMatrix*vec4(position,1.);if(position.y>50.){q=position.xz;vec2 a=q*uSh.xy,d=vec2(cos(uAt.w),sin(uAt.w));w.xyz=uAt.xyz+vec3(a.x*d.x-a.y*d.y,0.,a.x*d.y+a.y*d.x);g=1.;}else{vec3 n=normalize(mat3(modelMatrix)*normal),v=normalize(cameraPosition-w.xyz);if(dot(n,v)<0.)n=-n;vL=(night(w.xyz,n)*uLampK+uGain*uAmb*.8)*(.8+.2*n.y)+pow(max(1.-abs(dot(n,v)),0.),3.)*night(w.xyz,reflect(-v,n))*uLampK*.6;}
       vWP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
       fragmentShader: `uniform sampler2D uKit;uniform vec3 uSh;varying vec2 vU,q;varying vec3 vL,vWP;varying float g;uniform sampler2D uLamp,uSky;vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
       ${LIGHTGL}
