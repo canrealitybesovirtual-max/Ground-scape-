@@ -281,7 +281,46 @@ uniform mat3 uDrip;uniform vec2 uRain;vec2 drip(vec2 p){vec2 n=vec2(0.);for(int 
 if(uRain.x>.5){vec2 g=p*2.6,c=floor(g),f=fract(g)-.5;float h=fract(sin(dot(c,vec2(12.9898,78.233)))*43758.55),h2=fract(h*91.7),a=fract(uRain.y*.8+h*7.3);vec2 o=f-(vec2(h,h2)-.5)*.36;float r=length(o),x=(r-a*.42)*42.;n+=o/max(r,.01)*cos(x)*exp(-x*x*.05-a*3.2)*.06*smoothstep(.5,.3,r)*step(.35,h2);}
 return n;}
 `;
+/* ── TREAD: water under the feet. A foot that comes down in a puddle sends out a ring (the first places of LIFE.drops belong to feet, the drips from the roofs get what is left) and throws a few drops ankle-high.
+   Where water stands is decided by the picture program (WETGL); survey() has it draw a map of that once: one bit per cell of 43 cm, 131 kB, for everything that has to know it here: LIFE.puddle(x, z) ── */
+const TREAD = {
+  rings: [], at: 0, ph: .65, side: 1, heard: 0, map: null, n: 0, till: 0, air: 0, N: 36,
+  // the player's own steps: with the ones that are heard, or, with the sound off, in the same rhythm
+  tick(dt) {
+    const P = player, S = SOUND.steps || 0, on = !P.frozen && !P.fly && !RIDE.on, sp = on ? hypot(P.v.x, P.v.z) : 0; let k = 0; if (!this.map && !this.busy && PU.uWet.value !== blank) this.survey();
+    if (S !== this.was) { this.was = S; this.heard = 1.5; k = 1; } else if ((this.heard -= dt) <= 0 && on && P.ground) { if (this.air > .16) { this.ph = 0; k = 1; } else if (sp > .35) { this.ph += (1.3 + .36 * sp) * dt; if (this.ph >= 1) { this.ph %= 1; k = 1; } } else this.ph = .65; }
+    if (k && on && P.ground) { const j = this.air > .16, a = sp > .3 ? P.v.x / sp : -sin(P.yaw), b = sp > .3 ? P.v.z / sp : -cos(P.yaw), s = this.side = -this.side; this.foot(P.p.x + a * .1 - b * .09 * s, P.p.y, P.p.z + b * .1 + a * .09 * s, j ? 1 : P.crouch ? .15 : sp > 3.4 ? .75 : .4, P.v.x, P.v.z, true); }
+    this.air = P.ground ? 0 : this.air + dt; if (this.m) this.m.visible = LIFE.t < this.till;
+  },
+  // a foot comes down at x, y, z: k = how hard (.4 walking, .75 running, 1 landing), a, b = speed of the body. People: only near ones and only while a ring is free
+  foot(x, y, z, k, a = 0, b = 0, me = false) {
+    const t = LIFE.t, R = this.rings = this.rings.filter(r => t - r[2] < 1.3 && t >= r[2]), c = camera.position; if (!me && (t - this.at < .25 && t >= this.at || R.length > 2 || (c.x - x) ** 2 + (c.z - z) ** 2 > 81)) return;
+    if (abs(y - (city.ground.height(x, z) ?? y)) > .45) return; const [u, v] = AREA.uv(x, z); if (!me) this.at = t; R.unshift([u + 115.86, v - 162.1, t]); R.length = min(R.length, 3); if (LIFE.puddle(x, z)) this.splash(x, y, z, k, a, b);
+  },
+  splash(x, y, z, k, a, b) {
+    if (!this.m) return; const A = this.m.geometry.attributes, n = 3 + (k * 11 | 0), t = LIFE.t % 600; for (let i = 0; i < n; i++) { const w = Math.random() * 6.283, r = .05 + .06 * Math.random(), o = (.25 + .75 * Math.random()) * (.35 + .75 * k), q = this.n++ % this.N; A.at.setXYZW(q, x + cos(w) * r, y + .012, z + sin(w) * r, t); A.vt.setXYZW(q, cos(w) * o + a * .3, .65 + (.35 + .8 * k) * Math.random(), sin(w) * o + b * .3, .0016 + .0022 * Math.random() ** 2); }
+    A.at.needsUpdate = A.vt.needsUpdate = true; this.till = LIFE.t + .45; this.m.visible = true; OPT.stir(450);
+  },
+  // the drops: one draw call while they fly (under half a second), nothing otherwise. Each is a short streak along its way, lit by the lamps around it. vt.w = radius + whole metres it may fall below its start
+  make() {
+    const n = this.N, G = new THREE.InstancedBufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); G.setIndex([0, 1, 2, 0, 2, 3]); for (const k of ['at', 'vt']) G.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(k === 'at' ? -99 : 0), 4)); G.instanceCount = n;
+    const m = this.m = new THREE.Mesh(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: PU, vertexShader: `attribute vec4 at,vt;varying vec2 q;varying vec3 c;uniform sampler2D uLamp,uSky;
+      vec2 axes(vec2 p){return vec2(p.x*.8181497+p.y*.5750053,p.y*.8181497-p.x*.5750053);}
+      ${LIGHTGL}
+      void main(){q=position.xy;c=vec3(0.);gl_Position=vec4(0.,0.,2.,1.);float t=mod(uRain.y-at.w,600.);if(t>.8)return;vec3 v=vt.xyz-vec3(0.,9.81*t,0.),p=at.xyz+vt.xyz*t-vec3(0.,4.905*t*t,0.),e=cameraPosition-p;float d=length(e);if(p.y<at.y-floor(vt.w)-.005||d>12.||uHdr>.5)return;
+      float r=fract(vt.w),w=max(r,d*.0007);vec3 a=v/max(length(v),.01),s=normalize(cross(a,e));c=film((night(p,vec3(0.,1.,0.))*.5+night(p,-e/d)*.5)*uLampK*2.+.03,p)*min(1.,r/w*1.4);p+=s*w*q.x+a*(w+length(v)*.008)*q.y;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: 'varying vec2 q;varying vec3 c;void main(){float f=max(1.-dot(q,q),0.);gl_FragColor=vec4(pow(c,vec3(.4545))*f*.6,1.);}' })); m.frustumCulled = false; m.raycast = NORAY; m.layers.set(1); m.renderOrder = 8; scene.add(m);
+  },
+  // the map of the puddles: x and pd of WETGL (without its grain) drawn in four strips and read back without waiting
+  async survey() {
+    this.busy = true; const n = 1024, h = 256, rt = new THREE.WebGLRenderTarget(n, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), S = new THREE.Scene(), cam = new THREE.Camera(), y = { value: 0 }, B = new Uint8Array(n * h * 4), M = new Uint8Array(n * n / 8), G = new THREE.PlaneGeometry(2, 2);
+    const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uWet: PU.uWet, y0: y }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `uniform sampler2D uWet;uniform float y0;${STREET.split('\n', 2).join('')}void main(){vec2 q=vec2(gl_FragCoord.x,gl_FragCoord.y+y0)*(440./1024.),p=q+vec2(115.86,-162.1)-220.,W=texture2D(uWet,q/440.).rg;float x=vn(p/2.9)*.55+vn(p/.83+3.)*.17+vn(p/9.7+4.)*.28+W.r*.26;gl_FragColor=vec4(vec3(smoothstep(.635,.675,x)*W.g),1.);}` }), o = new THREE.Mesh(G, mat); o.frustumCulled = false; S.add(o);
+    try { for (let k = 0; k < 4; k++) { y.value = k * h; const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); (renderer._r || renderer.render).call(renderer, S, cam); renderer.setRenderTarget(was); await renderer.readRenderTargetPixelsAsync(rt, 0, 0, n, h, B); for (let i = 0, a = k * h * n; i < n * h; i++) if (B[i * 4] > 110) M[a + i >> 3] |= 1 << (a + i & 7); } this.map = M; } catch { } rt.dispose(); mat.dispose(); G.dispose();
+  }
+};
 const LIFE = {
+  // does water stand here? (street level)
+  puddle(x, z) { const M = TREAD.map; if (!M) return false; const [u, v] = AREA.uv(x, z), i = floor((u + 220) * 1024 / 440), j = floor((v + 220) * 1024 / 440), k = j * 1024 + i; return i >= 0 && j >= 0 && i < 1024 && j < 1024 && !!(M[k >> 3] >> (k & 7) & 1); },
   t: 0, at: null, last: 0, fps: 16, idle: false, calm: false, /* pictures a second while standing still; calm = this frame is one of them */ wind: [3.6, 1.5], // metres a second along the street axes
   /* ───── second part, 16 Dec: wind, traffic lights, steam, failing tubes, drips. Everything reads the one clock; what is off in a mode folds up in the vertex shader ───── */
   // junctions: middle (u, v), seconds of green east-west and north-south, shift of the clock. A full turn is both greens plus 12 s (amber 3 and all red 3, twice): 62 to 86 s. The last one lies outside the square and is only heard
@@ -344,21 +383,21 @@ const LIFE = {
   halo() { const m = this.gl = GLOW.m[2], Q = BLOCK.glow, n = m.geometry.instanceCount, F = new Float32Array(n), K = m.material; for (let i = 0; i < n; i++) F[i] = this.bad.findIndex(b => hypot(Q[i * 8] / 20 - b[0], Q[i * 8 + 1] / 20 - b[1], Q[i * 8 + 2] / 20 - b[2]) < .9) + 1; m.geometry.setAttribute('flk', new THREE.InstancedBufferAttribute(F, 1)); K.uniforms.uFlk = PU.uFlk; K.vertexShader = 'attribute float flk;uniform mat4 uFlk;' + K.vertexShader.replace('if(k.r+k.g+k.b', 'int fl=int(flk+.5);k*=uFlk[fl>>2][fl&3];if(k.r+k.g+k.b'); K.needsUpdate = true; },
   // puddles close to a roof edge (u, v): drops keep falling there at night
   wetAt: [[-141.75, 15.25], [-140.75, 13.75], [-43.75, 17.75], [34.25, 24.25], [21.75, 42.75], [86.25, 48.25], [136.25, 36.75], [21.25, -161.75], [32.25, -161.75], [-162.25, -140.75], [-56.75, -44.75], [-4.75, -161.25], [-123.25, -91.75], [-126.75, -87.25]],
-  drops(t) { const x = camera.position.x - SITE.c[0], z = camera.position.z - SITE.c[1], u = x * AREA.cu + z * AREA.su, v = z * AREA.cu - x * AREA.su, U = PU.uDrip.value; for (let i = 0; i < 9; i += 3) U[i] = 1e6; for (let i = 0, n = 0; i < this.wetAt.length && n < 3; i++) { const p = this.wetAt[i]; if (hypot(p[0] - u, p[1] - v) > 14) continue; const T = 1.5 + i * 7 % 10 * .13; U[n * 3] = p[0] + 115.86; U[n * 3 + 1] = p[1] - 162.1; U[n++ * 3 + 2] = (t + i * .73) % T; } },
+  drops(t) { const x = camera.position.x - SITE.c[0], z = camera.position.z - SITE.c[1], u = x * AREA.cu + z * AREA.su, v = z * AREA.cu - x * AREA.su, U = PU.uDrip.value; for (let i = 0; i < 9; i += 3) U[i] = 1e6; let n = 0; for (const r of TREAD.rings) if (t - r[2] < 1.3 && t >= r[2] && n < 3) { U[n * 3] = r[0]; U[n * 3 + 1] = r[1]; U[n++ * 3 + 2] = t - r[2]; } for (let i = 0; i < this.wetAt.length && n < 3; i++) { const p = this.wetAt[i]; if (hypot(p[0] - u, p[1] - v) > 14) continue; const T = 1.5 + i * 7 % 10 * .13; U[n * 3] = p[0] + 115.86; U[n * 3 + 1] = p[1] - 162.1; U[n++ * 3 + 2] = (t + i * .73) % T; } },
   // the gust the shaders see (gust() in WINDGL, number for number), for whatever the program moves itself: 0 = lull, 1 = height of the gust, at a place in world metres
   gust(x, z) { const U = PU.uWind.value, s = x * U.x + z * U.y, c = z * U.x - x * U.y, t = U.w, k = clamp((sin(s * .13 - t * .7 + 1.3 * sin(c * .07 + t * .1)) + .5 * sin(s * .31 - t * 1.7 + c * .05) + .7) / 2, 0, 1); return k * k * (3 - 2 * k); },
   // called once for every drawn frame. After a pause it goes on from where it stopped
   tick(now) {
     const d = (now - this.last) / 1000; this.last = now; this.t = this.at ?? (window.__fixed ? 12 : this.t + clamp(d, 0, .15)); const t = this.t; this.calm = this.idle; this.idle = false;
     const x = this.wind[0] * AREA.cu - this.wind[1] * AREA.su, z = this.wind[0] * AREA.su + this.wind[1] * AREA.cu, w = hypot(x, z); PU.uWind.value.set(x / w, z / w, window.__noopt ? 0 : .7, t % (20 * PI)); this.lamps(t);
-    if (this.rm) this.rm.visible = !RIDE.on && !ROOMS.list.some(r => r.inside); PU.uRain.value.set(1, t % 600); const F = PU.uFlk.value; for (let i = 0; i < 8; i++) F[i + 1] = this.tube(i, t); this.drops(t);
+    if (this.rm) this.rm.visible = !RIDE.on && !ROOMS.list.some(r => r.inside); PU.uRain.value.set(1, t % 600); const F = PU.uFlk.value; for (let i = 0; i < 8; i++) F[i + 1] = this.tube(i, t); TREAD.tick(clamp(d, 0, .15)); this.drops(t);
   },
   // nothing pressed for a minute, or the page out of sight: nothing is drawn any more
   asleep(now) { return document.hidden || now - OPT.wake > 6e4; },
   // the player stands still: shade, leaves, signals and steam still move, in a few frames a second. true = leave the last picture up
   rest(now) { if (this.asleep(now) || now - OPT.drawn < 1000 / this.fps - 6) return true; OPT.drawn = now; this.idle = true; return false; },
   // everything that hangs in the air: steam and the halos of the traffic lights, drizzle, halos of lamps and signs, warning lamps. Made at the end of the sorting, so that their picture programs are asked for with all the others and the first picture has them
-  make() { this.cards(); this.drizzle(); GLOW.make(); this.halo(); EDGE.glow(); },
+  make() { this.cards(); this.drizzle(); TREAD.make(); GLOW.make(); this.halo(); EDGE.glow(); },
   // drizzle at night: thin streaks falling at 4.5 m/s in a box that follows the eye, slanted by the wind. One draw call, folded away beyond 14 m
   drizzle() {
     const n = TOUCH ? 900 : 1800, A = new Float32Array(n * 3), G = new THREE.InstancedBufferGeometry(); let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647; for (let i = 0; i < n * 3; i++) A[i] = R();
@@ -9596,7 +9635,7 @@ function makePerson(R, look, phase) {
   const legs = dt => { const g = group.position, yaw = group.rotation.y, s = sin(yaw), c = cos(yaw), moving = st !== 'free' && st !== 'idle'; let need = 0; low = 0;
     for (const f of feet) { pos(f.foot, A); const lift = A.y - base - sole; const rx = A.x - g.x, rz = A.z - g.z, rel = rx * s + rz * c; if (kk !== 1) { A.x += s * rel * (kk - 1); A.z += c * rel * (kk - 1); }
       const sx = (A.x - f.t.x) / dt, sz = (A.z - f.t.z) / dt, slow = hypot(sx, sz) < .42; f.t.copy(A); const down = !first && slow && lift < .075; // a foot that hardly moves over the ground carries the body
-      if (down && !f.on && f.w < .05) { f.on = true; f.lock.copy(A); f.yaw = yaw; } if (f.on && (!down || hypot(A.x - f.lock.x, A.z - f.lock.z) > .16 || abs(P_wrap(yaw - f.yaw)) > .7)) f.on = false; f.w = moving || f.w > .01 ? clamp(f.w + (f.on ? dt * 14 : -dt * 7), 0, 1) : 0;
+      if (down && !f.on && f.w < .05) { f.on = true; f.lock.copy(A); f.yaw = yaw; if (moving && !p.room) TREAD.foot(A.x, base, A.z, p.vel > 2.4 ? .6 : .3, s * p.vel, c * p.vel); } if (f.on && (!down || hypot(A.x - f.lock.x, A.z - f.lock.z) > .16 || abs(P_wrap(yaw - f.yaw)) > .7)) f.on = false; f.w = moving || f.w > .01 ? clamp(f.w + (f.on ? dt * 14 : -dt * 7), 0, 1) : 0;
       const w = P_ss(0, 1, f.w); A.x += (f.lock.x - A.x) * w; A.z += (f.lock.z - A.z) * w; let G = base, tp = 0;
       { const heel = p.ground(A.x - s * .04, A.z - c * .04), ball = p.ground(A.x + s * .14, A.z + c * .14); G = max(heel, ball); if (abs(ball - heel) < .07) tp = -atan2(ball - heel, .18); if (!down && moving) G = max(G, p.ground(A.x + s * .30, A.z + c * .30)); }
       if (first) f.g = G; else f.g += clamp(G - f.g, -dt * 1.5, dt * 2.6); f.pitch = P_near(f.pitch, tp * (down ? 1 : .4), dt * 12); f.aim = A.y + f.g - base; f.ax = A.x; f.az = A.z; low += f.g / 2; if (abs(f.g - base) > .004 || w > .01 && hypot(f.lock.x - f.t.x, f.lock.z - f.t.z) * w > .002 || kk !== 1 || abs(f.pitch) > .01) need = 1; }
@@ -10013,7 +10052,7 @@ if (TOUCH) addEventListener('street-ready', () => { const done = new WeakSet(), 
     t.image = { width: im.width, height: im.height, stub: true }; try { im.close?.(); } catch (x) { } Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v) { if (v === true && !this.image?.stub) { this.version++; this.source.needsUpdate = true; } } }); },
   sweep = () => { const met = new Set(); /* thousands of meshes share a few hundred materials: each is looked through once a round */ scene.traverse(m => { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const mt of ms) { if (!mt || met.has(mt)) continue; met.add(mt); for (const k in mt) if (mt[k]?.isTexture) stub(mt[k]); const u = mt.uniforms || mt.userData?.uni; if (u) for (const k in u) { const v = u[k]?.value; if (Array.isArray(v)) v.forEach(stub); else stub(v); } } }); };
   setTimeout(sweep, 1500); setTimeout(sweep, 9000); setInterval(sweep, 25000); });
-window.__app = { BIRDS: {}, BUY, RIDE, TRAIN, TRAFFIC, CARS, VEND, BINS, LITTER, BANNERS, PEOPLE, CITY90, CITY90RUN, WOOD, LIFE, GLOW, SUN, WET, POLES60, ROOMS, OPT, VIS, KITS, THREE, scene, camera, renderer, city, player, photo, streamer, state, ui, splats, PU };
+window.__app = { BIRDS: {}, BUY, RIDE, TRAIN, TRAFFIC, CARS, VEND, BINS, LITTER, BANNERS, PEOPLE, CITY90, CITY90RUN, WOOD, LIFE, TREAD, AREA, GLOW, SUN, WET, POLES60, ROOMS, OPT, VIS, KITS, THREE, scene, camera, renderer, city, player, photo, streamer, state, ui, splats, PU };
 </script>
 </body>
 </html>
